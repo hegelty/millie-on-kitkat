@@ -4,7 +4,9 @@
 
 ## 환경별 호환성 검사
 
-[원본 APK 검사기](compatibility.md)는 공식 다운로드 2.1~2.14.3의 확인된 원본을 식별하고 Android API·ABI 조건을 확인합니다. [GitHub Actions](../.github/workflows/compatibility.yml)는 각 버전의 공식 URL에서 APK를 임시로 받아 파일 해시와 Android SDK가 읽은 매니페스트 정보를 대조합니다. API 19·22·23 ARMv7 에뮬레이터에서는 EPUB 터치 보조 코드를 Dalvik·ART에서 검사하고, 공식 원본을 설치해 두 번 시작합니다. API 19는 2.2의 알려진 VerifyError 재현이, API 22는 2.4, API 23은 2.14.3 원본의 로그인 액티비티 진입이 통과 조건입니다. API 19·22에서는 최신 원본이 최소 OS 제한으로 설치 거절되는지도 확인합니다. 앱의 401·402 경고와 로그인 전 통신 오류는 [ADB 기기 검사](REPORTS.md)로 두 번의 실행을 비교할 수 있습니다.
+[GitHub Actions](../.github/workflows/compatibility.yml)는 공개 Manager 피드에서 받은 **정식 0.2.6 번들**을 밀리 2.1과 2.4 공식 원본에 기본 설정으로 적용합니다. 서명과 APK 내용을 검사하고 검사를 통과한 APK를 새 ARMv7 에뮬레이터에 설치해 패키지명과 앱 버전을 확인합니다. Android 4.4·5.1·6.0·7.0(API 19·22·23·24)에서 앱을 두 번 시작해 각 프로세스의 TLS 공급자 초기화와 로그인 양식 표시를 확인합니다. 이어 가상 식별자(`example.invalid`)로 한 번 제출하고, 로그인 버튼 이벤트·해당 앱 UID의 TCP 송수신 증가·입력 정보에 대한 거절 응답을 함께 확인합니다. 실제 계정은 필요하지 않습니다. 서버에 연결되지 않거나 응답을 관찰하지 못하면 검사가 실패합니다.
+
+릴리스 APK는 runner에서만 생성하고 검사 후 삭제합니다. 최신 원본 호환성 조사는 [로컬 검사기](compatibility.md), 기기 신고 재현은 [ADB 진단](REPORTS.md)에 정리했습니다.
 
 2.2 원본의 기동 오류를 조사하려면 [2.2용 Dalvik 실험 패치](compatibility.md#22용-dalvik-실험-패치)를 참고하세요.
 

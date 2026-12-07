@@ -14,7 +14,7 @@ def main():
     parser.add_argument("release")
     parser.add_argument("--aapt2", default="aapt2")
     args = parser.parse_args()
-    catalog = Path(__file__).resolve().parents[1] / "compatibility.json"
+    catalog = Path(__file__).resolve().parents[2] / "compatibility.json"
     expected = json.loads(catalog.read_text())[args.release]
     output = subprocess.check_output([args.aapt2, "dump", "badging", args.apk], text=True)
     rows = dict(line.split(":", 1) for line in output.splitlines() if ":" in line)

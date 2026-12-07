@@ -7,7 +7,7 @@ import re
 import sys
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from device_smoke import Device, PACKAGE, foreground_activity
 
 
@@ -49,7 +49,7 @@ def main():
     device = Device("adb", args.serial)
     if not device.shell("pm", "path", PACKAGE).startswith("package:"):
         raise SystemExit("Android package manager could not find the installed package")
-    profile = json.loads((Path(__file__).resolve().parents[1] / "compatibility.json").read_text())[args.release]
+    profile = json.loads((Path(__file__).resolve().parents[2] / "compatibility.json").read_text())[args.release]
     package_info = device.shell("dumpsys", "package", PACKAGE)
     for key, value in (("versionName", profile["version_name"]), ("versionCode", profile["version_code"])):
         if not re.search(rf"\b{key}={re.escape(str(value))}(?=\s|$)", package_info):

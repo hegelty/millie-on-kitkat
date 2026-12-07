@@ -9,7 +9,7 @@ bundle=work/revanced/millie-eink-dalvik-2.2-preview.1.rvp
 python3 revanced/experimental/dalvik22/build_preview.py
 java -jar "$cli" patch "$original" -p "$bundle" -b --exclusive -e "Millie e-ink 2.2 Dalvik" \
     --keystore "$work/ci.keystore" -t "$work/patch" -o "$work/test.apk"
-python3 revanced/ci/check_preview.py "$original" "$work/test.apk" "$work/dex.jar"
+python3 revanced/experimental/dalvik22/check_preview.py "$original" "$work/test.apk" "$work/dex.jar"
 tools="$ANDROID_HOME/build-tools/35.0.0"
 platform="$ANDROID_HOME/platforms/android-35/android.jar"
 "$tools/apksigner" verify --min-sdk-version 19 "$work/test.apk"

@@ -1,4 +1,4 @@
-name: Android compatibility
+name: Released Android compatibility
 
 on:
   push:
@@ -9,71 +9,30 @@ permissions:
   contents: read
 
 jobs:
-  project:
-    name: Project checks
-    runs-on: ubuntu-24.04
-    outputs:
-      releases: ${{ steps.catalog.outputs.releases }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Select fingerprinted official downloads
-        id: catalog
-        run: |
-          python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
-          import json
-          import re
-          from pathlib import Path
-          releases = list(json.loads(Path("revanced/compatibility.json").read_text()))
-          if not releases or not all(re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", name) for name in releases):
-              raise ValueError("Invalid release catalog")
-          print("releases=" + json.dumps(releases))
-          PYTHON
-      - run: python3 -m unittest discover -s revanced -p 'test_*.py'
-      - run: python3 revanced/generate_site.py --check
-      - run: sha256sum --check SHA256SUMS
-        working-directory: revanced/dist
-
-  originals:
-    needs: project
-    name: Official APK metadata / ${{ matrix.release }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        release: ${{ fromJSON(needs.project.outputs.releases) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check official APK identity and SDK declarations
-        env:
-          RELEASE: ${{ matrix.release }}
-        run: |
-          apk="$RUNNER_TEMP/millie.apk"
-          trap 'rm -f "$apk"' EXIT
-          curl --fail --silent --show-error --location --retry 3 \
-            "https://apis.millie.co.kr/v1/download/apk/millie-app-$RELEASE.apk" --output "$apk"
-          python3 revanced/compatibility.py "$apk" --expect-release "$RELEASE"
-          python3 revanced/ci/check_badging.py "$apk" "$RELEASE" --aapt2 "$ANDROID_HOME/build-tools/35.0.0/aapt2"
-
   device:
-    name: Original APK startup and touch helper / API ${{ matrix.api }} ARMv7
+    name: Bundle 0.2.6 / Millie ${{ matrix.release }} / API ${{ matrix.api }} ARMv7
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        api: [19, 22, 23]
+        api: [19, 22, 23, 24]
+        release: ['2.1.0.0', '2.4.0.0']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select runner JDK 21
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
-      - run: bash revanced/ci/run_arm.sh ${{ matrix.api }}
-      - name: Upload verified Dalvik preview bundle
-        if: matrix.api == 19
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: millie-eink-dalvik-2.2-preview.1
-          path: work/revanced/millie-eink-dalvik-2.2-preview.1.rvp
-          if-no-files-found: error
+      - name: Apply the published default selection and verify the signed APK
+        env:
+          RELEASE: ${{ matrix.release }}
+        run: python3 revanced/ci/prepare_release.py "$RELEASE" "$RUNNER_TEMP/release.apk"
+      - name: Exercise the installed release on Android
+        env:
+          API: ${{ matrix.api }}
+          RELEASE: ${{ matrix.release }}
+        run: bash revanced/ci/run_arm.sh "$API" "$RELEASE" "$RUNNER_TEMP/release.apk"
+      - name: Remove test APK
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.apk"

@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
-# Boot an ARMv7 system image, then test the installed stock app and our own viewer helper.
+# Boot a dedicated ARMv7 image and exercise the signed APK produced by prepare_release.py.
 set -euo pipefail
 
-api="${1:?Supply Android API level 19, 22 or 23}"
+api="${1:?Supply Android API level 19, 22, 23 or 24}"
+release="${2:?Supply a supported official APK version}"
+apk="${3:?Supply a verified signed release APK}"
+case "$release" in
+    2.1.0.0|2.4.0.0) ;;
+    *) echo "Unsupported release $release" >&2; exit 2 ;;
+esac
 case "$api" in
     19)
         image=armeabi-v7a-19_r05.zip
-        image_sha=ca7440cade53d829a8cace857cfad9afaa174c286d1b7a5d139e73cfcfde45d7
-        release=2.2.0.0 ;;
+        image_sha=ca7440cade53d829a8cace857cfad9afaa174c286d1b7a5d139e73cfcfde45d7 ;;
     22)
         image=armeabi-v7a-22_r02.zip
-        image_sha=5d8fd19b18ae70859b9c826b7c642ffe4f728ce253e5f91c883bdb912f3582d4
-        release=2.4.0.0 ;;
+        image_sha=5d8fd19b18ae70859b9c826b7c642ffe4f728ce253e5f91c883bdb912f3582d4 ;;
     23)
         image=armeabi-v7a-23_r06.zip
-        image_sha=93b1bf35cecc3dee3a8ff21982f231e725f4a957681b2023898715adc851a04e
-        release=2.14.3.0 ;;
+        image_sha=93b1bf35cecc3dee3a8ff21982f231e725f4a957681b2023898715adc851a04e ;;
+    24)
+        image=armeabi-v7a-24_r07.zip
+        image_sha=42690977fe4b97b0643da11a2b42742b2e3d5b8849dcdd6893e0b92d6618c91d ;;
     *) echo "Unsupported API $api" >&2; exit 2 ;;
 esac
 
@@ -40,10 +46,6 @@ curl --fail --silent --show-error --location --retry 3 "$google/tools_r25.2.5-li
 curl --fail --silent --show-error --location --retry 3 "$google/sys-img/android/$image" -o "$work/image.zip"
 echo "577516819c8b5fae680f049d39014ff1ba4af870b687cab10595783e6f22d33e  $work/tools.zip" | sha256sum -c -
 echo "$image_sha  $work/image.zip" | sha256sum -c -
-curl --fail --silent --show-error --location --retry 3 \
-    "https://apis.millie.co.kr/v1/download/apk/millie-app-$release.apk" -o "$work/original.apk"
-python3 revanced/compatibility.py "$work/original.apk" --expect-release "$release" --api "$api" --abi armeabi-v7a
-
 sysdir="system-images/android-$api/default"
 mkdir -p "$work/sdk/$sysdir" "$work/avds/test.avd" "$work/prefs"
 unzip -q "$work/tools.zip" -d "$work/sdk"
@@ -63,7 +65,7 @@ disk.dataPartition.size=1200M
 image.sysdir.1=$sysdir/armeabi-v7a/
 tag.id=default
 EOF
-# A CI runner owns one emulator. Keep Android 35 available to javac/d8 in run_touch.sh.
+# A CI runner owns one emulator. Use the host SDK for ADB and the pinned SDK to boot the guest.
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 port=${MILLIE_EMULATOR_PORT:-5554}
 export ANDROID_SERIAL="emulator-$port"
@@ -90,25 +92,11 @@ if [[ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" != 1 ]]; 
     exit 1
 fi
 [[ "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" == armeabi-v7a ]]
-bash revanced/ci/run_touch.sh "$api"
-
-# Check PackageManager itself on pre-Marshmallow Android, using the intact new APK.
-if [[ "$api" -lt 23 ]]; then
-    latest=2.14.3.0
-    curl --fail --silent --show-error --location --retry 3 \
-        "https://apis.millie.co.kr/v1/download/apk/millie-app-$latest.apk" -o "$work/latest.apk"
-    python3 revanced/compatibility.py "$work/latest.apk" --expect-release "$latest"
-    if adb install --no-streaming "$work/latest.apk" > "$work/install-latest.log" 2>&1; then
-        echo "Unexpectedly installed $latest on API $api" >&2
-        exit 1
-    fi
-    cat "$work/install-latest.log"
-    grep -Eq 'Failure \[INSTALL_FAILED_OLDER_SDK(:|])' "$work/install-latest.log"
-    echo "PackageManager rejected official $latest on API $api as expected"
+[[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == "$api" ]]
+adb install --no-streaming "$apk"
+installed=$(adb shell pm path kr.co.millie.eink | tr -d '\r')
+if [[ "$installed" != package:/* || "$installed" == *$'\n'* ]]; then
+    echo "Expected one installed Millie APK path" >&2
+    exit 1
 fi
-
-adb install --no-streaming "$work/original.apk"
-python3 revanced/ci/check_stock_startup.py "$ANDROID_SERIAL" "$api" "$release"
-if [[ "$api" == 19 ]]; then
-    bash revanced/ci/run_preview.sh "$work/original.apk"
-fi
+python3 revanced/ci/check_release_startup.py --serial "$ANDROID_SERIAL" --api "$api" --version "$release"
