@@ -10,14 +10,15 @@ permissions:
 
 jobs:
   device:
-    name: Bundle 0.2.6 / Millie ${{ matrix.release }} / API ${{ matrix.api }} ARMv7
+    name: Published bundle / Millie 2.4.0.0 / API ${{ matrix.api }} ARMv7
+    env:
+      RELEASE: 2.4.0.0
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         api: [19, 22, 23, 24]
-        release: ['2.1.0.0', '2.4.0.0']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select runner JDK 21
@@ -25,13 +26,10 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
       - name: Apply the published default selection and verify the signed APK
-        env:
-          RELEASE: ${{ matrix.release }}
         run: python3 revanced/ci/prepare_release.py "$RELEASE" "$RUNNER_TEMP/release.apk"
       - name: Exercise the installed release on Android
         env:
           API: ${{ matrix.api }}
-          RELEASE: ${{ matrix.release }}
         run: bash revanced/ci/run_arm.sh "$API" "$RELEASE" "$RUNNER_TEMP/release.apk"
       - name: Remove test APK
         if: always()

@@ -14,11 +14,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Observe a real form submission from the foreground e-ink app on a disposable emulator. */
 public final class LoginProbe extends Instrumentation {
     private static final String MILLIE = "kr.co.millie.eink";
-    private String version;
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
-        version = arguments.getString("version");
         start();
     }
 
@@ -54,14 +52,7 @@ public final class LoginProbe extends Instrumentation {
             long deadline = SystemClock.elapsedRealtime() + 45000;
             while (SystemClock.elapsedRealtime() < deadline) {
                 if (networkError.get()) throw new IllegalStateException("app reported a network error");
-                if ("2.4.0.0".equals(version) && rejectedToast.get()) return "invalid-credentials-toast";
-                if ("2.1.0.0".equals(version)) {
-                    AccessibilityNodeInfo message = find(automation, "android:id/message");
-                    if (message != null && MILLIE.contentEquals(String.valueOf(message.getPackageName()))
-                            && String.valueOf(message.getText()).contains("계정 정보가 없습니다")) {
-                        return "unknown-account-dialog";
-                    }
-                }
+                if (rejectedToast.get()) return "invalid-credentials-toast";
                 SystemClock.sleep(250);
             }
             throw new IllegalStateException("expected account rejection was not observed");

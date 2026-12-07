@@ -18,7 +18,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": true
+    "bundle_0_2_7_input": false
   },
   "2.2.0.0": {
     "sha256": "1794fd8280c5e6c54a51597579e52dabb5e8a2b9a90a56067574b652e210b871",
@@ -39,7 +39,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   },
   "2.3.0.0": {
     "sha256": "7661f8e7d3c42e60f9d0581dafafb86906f0ce23921fd20453bf2eec74ca8baa",
@@ -60,7 +60,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   },
   "2.4.0.0": {
     "sha256": "246ade5f8ba5942dff75e55d363378ac7ed73139311745c29d70cd9b62030e88",
@@ -81,7 +81,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": true
+    "bundle_0_2_7_input": true
   },
   "2.5.0.0": {
     "sha256": "e6b8585d0cbc53d69828efc3c39a8e22f6691456fa98fe1bbbfdd7a7e571e177",
@@ -102,7 +102,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   },
   "2.6.0.0": {
     "sha256": "e615502a5dd14bcbd29375086ba3b3bff9036242c08d2e616e26bbe196d57542",
@@ -123,7 +123,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   },
   "2.7.0.0": {
     "sha256": "a5516cfd4fa23771f9b397df8e66bf7987429a036fec03cf8131b101f19255fe",
@@ -144,7 +144,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   },
   "2.8.0.0": {
     "sha256": "f850e2a2c21e34d2018416a0811b2f89083207e79b95c67bb08d00ba74e5dd86",
@@ -165,7 +165,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   },
   "2.9.0.0": {
     "sha256": "75ecc713b717190d8e7b11765f55f54d07305bbefca9bbf8a6a7ffabecffb360",
@@ -186,7 +186,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   },
   "2.10.0.0": {
     "sha256": "bb39e9cc9f2d025fe469609194eeee45da585346fb0cb94d25c2815ff028235c",
@@ -207,7 +207,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   },
   "2.12.0.0": {
     "sha256": "8887a504ae97d67b584b3866f1d41a7f082cf96fdbe86c23566e1d3177b87aa3",
@@ -228,7 +228,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   },
   "2.13.0.0": {
     "sha256": "a0fff7bef981a7f10dca493ee64c7cb2c7c203e6c05f996b93b539b01d77448e",
@@ -249,7 +249,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   },
   "2.14.0.0": {
     "sha256": "af6e5e98ae3675db4f0cc08ead6ba291ee6f3e44d758f9a5fc3c4f020968518d",
@@ -270,7 +270,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   },
   "2.14.2.0": {
     "sha256": "ac35ed220dbd6144bb5858cf2b546bad681e7be2e83223d70c442edb0580d0ad",
@@ -291,7 +291,7 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   },
   "2.14.3.0": {
     "sha256": "df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6",
@@ -312,6 +312,6 @@
       "v3"
     ],
     "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
-    "bundle_0_2_6_input": false
+    "bundle_0_2_7_input": false
   }
 }

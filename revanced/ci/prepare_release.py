@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,9 +13,8 @@ from urllib.request import urlopen
 
 REPO = Path(__file__).resolve().parents[2]
 FEED = "https://millie.hegelty.me/patches.json"
-BUNDLE = "millie-eink-patches-0.2.6.rvp"
 CLI = "revanced-cli-6.0.0-all.jar"
-SUPPORTED = ("2.1.0.0", "2.4.0.0")
+SUPPORTED = ("2.4.0.0",)
 
 
 def download(url, path, digest):
@@ -37,11 +37,13 @@ def main():
     with urlopen(FEED, timeout=60) as response:
         public = json.load(response)
     checkout = json.loads((REPO / "patches.json").read_text())
-    if public["version"] != "0.2.6" or public["download_url"] != checkout["download_url"]:
+    if (public["version"] != checkout["version"] or public["download_url"] != checkout["download_url"]
+            or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", checkout["version"])):
         raise ValueError("The public feed does not match the expected release")
+    bundle = f"millie-eink-patches-{checkout['version']}.rvp"
     dist = REPO / "revanced/dist"
     digest, name = (dist / "SHA256SUMS").read_text().split()
-    if name != BUNDLE or hashlib.sha256((dist / BUNDLE).read_bytes()).hexdigest() != digest:
+    if name != bundle or hashlib.sha256((dist / bundle).read_bytes()).hexdigest() != digest:
         raise ValueError("Distribution bundle does not match SHA256SUMS")
     cli = json.loads((REPO / "revanced/tools.lock.json").read_text())[CLI]
     profile = json.loads((REPO / "revanced/compatibility.json").read_text())[args.release]
@@ -49,16 +51,13 @@ def main():
         work = Path(folder)
         original = work / "original.apk"
         patched = work / "patched.apk"
-        download(public["download_url"], work / BUNDLE, digest)
+        download(public["download_url"], work / bundle, digest)
         download(cli["url"], work / CLI, cli["sha256"])
         url = f"https://apis.millie.co.kr/v1/download/apk/millie-app-{args.release}.apk"
         download(url, original, profile["sha256"])
-        subprocess.run(["java", "-jar", work / CLI, "patch", original, "-p", work / BUNDLE, "-b",
+        subprocess.run(["java", "-jar", work / CLI, "patch", original, "-p", work / bundle, "-b",
                         "--keystore", work / "run.keystore", "-t", work / "patch", "-o", patched], check=True)
-        verify = ["python3", REPO / "revanced/verify_apk.py", original, patched]
-        if args.release == "2.4.0.0":
-            verify.append("--touch")
-        subprocess.run(verify, check=True)
+        subprocess.run(["python3", REPO / "revanced/verify_apk.py", original, patched, "--touch"], check=True)
         signer = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0/apksigner"
         subprocess.run([signer, "verify", "--min-sdk-version", "19", patched], check=True)
         patched.rename(output)

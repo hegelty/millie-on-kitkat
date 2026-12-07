@@ -102,7 +102,7 @@ def tcp_counts(device, uid):
     return received, sent
 
 
-def submit_once(device, tree, uid, version):
+def submit_once(device, tree, uid):
     # Only fixed synthetic inputs on the disposable emulator. The observer runs
     # in its own package and uses Android's public UI testing interface.
     tree = enter(device, tree, IDENTIFIER, "compat-test@example.invalid")
@@ -110,10 +110,10 @@ def submit_once(device, tree, uid, version):
     if control(tree, IDENTIFIER).get("text") != "compat-test@example.invalid":
         raise RuntimeError("Synthetic identifier was not entered correctly")
     rx_before, tx_before = tcp_counts(device, uid)
-    output = device.shell("am", "instrument", "-w", "-e", "version", version,
+    output = device.shell("am", "instrument", "-w",
                           "me.crema.releaseprobe/.LoginProbe", timeout=90)
     rx, tx = tcp_counts(device, uid)
-    expected = "unknown-account-dialog" if version == "2.1.0.0" else "invalid-credentials-toast"
+    expected = "invalid-credentials-toast"
     if (f"INSTRUMENTATION_RESULT: observed={expected}" not in output
             or "INSTRUMENTATION_CODE: -1" not in output or rx <= rx_before or tx <= tx_before):
         raise RuntimeError(f"Login exchange unconfirmed: {output}, "
@@ -126,7 +126,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--api", type=int, required=True)
-    parser.add_argument("--version", choices=("2.1.0.0", "2.4.0.0"), required=True)
+    parser.add_argument("--version", choices=("2.4.0.0",), required=True)
     args = parser.parse_args()
     device = Device("adb", args.serial)
     if device.shell("getprop", "ro.kernel.qemu") != "1" or device.shell("getprop", "ro.build.version.sdk") != str(args.api):
@@ -146,7 +146,7 @@ def main():
     try:
         check_launch(device, 1)
         tree = check_launch(device, 2)
-        submit_once(device, tree, uid[1], args.version)
+        submit_once(device, tree, uid[1])
     finally:
         device.shell("rm", "-f", device.dump_path)
 

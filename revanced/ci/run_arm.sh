@@ -6,7 +6,7 @@ api="${1:?Supply Android API level 19, 22, 23 or 24}"
 release="${2:?Supply a supported official APK version}"
 apk="${3:?Supply a verified signed release APK}"
 case "$release" in
-    2.1.0.0|2.4.0.0) ;;
+    2.4.0.0) ;;
     *) echo "Unsupported release $release" >&2; exit 2 ;;
 esac
 case "$api" in
