@@ -2,12 +2,10 @@
 """Check a released patch on a disposable ARM emulator, through one rejected test login."""
 import argparse
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 import time
 from xml.etree import ElementTree
 
@@ -31,32 +29,13 @@ def control(tree, name):
     return tree.find(f".//node[@resource-id='{PREFIX}{name}']")
 
 
-def bounds(node):
-    return tuple(map(int, re.findall(r"\d+", node.attrib["bounds"])))
-
-
-def center(node, tree=None):
+def center(node):
     if node is None or node.get("enabled") != "true":
         raise RuntimeError("The expected enabled control was unavailable")
-    x, y, right, bottom = bounds(node)
-    # Old e-ink layouts can overlay the middle of the submit button with the
-    # viewer guide. Choose an interior point clear of other clickable controls.
-    covered = []
-    if tree is not None:
-        for other in tree.iter("node"):
-            if other is node or other.get("clickable") != "true":
-                continue
-            left, top, r, b = bounds(other)
-            if left <= x and top <= y and r >= right and b >= bottom:
-                continue  # A parent view rather than an overlapping control.
-            covered.append((left, top, r, b))
-    for fy in (0.25, 0.5, 0.75):
-        for fx in (0.5, 0.2, 0.8):
-            px, py = int(x + (right - x) * fx), int(y + (bottom - y) * fy)
-            if (x <= px < right and y <= py < bottom
-                    and not any(l <= px < r and t <= py < b for l, t, r, b in covered)):
-                return str(px), str(py)
-    raise RuntimeError("No visible point available on the control")
+    x, y, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+    if x >= right or y >= bottom:
+        raise RuntimeError("Control has empty bounds")
+    return str((x + right) // 2), str((y + bottom) // 2)
 
 
 def process_id(device):
@@ -78,7 +57,7 @@ def check_launch(device, number):
         if current and current[0] == PACKAGE:
             try:
                 tree = layout(device)
-            except (ElementTree.ParseError, subprocess.TimeoutExpired):
+            except (ElementTree.ParseError, subprocess.TimeoutExpired, subprocess.CalledProcessError):
                 last = "UI hierarchy unavailable"
                 continue
             state = screen_state(ElementTree.tostring(tree))
@@ -123,53 +102,24 @@ def tcp_counts(device, uid):
     return received, sent
 
 
-def submit_once(device, tree, uid):
-    # Both values are fixed synthetic fixtures. This test never takes account secrets.
+def submit_once(device, tree, uid, version):
+    # Only fixed synthetic inputs on the disposable emulator. The observer runs
+    # in its own package and uses Android's public UI testing interface.
     tree = enter(device, tree, IDENTIFIER, "compat-test@example.invalid")
     tree = enter(device, tree, PASSWORD, "CompatibilityOnly4821")
-    position = center(control(tree, SUBMIT), tree)
-    # A toast can disappear before a UI dump finishes. Observe button and response
-    # events before submitting, and keep the synthetic form contents out of CI logs.
-    with tempfile.TemporaryFile() as events:
-        observer = subprocess.Popen(device.command + ["shell", "uiautomator", "events"],
-                                    stdout=events, stderr=subprocess.DEVNULL)
-        try:
-            deadline = time.monotonic() + 20
-            while time.monotonic() < deadline:
-                if observer.poll() is not None:
-                    raise RuntimeError("UI event observer exited before submission")
-                if "accessibilityEnabled=true" in device.shell("dumpsys", "accessibility"):
-                    break
-                time.sleep(0.3)
-            else:
-                raise RuntimeError("UI event observer failed to start")
-            rx_before, tx_before = tcp_counts(device, uid)
-            device.shell("input", "tap", *position)
-            deadline = time.monotonic() + 45
-            while time.monotonic() < deadline:
-                data = os.pread(events.fileno(), 128 * 1024, 0).decode(errors="replace")
-                app_events = [line for line in data.splitlines() if "PackageName: " + PACKAGE + ";" in line]
-                clicked = any("TYPE_VIEW_CLICKED" in line and "Text: [로그인]" in line for line in app_events)
-                replies = [line for line in app_events if "TYPE_NOTIFICATION_STATE_CHANGED" in line]
-                if any("통신 오류" in line or "네트워크" in line for line in replies):
-                    raise RuntimeError("The login form reported a network error")
-                rejected = any("비밀번호를 확인해주세요" in line for line in replies)
-                if clicked and rejected:
-                    rx, tx = tcp_counts(device, uid)
-                    if rx > rx_before and tx > tx_before:
-                        print(f"Login submission: observed button event, app UID TCP "
-                              f"sent +{tx-tx_before} / received +{rx-rx_before} bytes, "
-                              "and the invalid-credentials response", flush=True)
-                        return
-                time.sleep(0.5)
-            raise RuntimeError("Could not confirm login submission, TCP exchange and rejection together")
-        finally:
-            observer.terminate()
-            try:
-                observer.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                observer.kill()
-                observer.wait()
+    if control(tree, IDENTIFIER).get("text") != "compat-test@example.invalid":
+        raise RuntimeError("Synthetic identifier was not entered correctly")
+    rx_before, tx_before = tcp_counts(device, uid)
+    output = device.shell("am", "instrument", "-w", "-e", "version", version,
+                          "me.crema.releaseprobe/.LoginProbe", timeout=90)
+    rx, tx = tcp_counts(device, uid)
+    expected = "unknown-account-dialog" if version == "2.1.0.0" else "invalid-credentials-toast"
+    if (f"INSTRUMENTATION_RESULT: observed={expected}" not in output
+            or "INSTRUMENTATION_CODE: -1" not in output or rx <= rx_before or tx <= tx_before):
+        raise RuntimeError(f"Login exchange unconfirmed: {output}, "
+                           f"app UID TCP sent +{tx-tx_before} / received +{rx-rx_before}")
+    print(f"Login submission: {expected}, app UID TCP sent +{tx-tx_before} / "
+          f"received +{rx-rx_before} bytes", flush=True)
 
 
 def main():
@@ -196,7 +146,7 @@ def main():
     try:
         check_launch(device, 1)
         tree = check_launch(device, 2)
-        submit_once(device, tree, uid[1])
+        submit_once(device, tree, uid[1], args.version)
     finally:
         device.shell("rm", "-f", device.dump_path)
 

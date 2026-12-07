@@ -99,4 +99,5 @@ if [[ "$installed" != package:/* || "$installed" == *$'\n'* ]]; then
     echo "Expected one installed Millie APK path" >&2
     exit 1
 fi
+bash revanced/ci/contact_probe/install.sh "$ANDROID_SERIAL"
 python3 revanced/ci/check_release_startup.py --serial "$ANDROID_SERIAL" --api "$api" --version "$release"
