@@ -27,6 +27,8 @@ curl --fail --location --output millie-app-2.2.0.0.apk \
 
 종료 코드 0은 원본이 일치하고 지정한 API·ABI 조건을 만족한다는 뜻입니다. 1은 기기 조건 불일치, 2는 원본 미등록·예상 배포 버전 불일치 또는 입력 오류입니다. `--abi`는 기기가 지원하는 순서대로 반복할 수 있습니다. 앱 실행·TLS·로그인·독서는 별도의 기기 검사가 필요합니다.
 
+**2.2 원본의 Android 4.4.2 실측** (2026-12-07). Google 기본 API 19 ARMv7 시스템 이미지 r05에서 공식 2.2.0.0은 설치에 성공했습니다. [기기 진단](device_smoke.py)으로 첫 실행과 강제 종료 후 재실행을 각각 45초 이상 관찰했습니다. 두 프로세스 모두 로그인 화면 전에 `SplashActivity`에서 종료됐고, 각 프로세스의 AndroidRuntime 로그에 같은 `java.lang.VerifyError: kotlinx/coroutines/CoroutineId$$ExternalSyntheticBackport0`가 기록됐습니다. 이 조합은 최소 API·ABI 조건을 만족해도 원본 앱을 실행할 수 없었습니다.
+
 ## 측정 방법
 
 2026-12-07에 밀리 공식 URL에서 받은 원본으로 [식별 목록](compatibility.json)을 작성했습니다. REA 7.0.0의 Android 패키지 검사에서 패키지명, 내부 버전, 최소·대상 SDK를 읽었습니다. JADX 공급자는 REA가 지정한 `jadx-headless-mcp-0.8.0-all.jar`이며 SHA-256은 `4b9a01c23845c123c217840182d2b5f2c26a7ca20dec3d08810b310fc80a2372`입니다. 서명 검사에서는 파일 해시, 선언된 서명 방식과 서명자 인증서 지문을 읽고, ZIP의 `lib/<ABI>/*.so` 경로에서 ABI를 집계했습니다. 여섯 파일 모두 대상 API 31이며 arm64-v8a, armeabi-v7a, x86, x86_64 라이브러리를 포함합니다. 서명의 암호학적 유효성을 검사하려면 Android SDK의 `apksigner verify --verbose`를 사용하세요.
