@@ -18,8 +18,13 @@ esac
 work=$(mktemp -d)
 emulator_pid=
 cleanup() {
-    if [[ -n "$emulator_pid" ]]; then
-        kill "$emulator_pid" 2>/dev/null || true
+    if [[ -n "$emulator_pid" ]] && kill -0 "$emulator_pid" 2>/dev/null; then
+        timeout 5 adb emu kill >/dev/null 2>&1 || true
+        for ((second=0; second<5; second++)); do
+            kill -0 "$emulator_pid" 2>/dev/null || break
+            sleep 1
+        done
+        kill -KILL "$emulator_pid" 2>/dev/null || true
         wait "$emulator_pid" 2>/dev/null || true
     fi
     rm -rf "$work"
@@ -58,6 +63,10 @@ EOF
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 port=${MILLIE_EMULATOR_PORT:-5554}
 export ANDROID_SERIAL="emulator-$port"
+if adb devices | cut -f1 | grep -Fxq "$ANDROID_SERIAL"; then
+    echo "Emulator $ANDROID_SERIAL is already in use" >&2
+    exit 1
+fi
 ANDROID_SDK_ROOT="$work/sdk" ANDROID_HOME="$work/sdk" ANDROID_AVD_HOME="$work/avds" \
 ANDROID_SDK_HOME="$work/prefs" "$work/sdk/tools/emulator" -avd test -port "$port" \
     -engine classic -no-window -no-audio -no-snapshot -no-boot-anim -gpu off > "$work/emulator.log" 2>&1 &
@@ -80,3 +89,6 @@ fi
 bash revanced/ci/run_touch.sh "$api"
 adb install --no-streaming "$work/original.apk"
 python3 revanced/ci/check_stock_startup.py "$ANDROID_SERIAL" "$api"
+if [[ "$api" == 19 ]]; then
+    bash revanced/ci/run_preview.sh "$work/original.apk"
+fi

@@ -32,14 +32,18 @@ def main():
         if value != want:
             raise SystemExit(f"{args.release} {key}: catalog={want!r}, aapt2={value!r}")
     print(json.dumps(observed))
-    for api in (19, 22, 23):
+    # Android 10 ARM64 covers the Galaxy S8 report at the manifest level.
+    # x86 without 32-bit ARM translation and an unshipped ABI exercise selection.
+    devices = [(19, "armeabi-v7a"), (22, "armeabi-v7a"), (23, "armeabi-v7a"),
+               (29, "arm64-v8a"), (29, "x86_64"), (19, "armeabi")]
+    for api, abi in devices:
         command = [sys.executable, str(catalog.with_suffix(".py")), str(args.apk),
-                   "--expect-release", args.release, "--api", str(api), "--abi", "armeabi-v7a"]
+                   "--expect-release", args.release, "--api", str(api), "--abi", abi]
         result = subprocess.run(command, stdout=subprocess.PIPE, text=True)
-        installable = api >= observed["min_sdk"] and "armeabi-v7a" in observed["abis"]
+        installable = api >= observed["min_sdk"] and abi in observed["abis"]
         if result.returncode != (0 if installable else 1):
             raise SystemExit(f"{args.release} API {api}: unexpected status {result.returncode}")
-        print(f"API {api}, armeabi-v7a: meets manifest/ABI requirements = {installable}")
+        print(f"API {api}, {abi}: meets manifest/ABI requirements = {installable}")
 
 
 if __name__ == "__main__":

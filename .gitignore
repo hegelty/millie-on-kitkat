@@ -22,6 +22,7 @@
 !/revanced/device_smoke.py
 !/revanced/test_device_smoke.py
 !/revanced/ci/
+!/revanced/experimental/
 !/revanced/compatibility*
 !/revanced/build.py
 !/revanced/generate_site.py

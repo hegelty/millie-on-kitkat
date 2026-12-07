@@ -13,7 +13,7 @@ jobs:
     name: Project checks
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 -m unittest discover -s revanced -p 'test_*.py'
       - run: python3 revanced/generate_site.py --check
       - run: sha256sum --check SHA256SUMS
@@ -28,7 +28,7 @@ jobs:
       matrix:
         release: ['2.1.0.0', '2.2.0.0', '2.3.0.0', '2.4.0.0', '2.5.0.0', '2.6.0.0']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check official APK identity and SDK declarations
         env:
           RELEASE: ${{ matrix.release }}
@@ -49,5 +49,16 @@ jobs:
       matrix:
         api: [19, 22]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select runner JDK 21
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
       - run: bash revanced/ci/run_arm.sh ${{ matrix.api }}
+      - name: Upload verified Dalvik preview bundle
+        if: matrix.api == 19
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: millie-eink-dalvik-2.2-preview.1
+          path: work/revanced/millie-eink-dalvik-2.2-preview.1.rvp
+          if-no-files-found: error

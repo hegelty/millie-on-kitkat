@@ -38,3 +38,15 @@ REA_JADX_MCP_JAR=/path/to/jadx-headless-mcp-0.8.0-all.jar \
   npx --yes rea-agents@7.0.0 inspect-android-package millie-app-2.2.0.0.apk --json
 npx --yes rea-agents@7.0.0 inspect-apk-signature millie-app-2.2.0.0.apk --json
 ```
+
+## 2.2용 Dalvik 실험 패치
+
+Android 4.4의 Dalvik은 코루틴 보조 클래스를 검증할 때 Android 30에서 추가된 인터페이스 정적 메서드 호출을 처리하지 못했습니다. REA로 식별한 해당 메서드의 반환값(64 KiB)을 같은 값의 상수로 표현하는 별도 번들을 추가했습니다. 패치는 원본 매니페스트와 DEX의 SHA-256을 확인합니다. CLI 출력 APK에서 서명 항목을 제외하면 변경된 파일은 `classes4.dex` 한 개입니다. [패치 소스](experimental/dalvik22/Millie22DalvikPatch.kt) · [Android의 해당 메서드](https://android.googlesource.com/platform/prebuilts/fullsdk/sources/android-31/+/refs/heads/main/android/os/IBinder.java)
+
+저장소 루트에서 아래 명령으로 시험용 번들을 빌드할 수 있습니다. 출력은 `work/revanced/millie-eink-dalvik-2.2-preview.1.rvp`입니다. 정식 배포 번들과는 별도로 Manager에서 가져온 후 공식 2.2 원본에 **Millie e-ink 2.2 Dalvik**을 선택합니다.
+
+```sh
+python3 revanced/experimental/dalvik22/build_preview.py
+```
+
+API 19 ARMv7에서 수정된 실제 DEX를 로드하고 상수 반환, long·boolean 해시, 원자적 참조 갱신을 검사했습니다. [Dalvik 런타임 테스트](src/test/java/Dalvik22RuntimeTest.java)
