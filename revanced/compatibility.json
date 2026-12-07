@@ -1,0 +1,128 @@
+{
+  "2.1.0.0": {
+    "sha256": "d72c49fe63f98af3972054cee62e4a6c5edd92061e0aed159ec289da96673d8d",
+    "package": "kr.co.millie.eink",
+    "version_name": "2.1.0.0",
+    "version_code": 210,
+    "min_sdk": 19,
+    "target_sdk": 31,
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "signing_schemes": [
+      "v1",
+      "v2",
+      "v3"
+    ],
+    "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
+    "bundle_0_2_5_input": true
+  },
+  "2.2.0.0": {
+    "sha256": "1794fd8280c5e6c54a51597579e52dabb5e8a2b9a90a56067574b652e210b871",
+    "package": "kr.co.millie.eink",
+    "version_name": "2.2.0.0",
+    "version_code": 211,
+    "min_sdk": 19,
+    "target_sdk": 31,
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "signing_schemes": [
+      "v1",
+      "v2",
+      "v3"
+    ],
+    "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
+    "bundle_0_2_5_input": false
+  },
+  "2.3.0.0": {
+    "sha256": "7661f8e7d3c42e60f9d0581dafafb86906f0ce23921fd20453bf2eec74ca8baa",
+    "package": "kr.co.millie.eink",
+    "version_name": "2.3.0.0",
+    "version_code": 213,
+    "min_sdk": 19,
+    "target_sdk": 31,
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "signing_schemes": [
+      "v1",
+      "v2",
+      "v3"
+    ],
+    "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
+    "bundle_0_2_5_input": false
+  },
+  "2.4.0.0": {
+    "sha256": "246ade5f8ba5942dff75e55d363378ac7ed73139311745c29d70cd9b62030e88",
+    "package": "kr.co.millie.eink",
+    "version_name": "2.4.0.0",
+    "version_code": 214,
+    "min_sdk": 19,
+    "target_sdk": 31,
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "signing_schemes": [
+      "v1",
+      "v2",
+      "v3"
+    ],
+    "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
+    "bundle_0_2_5_input": true
+  },
+  "2.5.0.0": {
+    "sha256": "e6b8585d0cbc53d69828efc3c39a8e22f6691456fa98fe1bbbfdd7a7e571e177",
+    "package": "kr.co.millie.eink",
+    "version_name": "2.4.0.0",
+    "version_code": 214,
+    "min_sdk": 19,
+    "target_sdk": 31,
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "signing_schemes": [
+      "v1",
+      "v2",
+      "v3"
+    ],
+    "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
+    "bundle_0_2_5_input": false
+  },
+  "2.6.0.0": {
+    "sha256": "e615502a5dd14bcbd29375086ba3b3bff9036242c08d2e616e26bbe196d57542",
+    "package": "kr.co.millie.eink",
+    "version_name": "2.6.0.0",
+    "version_code": 216,
+    "min_sdk": 23,
+    "target_sdk": 31,
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "signing_schemes": [
+      "v1",
+      "v2",
+      "v3"
+    ],
+    "signer_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
+    "bundle_0_2_5_input": false
+  }
+}

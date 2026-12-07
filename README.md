@@ -71,6 +71,12 @@ https://millie.hegelty.me/patches.json
 
 이후에도 같은 서명으로 패치하려면 Manager의 서명 키를 보관하세요.
 
+## 기기별 문제 확인과 테스트
+
+Galaxy Tab 4에서 재실행할 때마다 뜨는 401·402는 관리자가 AppGuard 경고로 확인했습니다. 사운드업의 통신 오류, 빈 표지, 터치·스와이프 문제는 별도로 보고됐습니다. 기기별 결과와 같은 조건에서 다시 확인하는 방법은 [사용자 보고](revanced/REPORTS.md)에 정리했습니다.
+
+[공식 원본 6종의 버전·기기 조건 확인](revanced/compatibility.md), [GitHub Actions 환경별 테스트](.github/workflows/compatibility.yml)와 [개발자 검증 안내](revanced/README.md)를 참고하세요.
+
 ## 상세 분석
 
 - [변경 이력](CHANGELOG.md)

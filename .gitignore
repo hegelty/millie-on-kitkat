@@ -1,6 +1,7 @@
 # Only reviewed public deliverables are eligible for tracking.
 /*
 !/.gitignore
+!/.github/
 !/README.md
 !/CHANGELOG.md
 !/patches.json
@@ -17,6 +18,11 @@
 !/revanced/.gitignore
 !/revanced/README.md
 !/revanced/VERIFICATION.md
+!/revanced/REPORTS.md
+!/revanced/device_smoke.py
+!/revanced/test_device_smoke.py
+!/revanced/ci/
+!/revanced/compatibility*
 !/revanced/build.py
 !/revanced/generate_site.py
 !/revanced/make_delta.py

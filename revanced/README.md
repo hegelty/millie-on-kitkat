@@ -2,6 +2,10 @@
 
 휴대폰에서 설치하려면 [설치 안내](../README.md)를 참고하세요. 이 문서는 `.rvp` 번들을 빌드하거나 패치 결과를 검증할 때 사용합니다.
 
+## 환경별 호환성 검사
+
+[원본 APK 검사기](compatibility.md)는 공식 다운로드 2.1~2.6을 식별하고 Android API·ABI 조건을 확인합니다. [GitHub Actions](../.github/workflows/compatibility.yml)는 각 버전의 공식 URL에서 APK를 임시로 받아 파일 해시와 Android SDK가 읽은 매니페스트 정보를 대조합니다. API 19·22 x86 에뮬레이터에서는 저장소가 작성한 EPUB 터치 보조 코드를 Dalvik·ART에서 검사합니다. 앱의 401·402 경고와 로그인 전 통신 오류는 [ADB 기기 검사](REPORTS.md)로 두 번의 실행을 비교할 수 있습니다.
+
 ## 빌드
 
 Python 3와 JDK 17 이상이 필요합니다. `java`를 PATH에 등록하거나 `MILLIE_JAVA`에 Java 실행 파일 경로를 지정하세요. 외부 도구는 공개 배포 URL에서 내려받고 [tools.lock.json](tools.lock.json)의 SHA-256으로 확인합니다.
