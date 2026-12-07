@@ -19,6 +19,7 @@
 !/revanced/README.md
 !/revanced/VERIFICATION.md
 !/revanced/REPORTS.md
+!/revanced/REPORTS-2143.md
 !/revanced/device_smoke.py
 !/revanced/test_device_smoke.py
 !/revanced/ci/

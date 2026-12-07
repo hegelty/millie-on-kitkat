@@ -67,7 +67,7 @@ https://millie.hegelty.me/patches.json
 3. 단말기에서 APK 파일을 열어 설치합니다. 설치가 차단되면 단말기의 설정에서 해당 파일을 설치할 수 있도록 허용합니다.
 4. 앱을 실행하고 본인의 밀리 계정으로 로그인합니다. 서비스 이용에 필요한 구독과 도서 이용 권한은 별도로 갖추어야 합니다.
 
-**처음 실행할 때 “정상적인 경로로 밀리를 설치해 달라”는 취지의 경고가 한 번 표시될 수 있습니다. 이는 알려진 정상적인 현상이므로 경고를 닫고 진행하면 됩니다.** 경고가 반복되거나 앱이 종료되는 경우는 별도로 확인해야 합니다.
+처음 실행할 때 설치 경로 경고를 한 번 닫은 뒤 로그인한 사례가 있습니다. 재실행해도 401·402가 반복되거나 앱이 종료되면 [기기별 보고와 재현 방법](revanced/REPORTS.md)을 확인하세요.
 
 이후에도 같은 서명으로 패치하려면 Manager의 서명 키를 보관하세요.
 
@@ -75,7 +75,7 @@ https://millie.hegelty.me/patches.json
 
 Galaxy Tab 4에서 재실행할 때마다 뜨는 401·402는 관리자가 AppGuard 경고로 확인했습니다. 사운드업의 통신 오류, 빈 표지, 터치·스와이프 문제는 별도로 보고됐습니다. 기기별 결과와 같은 조건에서 다시 확인하는 방법은 [사용자 보고](revanced/REPORTS.md)에 정리했습니다.
 
-[공식 원본 6종의 버전·기기 조건 확인](revanced/compatibility.md), [GitHub Actions 환경별 테스트](.github/workflows/compatibility.yml)와 [개발자 검증 안내](revanced/README.md)를 참고하세요.
+[공식 원본 2.1~2.14.3의 버전·기기 조건 확인](revanced/compatibility.md), [GitHub Actions 환경별 테스트](.github/workflows/compatibility.yml)와 [개발자 검증 안내](revanced/README.md)를 참고하세요.
 
 ## 상세 분석
 

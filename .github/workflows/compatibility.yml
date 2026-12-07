@@ -12,21 +12,36 @@ jobs:
   project:
     name: Project checks
     runs-on: ubuntu-24.04
+    outputs:
+      releases: ${{ steps.catalog.outputs.releases }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select fingerprinted official downloads
+        id: catalog
+        run: |
+          python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
+          import json
+          import re
+          from pathlib import Path
+          releases = list(json.loads(Path("revanced/compatibility.json").read_text()))
+          if not releases or not all(re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", name) for name in releases):
+              raise ValueError("Invalid release catalog")
+          print("releases=" + json.dumps(releases))
+          PYTHON
       - run: python3 -m unittest discover -s revanced -p 'test_*.py'
       - run: python3 revanced/generate_site.py --check
       - run: sha256sum --check SHA256SUMS
         working-directory: revanced/dist
 
   originals:
+    needs: project
     name: Official APK metadata / ${{ matrix.release }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        release: ['2.1.0.0', '2.2.0.0', '2.3.0.0', '2.4.0.0', '2.5.0.0', '2.6.0.0']
+        release: ${{ fromJSON(needs.project.outputs.releases) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check official APK identity and SDK declarations
@@ -47,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [19, 22]
+        api: [19, 22, 23]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select runner JDK 21

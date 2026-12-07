@@ -2,7 +2,7 @@
 # Boot an ARMv7 system image, then test the installed stock app and our own viewer helper.
 set -euo pipefail
 
-api="${1:?Supply Android API level 19 or 22}"
+api="${1:?Supply Android API level 19, 22 or 23}"
 case "$api" in
     19)
         image=armeabi-v7a-19_r05.zip
@@ -12,6 +12,10 @@ case "$api" in
         image=armeabi-v7a-22_r02.zip
         image_sha=5d8fd19b18ae70859b9c826b7c642ffe4f728ce253e5f91c883bdb912f3582d4
         release=2.4.0.0 ;;
+    23)
+        image=armeabi-v7a-23_r06.zip
+        image_sha=93b1bf35cecc3dee3a8ff21982f231e725f4a957681b2023898715adc851a04e
+        release=2.14.3.0 ;;
     *) echo "Unsupported API $api" >&2; exit 2 ;;
 esac
 
@@ -87,8 +91,24 @@ if [[ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" != 1 ]]; 
 fi
 [[ "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" == armeabi-v7a ]]
 bash revanced/ci/run_touch.sh "$api"
+
+# Check PackageManager itself on pre-Marshmallow Android, using the intact new APK.
+if [[ "$api" -lt 23 ]]; then
+    latest=2.14.3.0
+    curl --fail --silent --show-error --location --retry 3 \
+        "https://apis.millie.co.kr/v1/download/apk/millie-app-$latest.apk" -o "$work/latest.apk"
+    python3 revanced/compatibility.py "$work/latest.apk" --expect-release "$latest"
+    if adb install --no-streaming "$work/latest.apk" > "$work/install-latest.log" 2>&1; then
+        echo "Unexpectedly installed $latest on API $api" >&2
+        exit 1
+    fi
+    cat "$work/install-latest.log"
+    grep -Eq 'Failure \[INSTALL_FAILED_OLDER_SDK(:|])' "$work/install-latest.log"
+    echo "PackageManager rejected official $latest on API $api as expected"
+fi
+
 adb install --no-streaming "$work/original.apk"
-python3 revanced/ci/check_stock_startup.py "$ANDROID_SERIAL" "$api"
+python3 revanced/ci/check_stock_startup.py "$ANDROID_SERIAL" "$api" "$release"
 if [[ "$api" == 19 ]]; then
     bash revanced/ci/run_preview.sh "$work/original.apk"
 fi
