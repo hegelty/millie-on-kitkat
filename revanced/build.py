@@ -17,7 +17,7 @@ REPO = ROOT.parent
 WORK = REPO / "work/revanced"
 TOOLS = WORK / "tools"
 CLI = TOOLS / "revanced-cli-6.0.0-all.jar"
-VERSION = "0.2.6"
+VERSION = "0.2.7"
 
 
 def java(*args):
@@ -53,7 +53,7 @@ def write_zip(path, entries):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--test-apk", type=Path, action="append", default=[], help="Run core checks against a local original APK (repeat for both versions)")
+    parser.add_argument("--test-apk", type=Path, action="append", default=[], help="Run core checks against a local original APK (Millie 2.4.0.0)")
     parser.add_argument("--reject-apk", type=Path, action="append", default=[], help="Verify an unsupported APK is rejected (requires --test-apk)")
     args = parser.parse_args()
     if args.reject_apk and not args.test_apk:
@@ -69,8 +69,11 @@ def main():
          "-Xskip-prerelease-check", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
          "-cp", CLI, "-d", output, *sources)
     entries = {p.relative_to(output).as_posix(): p.read_bytes() for p in output.rglob("*") if p.is_file()}
-    entries.update({"millie/" + p.relative_to(ROOT / "payloads").as_posix(): p.read_bytes()
-                    for p in (ROOT / "payloads").rglob("*") if p.is_file()})
+    payloads = ROOT / "payloads"
+    current = (payloads / "2.4.0.0").glob("*")
+    for p in [payloads / "conscrypt.sha256", *current]:
+        if p.is_file():
+            entries["millie/" + p.relative_to(payloads).as_posix()] = p.read_bytes()
     with zipfile.ZipFile(TOOLS / "conscrypt-android-2.5.2.aar") as aar:
         native = aar.read("jni/armeabi-v7a/libconscrypt_jni.so")
     assert hashlib.sha256(native).hexdigest() == (ROOT / "payloads/conscrypt.sha256").read_text().strip()
@@ -79,7 +82,7 @@ def main():
         entries["META-INF/licenses/" + p.name] = p.read_bytes()
     entries["META-INF/MANIFEST.MF"] = (
         "Manifest-Version: 1.0\r\nName: Millie e-ink patches\r\n"
-        "Description: KitKat TLS compatibility for Millie e-ink 2.1.0.0 and 2.4.0.0\r\n"
+        "Description: KitKat TLS compatibility for Millie e-ink 2.4.0.0\r\n"
         f"Version: {VERSION}\r\nAuthor: millie-eink-repatch\r\n\r\n"
     ).encode()
     jvm = WORK / "patches-jvm.jar"

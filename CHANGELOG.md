@@ -2,6 +2,11 @@
 
 이 문서의 버전은 밀리 앱 버전이 아닌 ReVanced 패치 번들 버전입니다.
 
+## 0.2.7 (2026-12-07)
+
+- 공식 지원 앱을 **밀리 e-ink 2.4.0.0**으로 한정했습니다. 2.4에서는 KitKat TLS와 EPUB touch가 기본 선택되며, EPUB touch를 해제할 수 있습니다.
+- 2.1.0.0 공식 지원을 종료했습니다. 2.1을 지원한 마지막 번들은 [0.2.6](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.2.6)입니다.
+
 ## 0.2.6 (2026-12-07)
 
 - 밀리 e-ink 2.4.0.0에서 EPUB 터치 지연 완화 패치를 기본으로 선택합니다. 기존 터치 동작을 사용하려면 **Millie e-ink EPUB touch**만 해제하세요.

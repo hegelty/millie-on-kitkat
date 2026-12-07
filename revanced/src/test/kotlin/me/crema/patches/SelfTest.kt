@@ -30,74 +30,74 @@ fun main(args: Array<String>) {
     check(millieEpubTouchPatch.type == PatchType.RAW_RESOURCE)
     check(millieEpubTouchPatch.dependencies == setOf(millieKitKatTlsPatch))
     check(millieKitKatTlsPatch.use && millieEpubTouchPatch.use)
-    println("PASS patch types, dependency and enabled defaults")
+    val supported = setOf("kr.co.millie.eink" to setOf("2.4.0.0"))
+    check(millieKitKatTlsPatch.compatiblePackages == supported)
+    check(millieEpubTouchPatch.compatiblePackages == supported)
+    println("PASS patch types, dependency, enabled defaults and 2.4-only compatibility")
     var rejectInput = false
     for (arg in args) {
         if (arg == "--reject") { rejectInput = true; continue }
         if (rejectInput) {
-            rejects("unsupported APK: ${File(arg).name}") { MillieCore.patch(readApk(arg), ::payload) }
+            val manifest = ZipFile(File(arg)).use { zip ->
+                zip.getInputStream(zip.getEntry("AndroidManifest.xml")).use { it.readBytes() }
+            }
+            val files = mapOf("AndroidManifest.xml" to manifest)
+            for (patch in listOf(MillieCore::patch, MillieCore::patchTouch)) {
+                val error = runCatching { patch(files, ::payload) }.exceptionOrNull()
+                check(error is IllegalArgumentException && error.message.orEmpty().startsWith("Unsupported manifest"))
+            }
+            println("PASS unsupported manifest rejected by both patches: ${File(arg).name}")
             continue
         }
         val files = readApk(arg)
         val version = MillieCore.identifyVersion(files.getValue("AndroidManifest.xml"), ::payload)
         val changed = MillieCore.patch(files, ::payload)
-        val expected = if (version == MillieCore.Version.V21) mapOf(
-            "classes.dex" to "fa4c3d7ca5b60f8db19743317939d90d3d633a5bf0a6329110937ea235b147e1",
-            "classes5.dex" to "30c6a57c57a6f258b451067705647ea138ad8787a8c2f4f5680aeeaa994bdba3",
-            "assets/m7a" to "6be98e8cdf5ad8ab9f9ce5fdad7f0fe9dbadab68eb3ea3e86cae3cb52c8fe3a3",
-            "assets/agconfig" to "35d706e85e6f53f774720e26b3194db505a8eed95811bffa1fdc55730b9ef553",
-        ) else mapOf(
+        val expected = mapOf(
             "classes.dex" to "25249d0440bf5bcb3eae79312ca7b4431a34607c716e24cf74fe1ae515c6a97d",
             "assets/m7a" to "431807dfb9a260fdb00fb8f6c90dc2ae56763cdaeef9d15d81a002aeed1408ee",
             "assets/agconfig" to "17c93273e292e30bbb160a8b687e90dad1aa646377c3f399a2a522f6cbfc51a0",
         )
         val nativePath = "lib/armeabi-v7a/libconscrypt_jni.so"
-        val packedPaths = if (version == MillieCore.Version.V24) setOf("assets/classes3.jet") else emptySet()
-        check(changed.keys == expected.keys + nativePath + packedPaths)
+        check(changed.keys == expected.keys + nativePath + "assets/classes3.jet")
         // Golden values are from independently assembled and signed fixture APKs.
         for ((name, hash) in expected) check(MillieCore.sha256(changed.getValue(name)) == hash) { "Golden mismatch: $name" }
         check(MillieCore.sha256(changed.getValue(nativePath)) == "ea54515c67cd123fd33d398c036849de9a57e0c148052348e828aed6381d72d0")
         for (name in version.dexNames) MillieCore.validateDex(changed[name] ?: files.getValue(name))
-        if (version == MillieCore.Version.V24) {
-            check("assets/classes.jet" !in changed)
-            ZipInputStream(ByteArrayInputStream(MillieCore.decodeAsset(changed.getValue("assets/classes3.jet")).first)).use { zip ->
-                check(zip.nextEntry.name == "classes.dex")
-                check(MillieCore.sha256(zip.readBytes()) == "0f385db480ba8db79d261b6ba4f24ccce382267ee7d24cc78dce8e1f127833fb")
-            }
-            val touchChanged = MillieCore.patchTouch(files + changed, ::payload)
-            check(touchChanged.keys == setOf("assets/classes.jet", "assets/classes3.jet"))
-            rejects("touch before TLS dependency") { MillieCore.patchTouch(files, ::payload) }
-            rejects("touch applied twice") { MillieCore.patchTouch(files + changed + touchChanged, ::payload) }
-            ZipInputStream(ByteArrayInputStream(MillieCore.decodeAsset(touchChanged.getValue("assets/classes.jet")).first)).use { zip ->
-                check(zip.nextEntry.name == "classes.dex")
-                val dex = zip.readBytes()
-                MillieCore.validateDex(dex)
-                check(MillieCore.sha256(dex) == "a6ab3d58f8421571c07100089c346a094b3e70d70315e4ca159a92874db6d2db")
-                check(zip.nextEntry == null)
-            }
-            ZipInputStream(ByteArrayInputStream(MillieCore.decodeAsset(touchChanged.getValue("assets/classes3.jet")).first)).use { zip ->
-                check(zip.nextEntry.name == "classes.dex")
-                val dex = zip.readBytes()
-                MillieCore.validateDex(dex)
-                check(MillieCore.sha256(dex) == "061a37336962409d781c608429cd738e99381b527b654310e839780e22eac80e")
-                check(zip.nextEntry == null)
-            }
-            rejects("touch delta applied to wrong packed DEX") {
-                MillieCore.patchPackedDex(files.getValue("assets/classes3.jet"),
-                    payload("${version.prefix}classes1.dex.delta.gz"))
-            }
-            val asset = files.getValue("assets/classes3.jet")
-            val delta = payload("${version.prefix}classes3.dex.delta.gz")
-            rejects("packed delta corruption") { MillieCore.patchPackedDex(asset, delta.copyOf(24)) }
-            val out = ByteArrayOutputStream()
-            ZipOutputStream(out).use { zip ->
-                zip.putNextEntry(ZipEntry("unexpected.dex")); zip.write(byteArrayOf(1)); zip.closeEntry()
-            }
-            rejects("unexpected packed ZIP entry") { MillieCore.patchPackedDex(MillieCore.encodeAsset(out.toByteArray(), asset), delta) }
+        check("assets/classes.jet" !in changed)
+        ZipInputStream(ByteArrayInputStream(MillieCore.decodeAsset(changed.getValue("assets/classes3.jet")).first)).use { zip ->
+            check(zip.nextEntry.name == "classes.dex")
+            check(MillieCore.sha256(zip.readBytes()) == "0f385db480ba8db79d261b6ba4f24ccce382267ee7d24cc78dce8e1f127833fb")
         }
-        if (version == MillieCore.Version.V21) {
-            rejects("touch on 2.1") { MillieCore.patchTouch(files + changed, ::payload) }
+        val touchChanged = MillieCore.patchTouch(files + changed, ::payload)
+        check(touchChanged.keys == setOf("assets/classes.jet", "assets/classes3.jet"))
+        rejects("touch before TLS dependency") { MillieCore.patchTouch(files, ::payload) }
+        rejects("touch applied twice") { MillieCore.patchTouch(files + changed + touchChanged, ::payload) }
+        ZipInputStream(ByteArrayInputStream(MillieCore.decodeAsset(touchChanged.getValue("assets/classes.jet")).first)).use { zip ->
+            check(zip.nextEntry.name == "classes.dex")
+            val dex = zip.readBytes()
+            MillieCore.validateDex(dex)
+            check(MillieCore.sha256(dex) == "a6ab3d58f8421571c07100089c346a094b3e70d70315e4ca159a92874db6d2db")
+            check(zip.nextEntry == null)
         }
+        ZipInputStream(ByteArrayInputStream(MillieCore.decodeAsset(touchChanged.getValue("assets/classes3.jet")).first)).use { zip ->
+            check(zip.nextEntry.name == "classes.dex")
+            val dex = zip.readBytes()
+            MillieCore.validateDex(dex)
+            check(MillieCore.sha256(dex) == "061a37336962409d781c608429cd738e99381b527b654310e839780e22eac80e")
+            check(zip.nextEntry == null)
+        }
+        rejects("touch delta applied to wrong packed DEX") {
+            MillieCore.patchPackedDex(files.getValue("assets/classes3.jet"),
+                payload("${version.prefix}classes1.dex.delta.gz"))
+        }
+        val asset = files.getValue("assets/classes3.jet")
+        val delta = payload("${version.prefix}classes3.dex.delta.gz")
+        rejects("packed delta corruption") { MillieCore.patchPackedDex(asset, delta.copyOf(24)) }
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("unexpected.dex")); zip.write(byteArrayOf(1)); zip.closeEntry()
+        }
+        rejects("unexpected packed ZIP entry") { MillieCore.patchPackedDex(MillieCore.encodeAsset(out.toByteArray(), asset), delta) }
         val module = files.getValue("assets/m7a")
         check(MillieCore.encodeAsset(MillieCore.decodeAsset(module).first, module).contentEquals(module))
         for (size in listOf(1, 16, 17, 1023, 1024, 1025)) {
