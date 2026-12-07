@@ -48,25 +48,26 @@ class Device:
 
     def launch(self):
         self.shell("am", "force-stop", PACKAGE)
-        result = self.shell("am", "start", "-W", "-a", "android.intent.action.MAIN",
-                            "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE, timeout=60)
-        if "Error" in result or "Status: ok" not in result:
+        result = self.shell("am", "start", "-a", "android.intent.action.MAIN",
+                            "-c", "android.intent.category.LAUNCHER", "-n",
+                            PACKAGE + "/.SplashActivity", timeout=60)
+        if "Error" in result or "Exception" in result or "Starting: Intent" not in result:
             raise RuntimeError("Launcher activity did not start")
 
     def observe(self):
         started = foreground_activity(self.shell("dumpsys", "activity", "activities"))
         if started is None:
-            return ["unknown_activity"]
+            return None, ["unknown_activity"]
         if started[0] != PACKAGE:
-            return ["outside_app"]
+            return None, ["outside_app"]
         # UIAutomator can fail without a nonzero shell exit code on old Android.
         self.shell("rm", "-f", self.dump_path)
         try:
             self.shell("uiautomator", "dump", self.dump_path, timeout=15)
             state = screen_state(self.shell("cat", self.dump_path))
         except (ElementTree.ParseError, subprocess.TimeoutExpired, subprocess.CalledProcessError):
-            return ["ui_unavailable"]
-        return state
+            return started[1], ["ui_unavailable"]
+        return started[1], state
 
 
 def verdict(launches):
@@ -89,12 +90,14 @@ def collect(device, seconds):
     result = {"model": device.shell("getprop", "ro.product.model"),
               "sdk": device.shell("getprop", "ro.build.version.sdk"),
               "device_abi": device.shell("getprop", "ro.product.cpu.abi"),
-              "app_version": version[1], "launches": []}
+              "app_version": version[1], "launches": [], "activities": []}
     abi = re.search(r"\bprimaryCpuAbi=([^\s]+)", package_info)
     result["app_abi"] = abi[1] if abi else None
     try:
         for i in range(2):
             sequence = []
+            activities = []
+            result["activities"].append(activities)
             result["launches"].append(sequence)
             print(f"Launch {i + 1}/2. Dismiss visible warnings to continue. Do not log in.", file=sys.stderr)
             try:
@@ -104,7 +107,9 @@ def collect(device, seconds):
                 continue
             deadline = time.monotonic() + seconds
             while True:
-                state = device.observe()
+                activity, state = device.observe()
+                if activity and activities[-1:] != [activity]:
+                    activities.append(activity)
                 # Keep screen transitions in order, including a second warning after dismissal.
                 if sequence[-len(state):] != state:
                     sequence.extend(state)
