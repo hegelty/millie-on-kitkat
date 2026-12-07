@@ -20,12 +20,29 @@ public final class LoginProbe extends Instrumentation {
         start();
     }
 
-    private static AccessibilityNodeInfo find(UiAutomation automation, String id) {
-        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
-        if (root == null) return null;
-        List<AccessibilityNodeInfo> matches = root.findAccessibilityNodeInfosByViewId(id);
-        if (matches.size() != 1) return null;
-        return matches.get(0);
+    private static AccessibilityNodeInfo awaitLoginButton(UiAutomation automation) {
+        long deadline = SystemClock.elapsedRealtime() + 25000;
+        String state = "no active window";
+        while (SystemClock.elapsedRealtime() < deadline) {
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            if (root != null) {
+                state = "active window: " + root.getPackageName();
+                List<AccessibilityNodeInfo> matches =
+                        root.findAccessibilityNodeInfosByViewId(MILLIE + ":id/button_login");
+                if (matches.size() == 1) {
+                    AccessibilityNodeInfo button = matches.get(0);
+                    boolean expected = MILLIE.contentEquals(String.valueOf(button.getPackageName()))
+                            && "로그인".contentEquals(String.valueOf(button.getText()));
+                    if (expected && button.isEnabled() && button.isClickable()) return button;
+                    state += ", identified=" + expected + ", enabled=" + button.isEnabled()
+                            + ", clickable=" + button.isClickable();
+                } else {
+                    state += ", matching buttons=" + matches.size();
+                }
+            }
+            SystemClock.sleep(250);
+        }
+        throw new IllegalStateException("Login control did not become ready: " + state);
     }
 
     private String submit(UiAutomation automation) {
@@ -42,11 +59,11 @@ public final class LoginProbe extends Instrumentation {
             if (message.contains("통신 오류") || message.contains("네트워크")) networkError.set(true);
         });
         try {
-            AccessibilityNodeInfo button = find(automation, MILLIE + ":id/button_login");
-            if (button == null || !MILLIE.contentEquals(String.valueOf(button.getPackageName()))
-                    || !"로그인".contentEquals(String.valueOf(button.getText())) || !button.isEnabled()
-                    || !button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                throw new IllegalStateException("enabled login button unavailable");
+            // Reporting view IDs is asynchronous. Wait for the actual enabled
+            // form control before delivering the single submit action.
+            AccessibilityNodeInfo button = awaitLoginButton(automation);
+            if (!button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                throw new IllegalStateException("The login control declined the click action");
             }
             // Registration precedes the single click. No request is retried.
             long deadline = SystemClock.elapsedRealtime() + 45000;
