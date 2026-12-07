@@ -49,7 +49,8 @@ def process_id(device):
 def check_launch(device, number):
     device.shell("logcat", "-c")
     device.launch()
-    deadline = time.monotonic() + 150
+    launched = time.monotonic()
+    deadline = launched + 150
     dismissed = False
     last = "waiting for activity"
     while time.monotonic() < deadline:
@@ -70,8 +71,10 @@ def check_launch(device, number):
                            and n.get("clickable") == "true"), None)
                 device.shell("input", "tap", *center(ok))
                 dismissed = True
-            if current[1] in LOGIN_ACTIVITY and all(control(tree, k) is not None
-                                                    for k in (IDENTIFIER, PASSWORD, SUBMIT)):
+                continue
+            # Some readers report a delayed integrity dialog after the form appears.
+            if (time.monotonic() - launched >= 45 and current[1] in LOGIN_ACTIVITY
+                    and all(control(tree, k) is not None for k in (IDENTIFIER, PASSWORD, SUBMIT))):
                 pid = process_id(device)
                 logs = device.shell("logcat", "-d", "-v", "brief", "MillieTls:I", "*:S")
                 if pid and re.search(rf"MillieTls\(\s*{pid}\): TLS engine ready: .*insertedAt=1\b", logs):
