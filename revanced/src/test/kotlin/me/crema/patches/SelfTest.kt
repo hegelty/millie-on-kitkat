@@ -29,8 +29,8 @@ fun main(args: Array<String>) {
     check(millieKitKatTlsPatch.type == PatchType.RAW_RESOURCE)
     check(millieEpubTouchPatch.type == PatchType.RAW_RESOURCE)
     check(millieEpubTouchPatch.dependencies == setOf(millieKitKatTlsPatch))
-    check(millieKitKatTlsPatch.use && !millieEpubTouchPatch.use)
-    println("PASS patch types, dependency and optional touch default")
+    check(millieKitKatTlsPatch.use && millieEpubTouchPatch.use)
+    println("PASS patch types, dependency and enabled defaults")
     var rejectInput = false
     for (arg in args) {
         if (arg == "--reject") { rejectInput = true; continue }
