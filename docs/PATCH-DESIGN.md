@@ -22,7 +22,7 @@
 
 ## 패치 선택과 적용 순서
 
-0.2.4부터 **Millie e-ink KitKat TLS**와 **Millie e-ink EPUB touch**를 별도 항목으로 제공합니다. KitKat TLS는 기본 선택이며 기존 실행 호환성 수정만 적용합니다. EPUB touch는 기본적으로 선택하지 않으며 2.4.0.0만 지원합니다.
+0.2.4부터 **Millie e-ink KitKat TLS**와 **Millie e-ink EPUB touch**를 별도 항목으로 제공합니다. KitKat TLS는 기본 선택이며 기존 실행 호환성 수정만 적용합니다. EPUB touch는 2.4.0.0만 지원하며 0.2.6부터 기본 선택됩니다. 사용자가 해제할 수 있습니다.
 
 EPUB touch는 KitKat TLS에 의존합니다. ReVanced가 호환성 패치를 먼저 적용한 뒤 터치 패치를 실행하므로, 사용자가 나열한 순서에 영향을 받지 않습니다. 터치 패치는 `classes.jet`과 `classes3.jet`만 수정하며, 각 델타가 기대하는 입력 해시를 검사합니다. 두 패치를 함께 적용한 결과는 통합 번들 0.2.3의 수정 내용과 같습니다.
 

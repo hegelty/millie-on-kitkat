@@ -12,7 +12,7 @@ Python 3와 JDK 17 이상이 필요합니다. `java`를 PATH에 등록하거나 
 python3 revanced/build.py
 ```
 
-출력은 [`dist/millie-eink-patches-0.2.5.rvp`](dist/millie-eink-patches-0.2.5.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
+출력은 [`dist/millie-eink-patches-0.2.6.rvp`](dist/millie-eink-patches-0.2.6.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
 
 이미 포함된 차이 데이터로 번들을 빌드할 때는 APK가 필요하지 않습니다. 패치 적용 검증에는 정당한 권한으로 획득한 원본 APK가 필요합니다.
 
@@ -33,7 +33,7 @@ Manager에서 직접 생성한 APK를 PC로 옮긴 뒤 실행합니다. Python 3
 python3 revanced/verify_apk.py /path/to/original.apk /path/to/patched.apk
 ```
 
-기본 명령은 KitKat TLS 패치만 적용한 APK를 검사합니다. EPUB touch도 선택했다면 `--touch`를 추가하세요.
+위 명령은 2.1 또는 2.4에서 KitKat TLS만 적용한 APK를 검사합니다. 2.4에서 0.2.6 기본 선택을 사용했다면 EPUB touch도 적용되므로 아래처럼 `--touch`를 추가하세요.
 
 ```bash
 python3 revanced/verify_apk.py /path/to/original.apk /path/to/patched.apk --touch
@@ -69,7 +69,7 @@ apksigner verify --verbose /path/to/patched.apk
 
 0.2.3은 `classes3.dex.delta.gz`에 `EpubTouchCompat`와 `EPubWebView.loadWebViewBasePage`의 호출 한 곳을 추가합니다. 기본·다운로드 라이브러리를 읽은 후 같은 변환을 적용합니다. 코드는 API 19와 확인한 함수 본문에 한정하며, 진단 코드나 전체 뷰어 JavaScript는 번들에 추가하지 않습니다.
 
-0.2.4부터는 패치를 두 항목으로 분리했습니다. KitKat TLS는 기존 호환성 수정을 담당하며 `classes3.dex.delta.gz`에는 업데이트 안내 분기 수정만 포함합니다. 선택 항목인 EPUB touch는 KitKat TLS에 의존하며, `classes1.dex.delta.gz`와 `classes3-touch.dex.delta.gz`를 적용합니다. 후자는 원본 DEX가 아니라 호환성 패치가 수정한 DEX를 입력으로 검증합니다. 두 결과를 모두 계산한 뒤 기록하므로 잘못된 입력에서 한 자산만 덮어쓰지 않습니다. 기본 선택은 KitKat TLS만 켜져 있습니다.
+0.2.4부터는 패치를 두 항목으로 분리했습니다. KitKat TLS는 기존 호환성 수정을 담당하며 `classes3.dex.delta.gz`에는 업데이트 안내 분기 수정만 포함합니다. 선택 항목인 EPUB touch는 KitKat TLS에 의존하며, `classes1.dex.delta.gz`와 `classes3-touch.dex.delta.gz`를 적용합니다. 후자는 원본 DEX가 아니라 호환성 패치가 수정한 DEX를 입력으로 검증합니다. 두 결과를 모두 계산한 뒤 기록하므로 잘못된 입력에서 한 자산만 덮어쓰지 않습니다. 0.2.6부터 2.4에서는 두 항목이 기본 선택되며, EPUB touch를 해제하면 KitKat TLS만 적용됩니다.
 
 DEX 변환에는 smali/baksmali 2.5.2와 API 19 설정을 사용했습니다. JVM과 Android의 ZIP 구현에 따라 포장 바이트는 달라질 수 있으므로, 내부 DEX는 별도의 SHA-256으로 검증합니다.
 

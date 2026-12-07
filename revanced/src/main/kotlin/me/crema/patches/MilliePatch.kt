@@ -59,6 +59,6 @@ val millieEpubTouchPatch = ResourcePatchBuilder(PatchType.RAW_RESOURCE).let { bu
     builder.build(
         "Millie e-ink EPUB touch",
         "터치 시 지연이 발생하는 문제를 수정합니다.",
-        false,
+        true,
     )
 }
