@@ -12,18 +12,18 @@ Python 3와 JDK 17 이상이 필요합니다. `java`를 PATH에 등록하거나 
 python3 revanced/build.py
 ```
 
-출력은 [`dist/millie-eink-patches-0.2.6.rvp`](dist/millie-eink-patches-0.2.6.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
+출력은 [`dist/millie-eink-patches-0.2.7.rvp`](dist/millie-eink-patches-0.2.7.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
 
 이미 포함된 차이 데이터로 번들을 빌드할 때는 APK가 필요하지 않습니다. 패치 적용 검증에는 정당한 권한으로 획득한 원본 APK가 필요합니다.
 
 ```bash
 python3 revanced/build.py \
-  --test-apk /path/to/millie-app-2.1.0.0.apk \
   --test-apk /path/to/millie-app-2.4.0.0.apk \
+  --reject-apk /path/to/millie-app-2.1.0.0.apk \
   --reject-apk /path/to/millie-app-2.5.0.0.apk
 ```
 
-`--test-apk`는 버전별로 반복해서 지정할 수 있고, `--reject-apk`는 선택 사항입니다. 이 검사는 두 버전의 기준 결과, 2.4의 암호화된 내부 DEX, 입력 변조, 재패치, 추가 DEX, 손상된 차이 데이터 및 암호화 자산을 확인합니다. 내부 버전이 2.4로 표시되는 2.5 파일도 거부해야 합니다. APK는 빌드나 테스트 결과물로 배포하지 않습니다.
+`--test-apk`로 지원 원본을, `--reject-apk`로 거부할 원본을 지정합니다. 거부할 입력은 여러 번 지정할 수 있습니다. 이 검사는 2.4의 기준 결과와 2.1 입력 거부, 2.4의 암호화된 내부 DEX, 입력 변조, 재패치, 추가 DEX, 손상된 차이 데이터 및 암호화 자산을 확인합니다. 내부 버전이 2.4로 표시되는 2.5 파일도 거부해야 합니다. APK는 빌드나 테스트 결과물로 배포하지 않습니다.
 
 ## APK 내용 검증
 
@@ -33,7 +33,7 @@ Manager에서 직접 생성한 APK를 PC로 옮긴 뒤 실행합니다. Python 3
 python3 revanced/verify_apk.py /path/to/original.apk /path/to/patched.apk
 ```
 
-위 명령은 2.1 또는 2.4에서 KitKat TLS만 적용한 APK를 검사합니다. 2.4에서 0.2.6 기본 선택을 사용했다면 EPUB touch도 적용되므로 아래처럼 `--touch`를 추가하세요.
+위 명령은 2.4에서 KitKat TLS만 적용한 APK를 검사합니다. 2.4에서 0.2.7 기본 선택을 사용했다면 EPUB touch도 적용되므로 아래처럼 `--touch`를 추가하세요.
 
 ```bash
 python3 revanced/verify_apk.py /path/to/original.apk /path/to/patched.apk --touch
@@ -61,7 +61,7 @@ apksigner verify --verbose /path/to/patched.apk
 | [2.1 입력](payloads/inputs.properties) · [2.4 입력](payloads/2.4.0.0/inputs.properties) | 버전별로 지원하는 입력 파일의 SHA-256 |
 | [SelfTest.kt](src/test/kotlin/me/crema/patches/SelfTest.kt) | 적용 결과와 잘못된 입력에 대한 검사 |
 
-2.1용 차이 데이터는 `payloads/`에 있습니다. `classes.dex`에는 MultiDex 설치 후 TLS 초기화를 추가하고, `classes5.dex`에는 업데이트 안내 분기 수정과 Conscrypt 2.5.2의 308개 클래스를 병합했습니다.
+0.2.7 번들은 2.4용 차이 데이터만 포함합니다. 다음 2.1 설명은 0.2.6까지의 구현 기록입니다. 2.1용 차이 데이터는 `payloads/`에 있습니다. `classes.dex`에는 MultiDex 설치 후 TLS 초기화를 추가하고, `classes5.dex`에는 업데이트 안내 분기 수정과 Conscrypt 2.5.2의 308개 클래스를 병합했습니다.
 
 2.4용 차이 데이터는 `payloads/2.4.0.0/`에 있습니다. 외부 `classes.dex`에는 `ApplicationMain.multiDex()` 직후의 TLS 초기화와 Conscrypt를 추가했습니다. 0.2.1부터는 KitKat에서 포장된 DEX를 읽는 클래스 로더에 APK 리소스 검색 경로도 연결합니다. 뷰어 초기화 시 Kotlin 메타데이터를 찾지 못해 발생하는 `Built-in class kotlin.Any is not found` 오류를 보완합니다. `classes3.dex.delta.gz`는 `assets/classes3.jet`을 복호화하고 ZIP에서 추출한 내부 DEX에 적용합니다. 수정한 DEX를 다시 ZIP과 기존 AES 컨테이너로 포장합니다. 전체 DEX나 APK는 번들에 포함하지 않습니다.
 

@@ -20,7 +20,6 @@ import javax.crypto.spec.SecretKeySpec
 /** Pure JVM/Android implementation: no shell, native executable, or post-signing hook. */
 object MillieCore {
     enum class Version(val appVersion: String, val prefix: String, val dexCount: Int) {
-        V21("2.1.0.0", "", 5),
         V24("2.4.0.0", "2.4.0.0/", 1);
 
         val dexNames get() = (1..dexCount).map { if (it == 1) "classes.dex" else "classes$it.dex" }
@@ -34,7 +33,7 @@ object MillieCore {
         val hash = sha256(manifest)
         return requireNotNull(Version.entries.singleOrNull {
             inputProfile(it, payload).getProperty("AndroidManifest.xml") == hash
-        }) { "Unsupported manifest. Select an original Millie e-ink 2.1.0.0 or 2.4.0.0 APK." }
+        }) { "Unsupported manifest. This bundle accepts only the original Millie e-ink 2.4.0.0 APK." }
     }
 
     private fun digest(bytes: ByteArray, algorithm: String) =
@@ -181,7 +180,6 @@ object MillieCore {
     // Delta input hashes also prevent applying touch fixes twice or out of order.
     fun patchTouch(files: Map<String, ByteArray>, payload: (String) -> ByteArray): Map<String, ByteArray> {
         val version = identifyVersion(files.getValue("AndroidManifest.xml"), payload)
-        require(version == Version.V24) { "EPUB touch fixes support only Millie e-ink 2.4.0.0" }
         return mapOf(
             "assets/classes.jet" to patchPackedDex(files.getValue("assets/classes.jet"),
                 payload("${version.prefix}classes1.dex.delta.gz")),
@@ -204,14 +202,10 @@ object MillieCore {
         }
         require(!files.containsKey("lib/armeabi-v7a/libconscrypt_jni.so")) { "This APK already contains Conscrypt" }
         val changed = linkedMapOf<String, ByteArray>()
-        val changedDex = if (version == Version.V21) listOf("classes.dex", "classes5.dex") else listOf("classes.dex")
-        for (name in changedDex) {
-            changed[name] = applyDelta(files.getValue(name), payload("${version.prefix}$name.delta.gz"))
-        }
-        if (version == Version.V24) {
-            changed["assets/classes3.jet"] = patchPackedDex(files.getValue("assets/classes3.jet"),
-                payload("${version.prefix}classes3.dex.delta.gz"))
-        }
+        changed["classes.dex"] = applyDelta(files.getValue("classes.dex"),
+            payload("${version.prefix}classes.dex.delta.gz"))
+        changed["assets/classes3.jet"] = patchPackedDex(files.getValue("assets/classes3.jet"),
+            payload("${version.prefix}classes3.dex.delta.gz"))
         fun record(patched: Boolean) = dexNames.joinToString("") { name ->
             val value = crc(if (patched) changed[name] ?: files.getValue(name) else files.getValue(name))
             require(value != 0L) { "Unexpected zero DEX CRC" }
@@ -239,9 +233,6 @@ object MillieCore {
         val config = decodeAsset(originalConfig).first
         // In 2.4, config 110 describes the pre-packing DEX, not the outer DEX.
         // Preserve it exactly; gc1 above covers the actual outer ZIP entries.
-        if (version == Version.V21) {
-            replaceUnique(config, "110:$oldRecord;".toByteArray(), "110:$newRecord;".toByteArray())
-        }
         replaceUnique(config, "141:${sha256(originalModule)};".toByteArray(), "141:${sha256(newModule)};".toByteArray())
         changed["assets/agconfig"] = encodeAsset(config, originalConfig)
         val native = payload("libconscrypt_jni.so")

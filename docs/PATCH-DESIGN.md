@@ -2,7 +2,9 @@
 
 ## 대상과 목적
 
-밀리 e-ink `2.1.0.0`과 `2.4.0.0` (`kr.co.millie.eink`)을 Android 4.4 / ARMv7 환경에서 사용하기 위한 호환 패치입니다. 구형 Android의 TLS 구현과 앱 초기화·재서명 과정에서 발생하는 실행 문제를 보완합니다.
+번들 0.2.7은 밀리 e-ink `2.4.0.0` (`kr.co.millie.eink`)을 Android 4.4 / ARMv7 환경에서 사용하기 위한 호환 패치입니다. 아래 2.1 비교 내용은 [0.2.6까지의 기록](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.2.6)입니다.
+
+구형 Android의 TLS 구현과 앱 초기화·재서명 과정에서 발생하는 실행 문제를 보완합니다.
 
 로그인 인증서와 호스트 이름 검증은 유지합니다. 구독 상태, 계정 인증, 도서 이용 권한을 변경하는 코드는 추가하지 않습니다. 설치 및 이용 조건은 [README](../README.md)를 참고하세요.
 
