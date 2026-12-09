@@ -74,7 +74,7 @@ CI는 공개 Manager 피드에서 번들을 받고 밀리 공식 URL에서 원�
 
 **2.10.0.0 난수 함수 후속 시험.** API 19에 추가한 `rand`·`srand`의 출력 2,048개가 순정 API 24 libc와 일치했다. 새로 설치한 시험 APK의 원래 런처에서 `rand` 적재 오류를 통과했다. 로그인 화면 전에 발생한 다음 오류는 같은 `libNCG2_JNI.so`의 `signal` 심볼 누락이었다. [시험 조건과 결과](../revanced/experimental/kitkat2143/README.md#21000-sqlcipher-재빌드-후-신규-설치)
 
-**2.10.0.0 네이티브 적재 통과.** API 19 신규 설치에서 `signal`을 포함한 ARMv7 시작 심볼을 제공하자 원래 런처가 SQLCipher, 원본 NCG JNI, Realm JNI를 적재하고 Room을 초기화했다. 로그인 화면 전에 Hilt의 ViewModel 생성 경로에서 종료됐다. [재현 기록](../revanced/experimental/kitkat2143/README.md#21000-sqlcipher-재빌드-후-신규-설치)
+**2.10.0.0 네이티브 적재 통과.** API 19 신규 설치에서 `signal`을 포함한 ARMv7 시작 심볼을 제공하자 원래 런처가 SQLCipher, 원본 NCG JNI, Realm JNI를 적재하고 Room을 초기화했다. 별도 진단에서 Hilt의 첫 실패는 `KeyStoreAgent.kt:50`의 API 23 빌더 누락이었다. API 24에서 2.10 원래 생성자가 만든 키도 RSA 2048비트·복호화 전용이었다. 순정 KitKat에서 이 정책을 유지하는 키 생성과 로그인은 미검증이다. [재현 기록](../revanced/experimental/kitkat2143/README.md#21000-sqlcipher-재빌드-후-신규-설치)
 
 ## 5. 2.14.3.0을 순정 KitKat에서 실행한 실험
 

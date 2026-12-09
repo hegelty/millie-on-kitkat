@@ -327,6 +327,12 @@ done
 
 **네이티브 적재 통과.** 2026-12-09에 `--startup-210`으로 빌드한 SQLCipher를 넣은 단일 APK(SHA-256 `93c6c4f4a246d11d117bb42594b38b11600714c021be0c94dd4e68ae631085d8`)를 순정 Android 4.4.2 ARMv7에 새로 설치했습니다. 원래 MAIN/LAUNCHER의 `SplashActivity`에서 PID 1280(UID 10052)이 SQLCipher, 원본 `libNCG2_JNI.so`, Realm JNI를 적재했고 Room은 변경 감시기 초기화 완료를 기록했습니다. APK 안의 NCG JNI와 `assets/classes.jet`는 각각 원본과 SHA-256이 일치했습니다. 같은 실행에서 Hilt의 ViewModel 생성 재시도 뒤 `SAVED_STATE_REGISTRY_OWNER_KEY` 누락으로 시작 화면이 종료됐습니다. 로그인 화면 도달과 합성 요청 제출은 모두 0회였습니다. [빌드 및 대조 시험](native/README.md#21000의-armv7-시작-심볼)
 
+**2.10.0.0 키 저장소 진단.** 같은 네이티브 패치에 Hilt의 `create(Class, CreationExtras)` 반환 직후 예외 형식과 스택 위치만 기록하는 관찰기를 추가해 별도로 새로 설치했습니다(진단 APK SHA-256 `30386f9ee301b0a11ea48c25fde3fdf068ed6929fff645b1e0caa46f0448d553`). API 19의 PID 1559에서 원래 런처가 실행한 첫 팩토리 호출은 `AppModule.provideKeyStoreAgent → KeyStoreAgent.<init> → KeyStoreAgent$Companion.init` 경로의 `KeyStoreAgent.kt:50`에서 `NoClassDefFoundError`로 끝났습니다. 같은 PID의 Dalvik 검증기는 이 메서드가 참조하는 `android.security.keystore.KeyGenParameterSpec$Builder`를 찾지 못했습니다. 두 번째 팩토리 호출에서 `SavedStateHandleSupport.createSavedStateHandle`이 소유자 키 예외를 던졌습니다. 이로써 2.10에서도 로그인 전 키 관리자 초기화가 직접적인 장애임을 확인했습니다.
+
+API 24에는 공식 2.10.0.0 APK에 진단 액티비티만 추가해 새로 설치했습니다(SHA-256 `b2bcbd83354a424a9e0beb29c4eb5dee70438b4cd8a76af31eaa9a4e56d93eb4`). 앱의 원래 `kr.co.millie.eink.common.KeyStoreAgent(Context)`를 한 번 생성하기 전과 후를 비교했습니다. 개인키 항목 수는 1개에서 2개가 됐습니다. 새 항목의 `KeyInfo`는 RSA 2048비트, 용도 2(`PURPOSE_DECRYPT`), 암호화 패딩 `PKCS1Padding`, 서명 패딩 없음, 다이제스트 SHA-256 및 SHA-512였습니다. 키 별칭, 키 원문, 자격 증명, 앱 평문은 기록하지 않았습니다. 이 시험은 생성자가 요청한 **키 정책**을 확인한 것입니다. 로그인 성공 이후의 용도는 미확인입니다.
+
+API 19의 독립 대조 앱에서는 같은 크기의 AndroidKeyStore 키로 서명이 성공했습니다. 2.10에서도 시스템이 복호화 전용 용도를 강제한다는 실측 결과에 따라 일반 KitKat 키로 대체하는 변경은 통합하지 않았습니다. 원래 런처의 로그인 양식과 합성 거절 응답은 이 지점에서 미검증입니다. [API 19 키 대조](#독립-앱의-api-19-rsa-키-대조)
+
 ### 밀리 APK에 공개 AppCompat 라이브러리를 동봉한 시험
 
 Google Maven AppCompat 1.7.1 AAR의 `classes.jar`를 D8의 `--min-api 19`로 빌드했습니다. 앞의 SQLCipher 시험 APK에 이 바이트코드를 `classes2.dex`로 넣고, 기준 APK와 같은 키로 서명했습니다. 기존 비서명 항목 1,359개는 두 파일에서 바이트 단위로 일치했습니다. REA와 Android SDK의 `dexdump`로 동봉본의 `getConfigurationLocales`에 API 19용 `LocaleListCompat.create(conf.locale)` 분기가 있는지 확인했습니다.
