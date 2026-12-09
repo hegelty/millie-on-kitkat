@@ -1,6 +1,6 @@
 # 밀리 e-ink의 KitKat 지원과 버전별 호환성 조사
 
-2026년 12월 9일 기준. **공식 지원 조합은 밀리 e-ink 2.4.0.0과 패치 번들 0.2.7이다.** 터치 수정을 기본으로 적용한 이 조합은 Android 4.4·5.1·6.0·7.0의 ARMv7 에뮬레이터에서 로그인 요청 시험을 통과했다. **2.14.3.0은 실험 단계다.** KitKat에서 수정한 밀리 APK 한 개를 설치하고 네이티브 라이브러리를 불러오는 데 성공했으나, 앱의 원래 로그인 화면이 열리기 전에 종료됐다. [정식 릴리스](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.2.7) · [공식 지원 버전 CI](https://github.com/hegelty/millie-on-kitkat/actions/runs/48234113625)
+2026년 12월 9일 기준. **공식 지원 조합은 밀리 e-ink 2.4.0.0과 패치 번들 0.2.7이다.** 터치 수정을 기본으로 적용한 이 조합은 Android 4.4·5.1·6.0·7.0의 ARMv7 에뮬레이터에서 로그인 요청 시험을 통과했다. **2.14.3.0은 실험 단계다.** 순정 KitKat에 설치한 시험 APK에서 Dexposed로 실제 AndroidX 로케일 메서드를 교체했다. 원래 시작 화면의 인셋 처리를 복원하고 큰 아이콘이 있는 알림과 없는 알림을 검증했다. 로그인 양식이 열리기 전 앱의 네트워크 변경 감시기 초기화에서 종료됐다. [정식 릴리스](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.2.7) · [공식 지원 버전 CI](https://github.com/hegelty/millie-on-kitkat/actions/runs/48234113625)
 
 이번 조사의 목표는 순정 KitKat에서 사용자가 수정된 밀리 APK 하나만 설치하고 원래 앱을 실행하는 것이다. 성공 기준은 실제 계정 없이 로그인 양식을 열고, 시험용 자격 증명을 한 번 제출해 앱의 거절 응답과 통신을 관찰하는 것으로 정했다. 새 버전 후보와 호환성 기법은 로컬에서 시험하고 GitHub Actions에서는 공식 지원 버전의 **이미 배포된 패치**를 검사했다.
 
@@ -91,7 +91,8 @@ CI는 공개 Manager 피드에서 번들을 받고 밀리 공식 URL에서 원�
 | AppCompat를 밀리 APK에 동봉 | 보조 DEX로 공개·수정 AppCompat를 동봉하거나, Smali로 수정 브리지와 호환 함수를 기본 DEX에 병합하거나, ReVanced로 공개 클래스 410개 전체를 기본 DEX에 병합했다. 앱은 계속 같은 호출에서 종료됐다. 같은 밀리 프로세스에서 수정 브리지를 직접 선택하면 `ko-KR`이 반환됐고 실제 앱이 선택한 델리게이트에서는 예외가 재현됐다. |
 | 로더·실행 모드·진입 화면 | 스레드 컨텍스트 로더 변경, 빌드 프로필 제거, Dalvik JIT 해제로 원래 호출의 오류를 해결하지 못했다. 기존 로그인 액티비티 직접 실행, 한국어 런처 래퍼, 자식 액티비티로 원래 화면을 감싸는 시험도 로그인 양식 전에 종료됐다. 시작·로그인 화면 클래스는 모두 `final`이었다. 일부 실행에서는 별도로 `Notification.Builder.setLargeIcon` 관련 예외가 먼저 나타났다. |
 | 공개 AndroidX 소스 빌드 | AppCompat 1.6.1을 쓴 샘플은 KitKat에서 기동했다. 1.7.1은 기본 매니페스트 병합 시 최소 API 21 요구로 빌드가 중단됐다. 최소 API 병합 예외와 Kotlin 의존성 버전을 맞춘 독립 소스 빌드에서는 화면과 `en-US` 출력을 확인했다. |
-| Dexposed 0.1.1 | 순정 Android 4.4.2 ARMv7·Dalvik 1.6.0에서 지원 검사와 자체 시험 메서드 교체를 확인했다. 공개 AppCompat 1.7.1을 넣은 대조 앱은 수정 전 3902행에서 종료됐고, `Api21Impl.toLanguageTag(Locale)`를 교체한 뒤 같은 입력에서 `ko-KR`을 반환하고 화면이 열렸다. 밀리의 동적 클래스에 적용하거나 상위 메서드 `getConfigurationLocales(Configuration)`를 Dexposed로 교체한 결과는 없다. [Dexposed 대조 시험](../revanced/experimental/kitkat2143/README.md#dexposed로-같은-대조-앱의-언어-호출을-교체한-시험) |
+| Dexposed 0.1.1 | 순정 Android 4.4.2 ARMv7·Dalvik 1.6.0에서 지원 검사와 자체 시험 메서드 교체를 확인했다. 공개 AppCompat 1.7.1을 넣은 대조 앱은 수정 전 3902행에서 종료됐고, `Api21Impl.toLanguageTag(Locale)`를 교체한 뒤 같은 입력에서 `ko-KR`을 반환하고 화면이 열렸다. 밀리의 부모 로더가 정의한 실제 메서드도 두 프로세스에서 직접 호출해 `ko-KR`를 확인했다. 원래 런처를 유지한 앱 초기화 시험에서는 `vmSafeMode=true`에서 SplashActivity의 호출이 `en-US`를 반환한 뒤 역변환인 `Locale.forLanguageTag()`에서 종료됐다. 상위 메서드를 교체한 시험은 로케일 초기화를 통과했다. drawable 호환 호출까지 추가하자 `SplashActivity.setContentView` 경로의 ViewCompat 인셋 리스너에서 종료됐다. [밀리 실제 클래스 후킹 시험](../revanced/experimental/kitkat2143/README.md#밀리의-실제-클래스에-dexposed를-적용한-시험) |
+| KitKat 인셋·알림 | 원래 시작 화면에 AppCompat의 FitWindows 리스너를 등록했다. 실제 AndroidX 빌더에서 큰 아이콘이 없는 알림과 비트맵을 넣은 알림의 값이 보존됐다. Lifecycle의 API 19 분기도 복원한 뒤 밀리 네트워크 감시기의 `Context.getSystemService(Class)` 호출에서 종료됐다. [실험 기록](../revanced/experimental/kitkat2143/README.md#kitkat-인셋알림-복원과-신규-설치-시험) |
 
 다른 앱에서는 HTTP 헤더를 구성하는 같은 이름의 호출을 바꿔 해결한 사례가 있었다. 밀리에서 관찰한 예외는 그보다 앞선 화면 초기화 단계였다. 제조사 공개 다운로드 안내와 전용 리더기 사양도 조사했으나 순정 KitKat용 2.14.3.0 대체 빌드는 확보하지 못했다. [공개 사례·기기 배포 경로 조사](../revanced/experimental/kitkat2143/README.md)
 

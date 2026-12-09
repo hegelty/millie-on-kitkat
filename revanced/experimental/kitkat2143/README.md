@@ -2,7 +2,7 @@
 
 ## 실험 패치 적용 및 검증
 
-밀리 e-ink **2.14.3.0 (코드 232)** 의 최소 API를 23에서 19로 낮추고 ARMv7용 SQLCipher를 교체하는 ReVanced 번들입니다. KitKat에서 확인한 범위는 설치와 네이티브 라이브러리 적재까지입니다. 일반 사용자가 설치하는 0.2.7과는 별도의 로컬 시험 번들입니다.
+밀리 e-ink **2.14.3.0 (코드 232)** 의 최소 API를 23에서 19로 낮추고 ARMv7용 SQLCipher를 교체하는 ReVanced 번들입니다. 이 번들만 적용한 APK에서는 설치와 네이티브 라이브러리 적재까지 확인했습니다. 아래 Dexposed 추가 시험에서는 원래 SplashActivity의 로케일 초기화를 통과했습니다. 일반 사용자가 설치하는 0.2.7과는 별도의 로컬 시험 번들입니다.
 
 공식 원본 APK의 SHA-256은 `df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6`입니다. 실험 번들의 SHA-256은 `1aad301ee8b449b9a1731db501aa9805c1e1b6a2f2697e824fa7dbaa197562ff`입니다. 저장소 루트에서 다음 명령으로 로컬 번들을 적용할 수 있습니다. `original`은 공식 원본 파일의 실제 경로로 설정하세요.
 
@@ -135,7 +135,66 @@ NHN의 공개 콘솔 절차는 개발자가 원본 APK/AAB를 업로드해 보�
 | 원래 APK | `AppCompatDelegateImpl$Api21Impl.toLanguageTag` 3902행에서 `NoSuchMethodError: java.util.Locale.toLanguageTag`로 종료됐습니다. |
 | Dexposed 0.1.1을 포함한 시험 APK | 앱 초기화 때 `canDexposed=true`를 기록했습니다. 같은 AndroidX 메서드의 대체 구현에 `ko_KR`가 전달됐고, 액티비티가 시작돼 `ko-KR`을 반환값으로 기록했습니다. |
 
-시험한 메서드는 `Api21Impl.toLanguageTag(Locale)`입니다. 상위 메서드인 `getConfigurationLocales(Configuration)` 교체와 밀리 2.14.3.0의 동적 클래스에서 같은 결과가 나오는지는 미검증입니다. KitKat에서 밀리의 로그인 요청까지 확인한 버전은 2.4.0.0입니다. 시험한 Dexposed AAR의 SHA-256은 `ac7e01a50d2963edb5d2b992f437dd0d8989a40fb8bc108cce008f8bc5ee9028`입니다. [Dexposed 프로젝트](https://github.com/alibaba/dexposed)
+시험한 메서드는 `Api21Impl.toLanguageTag(Locale)`입니다. 밀리 2.14.3.0의 실제 클래스에서 수행한 후속 시험은 아래에 기록했습니다. KitKat에서 밀리의 로그인 요청까지 확인한 버전은 2.4.0.0입니다. 시험한 Dexposed AAR의 SHA-256은 `ac7e01a50d2963edb5d2b992f437dd0d8989a40fb8bc108cce008f8bc5ee9028`입니다. [Dexposed 프로젝트](https://github.com/alibaba/dexposed)
+
+### 밀리의 실제 클래스에 Dexposed를 적용한 시험
+
+순정 API 19 ARMv7 에뮬레이터에 SQLCipher 시험본 기반 APK 하나를 설치했습니다. 진단 런처에서 AndroidX 내부 클래스의 정의 로더가 컨텍스트 로더의 부모인지 확인하고 `getDeclaredMethod("toLanguageTag", Locale.class)`로 얻은 메서드를 `DexposedBridge.hookMethod`에 전달했습니다. 언어 태그 변환은 [기존 KitKat 대체 구현](morphe/LanguageTags.kt)의 규칙을 사용합니다. [후킹 코드](wrapper/membership/LocaleHook.java)
+
+| 실행 조건 | 관찰 결과 |
+|---|---|
+| 진단 런처, PID 1252·1400 | 두 프로세스 모두 실제 정의가 첫 번째 `classes.zip`에 있었습니다. `Locale.KOREA` 직접 호출에서 대체 콜백이 한 번 실행되고 `ko-KR`를 반환해 `directVerified=true`가 기록됐습니다. |
+| 이어서 원래 SplashActivity 실행 | PID 1252는 앱 로케일 콜백 전에 `Notification.Builder.setLargeIcon`에서 종료됐습니다. PID 1400은 화면 시작 후 SIGSEGV로 종료됐습니다. |
+| 원래 런처, JIT 기본값, PID 1618 | 비공개 ContentProvider가 앱 초기화 중 후킹을 등록했습니다. 앱 로케일 콜백 전에 SIGILL로 종료됐고 백트레이스의 첫 프레임은 `dalvik-jit-code-cache`였습니다. |
+| 원래 런처, `vmSafeMode=true`, PID 1717 | 직접 호출 코드가 없는 시작 경로에서 `startupInstalled=true`, `app replacement result=en-US`가 기록됐습니다. 이어 발생한 예외는 `LocaleListCompat$Api21Impl.forLanguageTag`가 호출한 `java.util.Locale.forLanguageTag(String)`이었습니다. 스택에 `getConfigurationLocales`와 원래 `SplashActivity.onCreate`가 함께 있었습니다. |
+| 상위 메서드 교체, PID 1841 | 앱이 `getConfigurationLocales(Configuration)`를 호출했고 같은 로더의 `LocaleListCompat.create(Locale[])`가 `en_US`에 대한 목록을 반환했습니다. 이어 `AppCompatDelegateImpl.attachToWindow`에서 `ContextCompat$Api21Impl.getDrawable`이 호출한 `Context.getDrawable(int)`가 없어 종료됐습니다. |
+| 상위 메서드와 drawable 호환 호출, PID 1947·2073 | PID 1947은 이전 시험본에 업데이트했고, PID 2073은 최종 소스로 재빌드한 APK를 새로 설치했습니다. 두 실행 모두 `Resources.getDrawable(int)`를 사용하는 APK로 원래 `SplashActivity.onCreate` 82행의 `setContentView`까지 진행했고, `ViewCompat$Api21Impl.setOnApplyWindowInsetsListener`에서 `NoClassDefFoundError: ViewCompat$Api21Impl$1`로 종료됐습니다. |
+
+로그인 양식까지 진행한 실행은 없었습니다. 알림의 `setLargeIcon` 오류도 별도 경로에 남아 있습니다. 앱 호출을 확인한 하위 메서드 시험 APK의 SHA-256은 `ecd04d19b1aee353b888fb8818272c5eb0f84bff0faa2623f70efad5dc3b15a3`, 상위 메서드 단독 시험 APK는 `6b4ab8cc85e67b8e8cb670a6a4bbdf8d83dbcd97bcaa7d4a4a5d20e4e46d1047`입니다. PID 2073에서 실행한 최종 APK의 SHA-256은 `89ca48e624b435ff350be4c1fa711d02dbdd271fbe1902622525af70cf9a1064`입니다. 로컬 서명 키에 따라 재빌드한 APK의 해시는 달라집니다. 이번 결과는 순정 API 19에서 실행된 경로를 확인한 것입니다. 빌드 시 R8이 API 분기를 제거했는지는 확인하지 못했습니다.
+
+재현에는 위에서 해시를 확인한 SQLCipher 시험 APK, Morphe JAR, Dexposed 0.1.1 AAR을 사용합니다. 첫 번째 명령은 진단 런처에서 직접 호출을 검사합니다. 두 번째는 원래 런처를 유지하고 앱 프로세스 초기화 중에 후킹을 등록합니다. 세 번째는 상위 메서드에서 로케일 목록을 만들고 API 19의 `Resources.getDrawable(int)`를 사용합니다. 두 시작 경로 시험본은 앱의 `android:vmSafeMode`를 켭니다. 세 모드 모두 API 19 서명 검사를 통과했습니다. SQLCipher 시험본과 ZIP 항목을 대조한 결과, 서명 파일을 제외하고 내용이 바뀐 기존 항목은 매니페스트 하나였습니다. 추가 항목은 `classes2.dex`와 `lib/armeabi-v7a/libdexposed.so` 두 개였습니다. 각 APK의 첫 실행을 비교할 때는 이전 설치가 없는 시험 에뮬레이터를 사용합니다.
+
+```sh
+wrapper=revanced/experimental/kitkat2143/wrapper
+bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$morphe_jar" \
+    "$work/probe" "$work/probe.apk" --dexposed "$dexposed_aar"
+bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$morphe_jar" \
+    "$work/startup" "$work/startup.apk" --dexposed-startup "$dexposed_aar"
+bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$morphe_jar" \
+    "$work/upper" "$work/upper.apk" --dexposed-upper "$dexposed_aar"
+```
+
+```sh
+adb -s "$serial" install "$work/startup.apk"
+adb -s "$serial" shell monkey -p kr.co.millie.eink -c android.intent.category.LAUNCHER -v 1
+adb -s "$serial" logcat -v threadtime MillieLocaleHook:I MillieDexMember:I ActivityManager:I AndroidRuntime:E '*:S'
+```
+
+### KitKat 인셋·알림 복원과 신규 설치 시험
+
+`--dexposed-ui`는 원래 SplashActivity를 런처로 사용하는 `--dexposed-upper` 시험에 다음 호환 처리를 추가합니다.
+
+- API 19에서는 Core 1.13.0의 공개 구현처럼 `ViewCompat.setOnApplyWindowInsetsListener`가 플랫폼 리스너를 등록하지 않고 반환합니다. AppCompat가 만든 decor가 `FitWindowsViewGroup`이면 원래 델리게이트의 `updateStatusGuard(null, rect)`로 상단 인셋을 갱신합니다.
+- 실제 `NotificationCompat.Builder.build()`에는 같은 버전의 공개 Core 빌더를 연결했습니다. 빌더 구현 한 클래스에 별도 이름을 주고 원래 AndroidX와 같은 런타임 패키지에서 호출합니다. KitKat 분기가 `IconCompat.getBitmap()`과 `Notification.Builder.setLargeIcon(Bitmap)`을 사용합니다.
+- 인셋을 통과한 첫 실행에서는 `SavedStateHandle.<clinit>`이 API 21의 `android.util.Size`를 참조하다 실패했습니다. 같은 버전의 Lifecycle 2.8.1 공개 구현이 가지고 있는 SDK 분기를 사용해 ViewModel 생성 단계로 진행했습니다.
+
+[UI 호환 코드](wrapper/membership/UiCompatProvider.java) · [AndroidX 입력 선택](wrapper/ui_adapters.py) · [Core 1.13.0 AAR](https://dl.google.com/dl/android/maven2/androidx/core/core/1.13.0/core-1.13.0.aar) · [Lifecycle 2.8.1 AAR](https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel-savedstate/2.8.1/lifecycle-viewmodel-savedstate-2.8.1.aar)
+
+```sh
+bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$morphe_jar" \
+    "$work/ui" "$work/ui.apk" --dexposed-ui "$dexposed_aar" "$core_aar" "$savedstate_aar"
+adb -s "$serial" install "$work/ui.apk"
+adb -s "$serial" shell monkey -p kr.co.millie.eink -c android.intent.category.LAUNCHER -v 1
+adb -s "$serial" logcat -v threadtime MillieUiCompat:I MillieLocaleHook:I AndroidRuntime:E ActivityManager:I '*:S'
+```
+
+| 순정 Android 4.4.2 ARMv7 시험 | 관찰 결과 |
+|---|---|
+| 알림 개별 대조, PID 1517·2181 | 같은 앱 프로세스의 실제 `NotificationCompat.Builder`로 큰 아이콘 없이 한 번, 8×8 비트맵을 주고 한 번 알림을 만들었습니다. 두 호출 모두 제목이 보존됐고 결과의 `largeIcon`은 각각 null과 입력 비트맵이었습니다. PID 2181에서 최종판과 동일한 AndroidX 페이로드로 재검증했고 SavedStateHandle의 문자열 저장·복원도 통과했습니다. 이 대조는 알림 객체 생성을 확인하며 시스템 알림창에 게시하지 않았습니다. |
+| ViewModel 예외 관찰, PID 1849 | 원래 런처에서 인셋 리스너가 등록됐습니다. Hilt 팩토리의 첫 실패는 `DefaultNetworkWatcher.watch(NetworkSwitchConnectionReset.kt:80)`의 `NoSuchMethodError: android.content.Context.getSystemService`였습니다. 이후 Lifecycle이 빈 CreationExtras로 재시도해 소유자 키 누락 예외가 마지막에 표시됐습니다. |
+| 최종 UI 시험본 신규 설치, PID 2007 | Android 4.4.2 API 19 ARMv7에서 `VM_SAFE_MODE`와 원래 MAIN/LAUNCHER인 `kr.co.millie.eink.SplashActivity`를 확인했습니다. 보조 시험 앱 설치 없이 인셋과 FitWindows 등록을 통과한 뒤 ViewModel 생성에서 종료됐습니다. 로그인 양식 도달 0회, 합성 자격 증명 제출 0회입니다. |
+
+최종 UI 시험 APK의 SHA-256은 `9209de956ad0c2c305dbc3135efbdc4cab4e5158ca8ab2b81213c769322ee3ea`입니다. API 19 서명 검사를 통과했습니다. SQLCipher 기준 APK의 기존 비서명 항목에서 변경된 내용은 매니페스트 하나였습니다. 추가한 파일은 `classes2.dex`, ARMv7 Dexposed 라이브러리, `assets/kitkat-androidx.dex`입니다.
 
 ### 밀리 APK에 공개 AppCompat 라이브러리를 동봉한 시험
 

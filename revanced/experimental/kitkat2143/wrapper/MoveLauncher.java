@@ -24,7 +24,7 @@ public final class MoveLauncher {
             throw new IllegalStateException("Unexpected launcher filter");
         }
         ResXmlElement wrapper = manifest.getApplicationElement().newElement("activity");
-        wrapper.getOrCreateAndroidAttribute("name", NAME).setDataAsString("me.hegelty.kitkatwrapper.LaunchActivity");
+        wrapper.getOrCreateAndroidAttribute("name", NAME).setDataAsString(args.length == 3 ? args[2] : "me.hegelty.kitkatwrapper.LaunchActivity");
         wrapper.getOrCreateAndroidAttribute("exported", EXPORTED).setValueAsBoolean(true);
         wrapper.newElement("intent-filter").merge(oldFilter);
         oldFilter.removeSelf();

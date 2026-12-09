@@ -13,7 +13,7 @@ import java.io.IOException;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipEntry;
 
-public final class LaunchActivity extends Activity {
+public class LaunchActivity extends Activity {
     private static final String TAG = "MillieDexMember";
     private static final String OUTER = "androidx.appcompat.app.AppCompatDelegateImpl";
     private static final String INNER = OUTER + "$Api21Impl";
@@ -127,6 +127,10 @@ public final class LaunchActivity extends Activity {
         }
     }
 
+    protected void beforeSplash(Class<?> target) throws ReflectiveOperationException {
+        // The membership-only build just reports the loader.
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         Log.i(TAG, "sdk=" + android.os.Build.VERSION.SDK_INT);
@@ -134,10 +138,12 @@ public final class LaunchActivity extends Activity {
         inspect(LaunchActivity.class.getClassLoader(), "control", true);
         try {
             ClassLoader outer=Class.forName(OUTER,false,getClassLoader()).getClassLoader();
-            ClassLoader inner=Class.forName(INNER,false,getClassLoader()).getClassLoader();
+            Class<?> target = Class.forName(INNER, false, getClassLoader());
+            ClassLoader inner = target.getClassLoader();
             Log.i(TAG, "sameDefinitionLoader=" + (outer==inner) + " outerIsContextParent=" + (getClassLoader().getParent()==outer));
             inspect(outer,"outerLoader",false);
             if (inner!=outer) inspect(inner,"innerLoader",false);
+            beforeSplash(target);
         } catch (Exception e) {
             Log.i(TAG, "resolutionError=" + e.getClass().getName());
         } catch (LinkageError e) {
