@@ -126,6 +126,17 @@ NHN의 공개 콘솔 절차는 개발자가 원본 APK/AAB를 업로드해 보�
 
 대조 앱 패치 전후의 최종 DEX도 SDK의 `dexdump`로 확인했습니다. 원래 호출에 쓰인 레지스터를 유지한 채 AppCompat의 명령이 자체 확장 함수로 연결됐고, 플랫폼 호출은 확장 함수의 API 21 이상 분기에 남았습니다. [대조 앱 빌드 소스](morphe/control/README.md)
 
+### Dexposed로 같은 대조 앱의 언어 호출을 교체한 시험
+
+순정 Android 4.4.2(API 19, ARMv7, Dalvik VM 1.6.0)에서 [대조 앱](morphe/control/README.md)의 같은 액티비티와 AppCompat 1.7.1 클래스로 두 APK를 실행했습니다. 두 번 모두 입력은 `Locale.KOREA`였습니다.
+
+| 대조 앱 | 실행 결과 |
+|---|---|
+| 원래 APK | `AppCompatDelegateImpl$Api21Impl.toLanguageTag` 3902행에서 `NoSuchMethodError: java.util.Locale.toLanguageTag`로 종료됐습니다. |
+| Dexposed 0.1.1을 포함한 시험 APK | 앱 초기화 때 `canDexposed=true`를 기록했습니다. 같은 AndroidX 메서드의 대체 구현에 `ko_KR`가 전달됐고, 액티비티가 시작돼 `ko-KR`을 반환값으로 기록했습니다. |
+
+시험한 메서드는 `Api21Impl.toLanguageTag(Locale)`입니다. 상위 메서드인 `getConfigurationLocales(Configuration)` 교체와 밀리 2.14.3.0의 동적 클래스에서 같은 결과가 나오는지는 미검증입니다. KitKat에서 밀리의 로그인 요청까지 확인한 버전은 2.4.0.0입니다. 시험한 Dexposed AAR의 SHA-256은 `ac7e01a50d2963edb5d2b992f437dd0d8989a40fb8bc108cce008f8bc5ee9028`입니다. [Dexposed 프로젝트](https://github.com/alibaba/dexposed)
+
 ### 밀리 APK에 공개 AppCompat 라이브러리를 동봉한 시험
 
 Google Maven AppCompat 1.7.1 AAR의 `classes.jar`를 D8의 `--min-api 19`로 빌드했습니다. 앞의 SQLCipher 시험 APK에 이 바이트코드를 `classes2.dex`로 넣고, 기준 APK와 같은 키로 서명했습니다. 기존 비서명 항목 1,359개는 두 파일에서 바이트 단위로 일치했습니다. REA와 Android SDK의 `dexdump`로 동봉본의 `getConfigurationLocales`에 API 19용 `LocaleListCompat.create(conf.locale)` 분기가 있는지 확인했습니다.
