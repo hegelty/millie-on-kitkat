@@ -76,6 +76,8 @@ CI는 공개 Manager 피드에서 번들을 받고 밀리 공식 URL에서 원�
 
 **2.10.0.0 네이티브 적재 통과.** API 19 신규 설치에서 `signal`을 포함한 ARMv7 시작 심볼을 제공하자 원래 런처가 SQLCipher, 원본 NCG JNI, Realm JNI를 적재하고 Room을 초기화했다. 별도 진단에서 Hilt의 첫 실패는 `KeyStoreAgent.kt:50`의 API 23 빌더 누락이었다. API 24에서 2.10 원래 생성자가 만든 키도 RSA 2048비트·복호화 전용이었다. 순정 KitKat에서 이 정책을 유지하는 키 생성과 로그인은 미검증이다. [재현 기록](../revanced/experimental/kitkat2143/README.md#21000-sqlcipher-재빌드-후-신규-설치)
 
+**2.10.0.0 공식 원본 API 24 대조.** 시작 시 Hilt가 사용자 ViewModel의 의존성을 구성하며 키 관리자 안에서 키쌍을 1회 생성했다. 별도 실행에서 원래 로그인 화면에 합성 요청 1건을 제출해 거절 안내를 확인했다. 제출 구간에 이 키 관리자와 Java Cipher 연산의 메서드 진입은 0회였다. API 19의 현재 첫 오류는 로그인 전 키 생성에 필요한 API 23 빌더 누락이다. [측정 구간과 호출 기록](../revanced/experimental/kitkat2143/README.md#21000-원본의-api-24-합성-로그인)
+
 ## 5. 2.14.3.0을 순정 KitKat에서 실행한 실험
 
 밀리에서 공개한 배포 APK를 기준으로 시험했다. 원본 SHA-256은 `df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6`이다. 매니페스트만 바꾼 시험, SQLCipher도 교체한 시험, 원본을 같은 조건으로 취급하면 서로 다른 오류를 혼동하게 된다. [초기 환경 비교](../revanced/REPORTS-2143.md) · [시험본·해시·실행 기록](../revanced/experimental/kitkat2143/README.md)

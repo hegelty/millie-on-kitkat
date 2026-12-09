@@ -5,10 +5,14 @@ from collections import defaultdict
 from pathlib import Path
 import struct
 
-AGENT = "kr.co.millie.core.crypto.KeyStoreAgent"
+AGENTS = {
+    "kr.co.millie.core.crypto.KeyStoreAgent",  # 2.14.3.0
+    "kr.co.millie.eink.common.KeyStoreAgent",  # 2.10.0.0
+}
 WATCH = {
-    "kr.co.millie.eink.SplashActivity": {"onCreate", "getSplashViewModel"},
+    "kr.co.millie.eink.SplashActivity": {"onCreate", "getSplashViewModel", "getUserViewModel"},
     "kr.co.millie.eink.user.LoginActivity": {"onCreate", "loginButtonPressed", "signInV2"},
+    "kr.co.millie.eink.data.source.login.UserRemoteDateSourceImpl": {"signInV2"},
     "kr.co.millie.eink.core.network.dto.auth.LoginRequestKt": {"toLoginRequest"},
     "kr.co.millie.eink.di.AppModule": {"provideKeyStoreAgent"},
     "android.security.keystore.KeyGenParameterSpec$Builder": {"build"},
@@ -35,7 +39,7 @@ def summarize(path):
             elif section == "*methods":
                 number, owner, method = line.split("\t")[:3]
                 mid = int(number, 16)
-                if (owner == AGENT or owner.startswith(AGENT + "$")
+                if (owner.partition("$")[0] in AGENTS
                         or method in WATCH.get(owner, ())
                         or (owner.startswith("kr.co.millie.") and method == "getUserInfoUseCase")
                         or (owner.endswith(".HiltViewModelFactory") and method == "create")):

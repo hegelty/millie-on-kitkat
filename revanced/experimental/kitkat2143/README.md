@@ -333,6 +333,21 @@ API 24에는 공식 2.10.0.0 APK에 진단 액티비티만 추가해 새로 설�
 
 API 19의 독립 대조 앱에서는 같은 크기의 AndroidKeyStore 키로 서명이 성공했습니다. 2.10에서도 시스템이 복호화 전용 용도를 강제한다는 실측 결과에 따라 일반 KitKat 키로 대체하는 변경은 통합하지 않았습니다. 원래 런처의 로그인 양식과 합성 거절 응답은 이 지점에서 미검증입니다. [API 19 키 대조](#독립-앱의-api-19-rsa-키-대조)
 
+### 2.10.0.0 원본의 API 24 합성 로그인
+
+2026-12-09에 빈 순정 API 24 ARMv7 에뮬레이터에 공식 APK(버전 코드 223, SHA-256 `bb39e9cc9f2d025fe469609194eeee45da585346fb0cb94d25c2815ff028235c`)를 설치했습니다. 원래 런처의 업데이트 안내에서 ‘다음에 하기’를 선택하자 `user.LoginActivity`가 열렸습니다. 독립 UI 관찰기로 예약 도메인 `.invalid`의 임의 입력을 한 번 제출했습니다. ART 추적에는 메서드와 호출 시각만 남겼고, 폼 입력값·키·평문·통신 본문을 수집하지 않았습니다.
+
+| 관찰 항목 | API 24 원본 실측 |
+|---|---|
+| 초기 키 생성 | 별도 실행에서 앱 데이터를 지우고 프로세스 시작부터 추적했습니다(PID 2068, 228.962초, 레코드 8,660,817개, 버퍼 초과 없음). 추적 시작 87.406초에 `SplashActivity.getUserViewModel → HiltViewModelFactory.create → AppModule.provideKeyStoreAgent → KeyStoreAgent.<init> → Companion.init` 경로로 들어갔습니다. 이 호출에서 `containsAlias`, 키 사양 빌드, AndroidKeyStore 키쌍 생성, `getEntry`가 각각 1회였습니다. |
+| 로그인 요청과 응답 | PID 1354에서 `loginButtonPressed → LoginActivity.signInV2 → UserRemoteDateSourceImpl.signInV2` 호출을 확인했습니다. 앱이 자격 증명 거절 토스트를 표시했습니다. |
+| 통신 | 관찰 구간에 앱 UID의 비루프백 TCP 송신이 1,571바이트, 수신이 5,657바이트 증가했습니다. 앱 UID 전체 집계이며 HTTP 상태 코드는 측정하지 않았습니다. |
+| 제출 중 키 사용 | 23.003초, ART 레코드 921,065개, 버퍼 초과 없음. 이 구간에서 2.10의 `kr.co.millie.eink.common.KeyStoreAgent` 및 그 내부 클래스, Java `Cipher.init/update/doFinal` 진입은 0회였습니다. |
+
+초기화 추적에서 프로세스 전체의 `Cipher.doFinal` 두 번과 다른 키쌍 생성 한 번은 이 키 관리자 생성자에 진입하기 전에 발생했습니다. 프로파일링 오버헤드를 포함한 시간이며, 두 실행은 PID가 다릅니다.
+
+로그인 제출 결과는 로그인에 실패한 경로에 해당합니다. 성공 이후와 네이티브 코드 내부의 키 사용은 미측정입니다. 순정 API 19에서 시스템이 원본 키의 복호화 전용 정책을 강제해야 한다는 통합 조건은 그대로 남습니다. Android의 키 용도 제한은 Keymaster 1.0에서 도입됐습니다. [AOSP 키 저장소 이력](https://source.android.com/docs/security/features/keystore#history) · [ART 호출 집계 도구](keystore/summarize_trace.py)
+
 ### 밀리 APK에 공개 AppCompat 라이브러리를 동봉한 시험
 
 Google Maven AppCompat 1.7.1 AAR의 `classes.jar`를 D8의 `--min-api 19`로 빌드했습니다. 앞의 SQLCipher 시험 APK에 이 바이트코드를 `classes2.dex`로 넣고, 기준 APK와 같은 키로 서명했습니다. 기존 비서명 항목 1,359개는 두 파일에서 바이트 단위로 일치했습니다. REA와 Android SDK의 `dexdump`로 동봉본의 `getConfigurationLocales`에 API 19용 `LocaleListCompat.create(conf.locale)` 분기가 있는지 확인했습니다.
