@@ -1,0 +1,42 @@
+--- a/getConfigurationLocales.smali
++++ b/getConfigurationLocales.smali
+@@ -1,4 +1,4 @@
+ .method getConfigurationLocales(Landroid/content/res/Configuration;)Landroidx/core/os/LocaleListCompat;
+-    .registers 4
++    .registers 5
+     .param p1, "conf"    # Landroid/content/res/Configuration;
+ 
+@@ -19,5 +19,9 @@
+     .line 2675
+     :cond_b
+-    nop
++    sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
++
++    const/16 v1, 0x15
++
++    if-lt v0, v1, :cond_1c
+ 
+     .line 2676
+@@ -31,4 +35,22 @@
+ 
+     move-result-object v0
++
++    return-object v0
++
++    .line 2678
++    :cond_1c
++    iget-object v0, p1, Landroid/content/res/Configuration;->locale:Ljava/util/Locale;
++
++    const/4 v1, 0x1
++
++    new-array v1, v1, [Ljava/util/Locale;
++
++    const/4 v2, 0x0
++
++    aput-object v0, v1, v2
++
++    invoke-static {v1}, Landroidx/core/os/LocaleListCompat;->create([Ljava/util/Locale;)Landroidx/core/os/LocaleListCompat;
++
++    move-result-object v0
+ 
+     return-object v0

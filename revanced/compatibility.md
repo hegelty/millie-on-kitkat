@@ -36,6 +36,22 @@ curl --fail --location --output millie-app-2.2.0.0.apk \
 
 2026-12-07에 동일한 공식 URL 형식으로 요청한 2.11.0.0과 2.14.1.0은 HTTP 403을 반환해 파일을 검사하지 못했습니다.
 
+### 2.14.3보다 낮은 버전의 KitKat 로그인 시험
+
+공식 다운로드 파일의 전체 SHA-256을 위 목록과 대조한 뒤 순정 Android 4.4.2 ARMv7 에뮬레이터에 각각 새로 설치하고 원래 런처로 시작했습니다. 앱 APK 한 개만 설치했을 때 로그인 화면이 표시되고, 합성 계정을 한 번 제출했을 때 앱이 자격 증명 거절 응답을 표시하는지 확인했습니다. 2.6~2.14.2 시험본은 최소 API를 23에서 19로 낮췄습니다. 2.8·2.9·2.12·2.13·2.14.0·2.14.2에는 [2.14.3과 원본 해시가 같은 ARMv7 SQLCipher의 KitKat 빌드](experimental/kitkat2143/native/README.md)도 적용했습니다. 아홉 시험본 모두 앱의 기존 DEX는 바이트 단위로 보존했습니다.
+
+| 공식 파일 | 실제 관찰 결과 |
+|---|---|
+| 2.3.0.0 원본 | 로그인 양식이 열렸습니다. 합성 계정을 제출하자 앱은 네트워크 오류를 표시했습니다. 그 구간에 앱 UID의 TCP 송신은 752바이트, 수신은 422바이트 증가했습니다. |
+| 2.4.0.0 + 배포 번들 0.2.7 | 원래 런처의 첫 실행과 재실행에서 로그인 양식을 확인했고, 합성 자격 증명 제출 뒤 거절 안내를 확인했습니다. [배포본 CI 결과](https://github.com/hegelty/millie-on-kitkat/actions/runs/47780058212) |
+| 2.5.0.0 원본 (내부 2.4.0.0) | 시작 화면이 EPUB 버전을 확인할 때 Dalvik이 코루틴에서 호출한 보조 클래스를 거부했습니다. 보조 클래스 안에 KitKat에 없는 `IBinder.getSuggestedMaxIpcSizeBytes()` 참조가 있었습니다. 공개 AndroidX Lifecycle 코드를 보조 DEX로 추가한 시험본도 같은 `VerifyError`로 종료됐습니다. |
+| 2.6.0.0, 2.7.0.0, 2.8.0.0, 2.9.0.0 | 네 버전 모두 시작 화면의 배경을 불러오다가 `Context.getDrawable()`에서 종료됐습니다. |
+| 2.10.0.0, 2.12.0.0, 2.13.0.0, 2.14.0.0, 2.14.2.0 | 다섯 버전 모두 시작 화면에서 AppCompat이 `Locale.toLanguageTag()`를 호출해 로그인 양식 전에 종료됐습니다. |
+
+2.6과 2.9에서는 시작 화면 테마의 `android:windowBackground`만 `@null`로 설정한 APK도 별도로 시험했습니다. 두 버전 모두 배경을 읽을 때의 오류를 통과했고 SQLCipher가 적재됐습니다. 다음으로 AppCompat이 화면의 시스템 여백을 처리할 때 API 21용 리스너 클래스(`ViewCompat$Api21Impl$1`)를 찾지 못해 종료됐습니다. 공개 AppCompat 1.4.1 소스에서는 이 리스너 설치가 모든 정상 창 레이아웃에 공통으로 적용됩니다. [해당 AndroidX 소스 배포본](https://dl.google.com/dl/android/maven2/androidx/appcompat/appcompat/1.4.1/appcompat-1.4.1-sources.jar)
+
+2.3용 ReVanced 실험 번들로 Conscrypt 2.5.2도 시험했습니다. 새 공급자를 주 DEX에 포함한 단일 APK에서 앱 프로세스가 Conscrypt를 기본 TLS 공급자로 선택했습니다. 별도 에뮬레이터 두 대에서 수동 빌드와 실제 ReVanced CLI 출력을 각각 실행한 결과, 두 앱 프로세스가 `SIGSEGV`로 종료됐습니다. CLI 출력에서는 로그인 액티비티가 잠시 열렸지만 합성 요청을 제출하기 전에 프로세스가 종료됐습니다. 네이티브 종료의 원인은 확인되지 않았습니다. [2.3 실험 패치와 검증 방법](experimental/tls23/README.md)
+
 종료 코드 0은 원본이 일치하고 지정한 API·ABI 조건을 만족한다는 뜻입니다. 1은 기기 조건 불일치, 2는 원본 미등록·예상 배포 버전 불일치 또는 입력 오류입니다. `--abi`는 기기가 지원하는 순서대로 반복할 수 있습니다. 앱 실행·TLS·로그인·독서는 별도의 기기 검사가 필요합니다.
 
 **2.2 원본의 Android 4.4.2 실측** (2026-12-07). Google 기본 API 19 ARMv7 시스템 이미지 r05에서 공식 2.2.0.0은 설치에 성공했습니다. [기기 진단](device_smoke.py)으로 첫 실행과 강제 종료 후 재실행을 각각 45초 이상 관찰했습니다. 두 프로세스 모두 로그인 화면 전에 `SplashActivity`에서 종료됐고, 각 프로세스의 AndroidRuntime 로그에 같은 `java.lang.VerifyError: kotlinx/coroutines/CoroutineId$$ExternalSyntheticBackport0`가 기록됐습니다. 이 조합은 최소 API·ABI 조건을 만족해도 원본 앱을 실행할 수 없었습니다.

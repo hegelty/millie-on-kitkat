@@ -1,0 +1,289 @@
+# 2.14.3의 KitKat 호환 레이어 로컬 시험
+
+## 실험 패치 적용 및 검증
+
+밀리 e-ink **2.14.3.0 (코드 232)** 의 최소 API를 23에서 19로 낮추고 ARMv7용 SQLCipher를 교체하는 ReVanced 번들입니다. KitKat에서 확인한 범위는 설치와 네이티브 라이브러리 적재까지입니다. 일반 사용자가 설치하는 0.2.7과는 별도의 로컬 시험 번들입니다.
+
+공식 원본 APK의 SHA-256은 `df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6`입니다. 실험 번들의 SHA-256은 `1aad301ee8b449b9a1731db501aa9805c1e1b6a2f2697e824fa7dbaa197562ff`입니다. 저장소 루트에서 다음 명령으로 로컬 번들을 적용할 수 있습니다. `original`은 공식 원본 파일의 실제 경로로 설정하세요.
+
+```sh
+original=/path/to/millie-app-2.14.3.0.apk
+bundle=work/revanced/millie-eink-2.14.3-kitkat-experiment.1.rvp
+output=work/revanced/kitkat2143-local-test.apk
+java -jar work/revanced/tools/revanced-cli-6.0.0-all.jar patch \
+    "$original" -p "$bundle" -b --exclusive \
+    -e 'Millie e-ink 2.14.3 KitKat experiment' -o "$output"
+python3 revanced/experimental/kitkat2143/verify_preview.py "$original" "$output" \
+    --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+```
+
+독립 검사기는 원본 APK의 SHA-256, 대상 기기의 API 19 서명 요건, 서명 파일을 제외한 APK 항목 1,359개의 구성을 확인합니다. 매니페스트에서는 최소 API 한 바이트가 바뀌었고, 원본 라이브러리 중 `lib/armeabi-v7a/libsqlcipher.so` 하나를 교체했습니다. 최종 CLI 산출물에서 `aapt2 dump badging` 결과는 최소 API 19, 대상 API 31입니다.
+
+번들을 다시 만들려면 [네이티브 빌드 절차](native/README.md)로 `work/sqlcipher19`를 생성한 후 `python3 revanced/experimental/kitkat2143/build_preview.py work/sqlcipher19`를 실행합니다. 두 번의 독립 빌드에서 위 번들 체크섬을 확인했습니다.
+
+### 최종 패치 결과의 기기 시험
+
+CLI가 서명한 시험 APK의 SHA-256은 `91ff79db47300926c8e6c3777e24912d38c655f449867a4963941f5f22899400`입니다. 다른 키로 서명하면 결과 APK의 해시는 달라집니다.
+
+Android 4.4.2/API 19 ARMv7에 이 파일을 설치하고 런처로 두 번 시작했습니다. 각 실행의 PID는 1322와 1547이었습니다. 두 프로세스 모두 `libsqlcipher.so` 적재에 성공했고 각각 약 35초, 32초 뒤 `SplashActivity`에서 종료됐습니다. 두 번 모두 메인 스레드의 첫 예외는 `NoSuchMethodError: java.util.Locale.toLanguageTag`였고 최상단 호출자는 `AppCompatDelegateImpl$Api21Impl.toLanguageTag`(3902행)였습니다. 로그인 화면에 도달한 횟수는 0/2입니다.
+
+Android 6.0/API 23 ARMv7에서도 최종 APK와 공식 원본을 같은 에뮬레이터에 차례로 새로 설치했습니다. 실험 APK는 시작 화면을 표시한 뒤 프로세스가 종료돼 로그인 폼에 도달하지 못했습니다. Android 6.0에서의 종료 원인은 확인되지 않았습니다. 공식 원본은 로그인 화면에 진입했고 가상 계정을 한 번 제출한 뒤 계정 정보 거절 안내가 표시됐습니다. 제출 구간에서 원본 앱 UID의 TCP 송신은 6,447바이트, 수신은 7,489바이트 증가했습니다.
+
+### 순정 KitKat에 APK만 설치한 언어 호환 시험
+
+Google의 Android 4.4.2/API 19 ARMv7 r05 이미지에서 밀리 2.14.3.0의 런처를 실행했습니다. 이미지 SHA-256은 `c7f65e9875455a07b5336de67042fb83dacdb82fcf117d544eab86d1782bf162`이며 배포 이미지와 일치했습니다. 각 시험 APK는 같은 키로 서명했고 시험 사이에 앱 데이터를 비웠습니다.
+
+* **최소·대상 API를 모두 19로 설정**. 실험 번들이 만든 APK에서 `targetSdkVersion`만 31에서 19로 낮췄습니다. 첫 실행과 재실행 모두 SQLCipher 적재 후 `AppCompatDelegateImpl$Api21Impl.toLanguageTag`에서 같은 예외가 발생했습니다.
+* **ICU4J를 앱에 동봉**. 위 APK에 순수 ICU4J 4.8.1.1의 `classes2.dex`와 원래 경로의 데이터 파일 2,179개를 추가했습니다. 첫 실행에서 앱의 표준 MultiDex가 보조 DEX 한 개를 추출하고 Dalvik 최적화를 완료했습니다. 같은 프로세스에서 SQLCipher가 적재된 뒤 AppCompat이 플랫폼의 `Locale.toLanguageTag()`를 직접 호출해 종료됐습니다.
+* **기본·한국어 리소스만 유지**. 대상 API 19 대조군에 Android Build Tools의 `aapt2 optimize -c ko`로 만든 리소스 테이블을 넣었습니다. 비서명 항목 중 `resources.arsc`만 달라졌으며 `aapt2 dump badging`에서 로케일은 기본값과 `ko`만 남았습니다. 시험 기기의 언어인 `en_US`를 그대로 둔 상태에서 두 번 모두 SQLCipher가 적재된 뒤 같은 AppCompat 호출로 종료됐습니다.
+
+세 APK를 두 번씩 시작해 총 여섯 번 관찰했습니다. 모두 로그인 화면에 도달하기 전에 종료됐습니다. 번역 리소스를 줄이는 변경은 시작 화면에서 시스템 로케일을 읽는 코드까지 제거하지 않았습니다.
+
+AndroidX AppCompat 1.7.1 공개 소스의 `getConfigurationLocales(Configuration)`는 API 19에서 `LocaleListCompat.create(conf.locale)`를 반환합니다. 이 경로는 언어 태그 문자열로 변환할 필요가 없습니다. 배포된 밀리 앱의 종료 스택은 해당 입력을 API 21용 함수로 보내고 있습니다. APK의 일반 DEX에서는 이 호출부가 확인되지 않았습니다. [REA 분석 및 호환 함수 비교](locale/README.md)
+
+### Morphe에서 수정할 호출 위치 확인
+
+Morphe Desktop 2.6.3의 내장 Patcher 2.8.2로 실제 패치를 실행해 `classDefByOrNull`과 `classDefForEach`가 볼 수 있는 클래스와 명령을 조회했습니다. 호출 대상은 인수 없이 문자열을 반환하는 `java.util.Locale.toLanguageTag()`입니다. [Morphe Desktop 2.6.3](https://github.com/MorpheApp/morphe-desktop/releases/tag/v2.6.3)
+
+| 입력 | 검사한 클래스 | AppCompatDelegateImpl / 내부 Api21Impl | 해당 메서드 직접 호출 |
+|---|---:|---|---:|
+| 밀리 2.14.3.0 공식 APK | 80 | 둘 다 찾지 못함 | 0 |
+| Google Maven의 AppCompat 1.7.1을 DEX로 만든 대조 APK | 410 | 둘 다 확인 | 1 |
+
+대조 APK에서는 내부 `Api21Impl`에서 호출을 찾았습니다. 밀리 원본에서는 앱의 실행 스택에 나왔던 해당 위치를 Morphe의 DEX 패치 대상으로 확보하지 못했습니다. [실행한 Morphe 검사 소스](locale/MorpheLocaleProbe.kt)
+
+### APK 안의 `.jet` 파일 형식 확인
+
+공식 2.14.3.0 원본을 Apktool 3.0.3의 `d --all-src`로 분해했습니다. 도구가 분해한 DEX는 루트 `classes.dex` 하나였고, 생성된 Smali 파일은 80개였습니다. 디코딩 결과 전체의 `toLanguageTag` 문자열과 Smali의 `invoke-virtual` 및 `invoke-virtual/range` 직접 호출은 모두 0건이었습니다. ZIP 항목 1,362개의 압축 해제 바이트를 별도로 검사한 결과도 같았습니다. 네이티브 라이브러리 52개를 포함해 ASCII·UTF-16LE·UTF-16BE 문자열이 없었고, 파일 내부 오프셋까지 검사해 헤더와 체크섬이 검증된 표준 DEX는 루트 파일 한 개였습니다.
+
+별도 대조 APK에서는 동일한 표준 DEX를 `assets/probe.dex`와 `assets/probe.jet`라는 이름으로 각각 넣었습니다. Apktool 3.0.3은 전자를 Smali로 분해했고 후자는 자산으로 복사했습니다. 대조 DEX의 일반 호출과 `/range` 호출 두 건은 제안한 정규식으로 교체 후 재조립·재분해해 레지스터가 유지됐음을 확인했습니다. 공식 APK의 교체 건수는 0이어서 이 방식으로 새로 서명한 밀리 APK는 생성하지 않았습니다. [Apktool의 디코딩 옵션](https://apktool.org/docs/cli-parameters/)
+
+2.14.3.0 공식 APK의 `assets/classes.jet`부터 `assets/classes5.jet`까지 다섯 항목은 모두 같은 첫 8바이트(`a5 2c bc 13 c5 04 10 2e`)를 갖습니다. APK의 ZIP 항목을 읽은 뒤 각 항목에 대해 검사했을 때 `file`은 모두 `data`로 표시했고 Python의 `zipfile.is_zipfile`은 모두 거짓을 반환했습니다. 표준 DEX 헤더로 시작하는 항목도 없었습니다. 공식 2.4.0.0에는 같은 이름 패턴의 항목이 세 개였고, 첫 두 파일의 시작 바이트는 서로 달랐습니다. 이 비교로는 두 버전의 내부 형식 호환성이나 특정 AndroidX 클래스의 파일 위치를 결정할 수 없습니다.
+
+같은 검사를 보유한 공식 APK 13개에 적용했습니다. 2.3과 2.4에서는 각각 세 파일의 시작 바이트가 모두 달랐습니다. 배포 파일명 기준 2.5~2.9에서는 세 파일 모두에, 2.10·2.12·2.13·2.14.0·2.14.2·2.14.3에서는 다섯 파일 모두에 위의 8바이트가 있었습니다. 특히 파일명이 2.5인 APK의 내부 버전은 2.4이므로 매니페스트의 버전 이름만으로 포장 형태를 구별할 수 없습니다.
+
+Morphe의 원시 리소스 패치는 APK에 들어 있는 파일을 교체할 수 있습니다. 해당 기능으로 이 컨테이너의 메서드를 해석하거나, 수정한 내용을 밀리 로더가 읽는 형식으로 저장할 수 있다는 공개 명세는 확인되지 않았습니다. [Morphe 패치 유형](https://github.com/MorpheApp/morphe-patcher/blob/main/docs/2_patches_intro.md)
+
+ReVanced Patcher도 APK 안의 임의 파일 읽기·쓰기를 지원합니다. 이 저장소의 기존 번들은 이 기능과 밀리 2.4용 코드를 조합해 특정 `.jet` 안의 DEX를 수정합니다. ReVanced CLI 6.0.0의 `list-patches --packages --versions`로 배포 번들 0.2.7을 조회했을 때 TLS와 EPUB touch 양쪽의 호환 버전은 `kr.co.millie.eink` 2.4.0.0 하나였습니다. 2.14.3 컨테이너를 읽고 쓰는 기능은 이 번들에서 확인되지 않았습니다. [ReVanced Patcher 기능 문서](https://github.com/ReVanced/revanced-patcher)
+
+### 2.14.3.0에서 DEX 이외의 패치 지점을 조사한 결과
+
+위 공식 원본을 대상으로 ZIP 항목 1,362개의 압축을 풀어 각 항목의 CRC를 확인했습니다. REA의 ZIP 목록과 항목 수가 일치했습니다. 아래 내용은 2026-12-08의 정적 조사이며, 실행 경로는 순정 API 19에서 수집한 앱 로그로 확인했습니다.
+
+| 조사 영역 | 확인 결과 | KitKat의 로그인 오류와의 관계 |
+|---|---|---|
+| ART 빌드 프로필 | `baseline.prof`와 `baseline.profm`에는 `classes.dex`, `classes3.dex`, `classes4.dex`, `classes5.dex` 네 이름이 기록돼 있습니다. 프로필의 `classes.dex`는 메서드 ID 64,222개, 타입 ID 9,035개이고, APK에서 읽히는 동명의 DEX는 각각 1,053개와 284개입니다. | 프로필이 가리키는 DEX 구성과 배포본에서 보이는 DEX 구성이 다릅니다. 프로필에는 호출 명령이 없고, 이름만으로 개별 `.jet` 파일과 연결할 수 없습니다. |
+| Android 리소스와 웹 파일 | 리소스 테이블 8,603개 항목과 바이너리 XML 740개를 해석했습니다. 로그인 레이아웃 `res/1b.xml`에는 네이티브 입력란 두 개와 제출 버튼이 있습니다. 패키지 내부의 HTML 8개와 JS 17개는 뷰어·검색용이었고, 해당 HTML에는 입력 폼이 없었습니다. | 로그인 액티비티는 양식이 보이기 전 AppCompat 초기화에서 종료됩니다. 레이아웃이나 번들 JS에서 해당 호출을 바꿀 위치는 발견되지 않았습니다. |
+| 네이티브 라이브러리 | ABI 4종에 각 13개씩 든 ELF 52개의 동적 심볼을 확인했습니다. ARMv7에서 NDK r25c의 API 19·23 공개 심볼과 필수 임포트를 비교했을 때 차이가 확인된 라이브러리는 SQLCipher였고, 심볼은 `mmap64`, `sigdelset`, `sigfillset`, `signal`이었습니다. | 기존 KitKat용 SQLCipher는 이 네 심볼을 요구하지 않으며 실제로 로드됐습니다. 그 뒤의 예외는 Java에서 발생했습니다. 이 비교는 다른 네이티브 기능 전체의 호환성을 보증하지 않습니다. |
+| 표준 파일과 비표준 자산 | 중첩 ZIP·JAR·APK는 없었습니다. 확장자가 `.bin`인 `DebugProbesKt.bin`은 JVM 바이트코드지만, 메서드 세 개는 Kotlin 코루틴 디버깅용이었습니다. 비표준 자산에는 `.jet` 다섯 개와 각각 약 3.4~4.2 MiB인 `assets/664`, `assets/686`, `assets/m7a`, `assets/m8a`가 있습니다. | 비표준 자산에서는 파일의 외부 형식을 검사했습니다. 어느 파일이 AppCompat 메서드를 제공하는지는 확인되지 않았습니다. |
+
+빌드 프로필의 DEX 키와 메서드 수를 읽는 형식은 [AndroidX ProfileTranscoder](https://raw.githubusercontent.com/androidx/androidx/androidx-main/profileinstaller/profileinstaller/src/main/java/androidx/profileinstaller/ProfileTranscoder.java)에서 확인할 수 있습니다. Google의 [바이너리 프로필 문서](https://developer.android.com/topic/performance/baselineprofiles/manually-create-measure#dump-profile)도 클래스·메서드 이름을 복원할 때 일치하는 DEX가 필요하다고 설명합니다.
+
+### Dalvik의 메서드 인덱스로 대조한 DEX 후보
+
+API 19 기기 로그의 PID 1106에서 Dalvik 검증기가 `AppCompatDelegateImpl$Api21Impl.toLanguageTag`를 호출자로 지목한 직후, 해결하지 못한 `Locale.toLanguageTag()`의 가상 메서드 참조 인덱스를 `59928`로 출력했습니다. 이 수치는 호출자 DEX의 메서드 ID 테이블에 대한 인덱스입니다. [Android 4.4.2 Dalvik 검증기](https://github.com/aosp-mirror/platform_dalvik/blob/android-4.4.2_r1/vm/analysis/CodeVerify.cpp#L1065-L1082)
+
+| 프로필에 기록된 키 | 메서드 ID 개수 | 인덱스 59928 수용 가능 |
+|---|---:|---|
+| `classes.dex` | 64,222 | 가능 |
+| `classes3.dex` | 58,339 | 불가 |
+| `classes4.dex` | 53,943 | 불가 |
+| `classes5.dex` | 36,907 | 불가 |
+
+프로필의 네 항목 가운데 남는 후보는 CRC32 `18fe56c9`의 논리적 `classes.dex`입니다. APK 루트의 동명 파일은 CRC32 `a5379fa0`에 메서드 ID 1,053개입니다. 보관 중인 공식 APK 13개의 ZIP 항목 16,267개와 프로필의 네 CRC32를 비교했을 때 일치한 항목은 없었습니다. 이 결과는 프로필에 없는 DEX나 다른 형식으로 저장된 코드를 배제하지 않으며, 특정 `.jet`에 대한 파일 오프셋을 제공하지 않습니다.
+
+같은 KitKat 시험 APK에서 빌드 프로필 두 파일을 유지한 경우와 제거한 경우를 비교했습니다. 두 APK를 같은 키로 서명했고 프로필을 제외한 비서명 항목 1,357개가 모두 일치했습니다. 순정 API 19 ARMv7에 각각 새로 설치해 원래 런처로 한 번씩 시작했습니다. 프로필 포함 APK는 PID 1261에서 약 30초 뒤, 제거 APK는 PID 1511에서 약 32초 뒤 종료됐습니다. 두 경우 모두 Dalvik이 동일한 호출자에서 인덱스 `59928`을 해석하지 못했습니다. 메서드 안의 명령 위치는 `0x0000`이었고, 기본 시스템 로그에서 이 클래스에 대응하는 파일 경로는 확인되지 않았습니다. 로그인 화면 도달은 0/2회였습니다.
+
+### 실제 AppCompat를 정의한 런타임 DEX
+
+순정 Android 4.4.2 ARMv7에서 두 AndroidX 클래스의 정의 로더를 조회한 뒤, 이 로더가 이미 열어 둔 다섯 `DexFile`의 `entries()`를 확인했습니다. 클래스 이름은 `androidx.appcompat.app.AppCompatDelegateImpl`과 그 내부 `$Api21Impl` 두 개만 대조했습니다. PID 1273, 1732, 2042 모두 첫 번째 `classes.zip`에서 두 클래스가 발견됐고, `classes2.zip`부터 `classes5.zip`까지는 각각 두 클래스 모두 없었습니다. 같은 프로세스의 대조 검사에서는 진단 런처가 APK의 보조 DEX에서만 발견됐습니다. [검사 코드](wrapper/membership/LaunchActivity.java) · [Android DexFile API](https://developer.android.com/reference/dalvik/system/DexFile#entries())
+
+PID 2042에서 확인한 경로는 `/data/data/kr.co.millie.eink/fa1cb8a986b10bb2199468bc81bf30d5/d/4cb4569b070eefd18cced301014606f5/classes.zip`입니다. 클래스 소속을 확인한 직후 같은 경로에서 측정한 파일 전체 길이는 116바이트였습니다. ZIP 디렉터리에는 이름이 비어 있는 항목 하나가 있었고, 비압축 크기는 0바이트였습니다. 그 뒤 같은 PID에서 원래 시작 화면이 인덱스 59,928의 `Locale.toLanguageTag()`에서 종료됐습니다. 새로 설치한 첫 기동(PID 1732)도 동일한 소속·크기를 보고했고 그 기동은 알림 API 오류에서 종료됐습니다.
+
+앞서 기록한 두 번의 Dalvik DexOpt 로그에서 `classes.zip`의 최적화 입력 DEX 길이는 모두 5,817,244바이트였습니다. 공식 APK에는 루트 `classes.zip` 항목이 없고, `assets/classes.jet`의 비압축 항목 크기는 3,404,648바이트입니다. 확인한 공식 APK 13개의 ZIP 항목 16,267개 중 비압축 크기가 5,817,244바이트인 항목은 없었습니다. 이 관측으로는 어떤 APK 항목이 런타임 DEX를 생성하는지 단정할 수 없습니다. [Dalvik의 DexOpt 길이 출력](https://github.com/aosp-mirror/platform_dalvik/blob/android-4.4.2_r1/vm/analysis/DexPrepare.cpp#L802-L815)
+
+재현 시 기존 [래퍼 빌더](wrapper/build.sh)의 일곱 번째 인수에 `revanced/experimental/kitkat2143/wrapper/membership/LaunchActivity.java`를 지정하고 앱 런처를 실행하면 `MillieDexMember` 태그에 결과가 기록됩니다. PID 1732와 2042에서 시험한 단일 APK의 SHA-256은 `0371f768264ec562b658b8e5cba3f528b7cc334c884c6c15b86aaccc7534181e`입니다. 저장소의 소스로 다시 빌드한 APK에서도 두 DEX와 매니페스트가 실험에 쓴 APK와 바이트 단위로 일치했습니다.
+
+### 배포 APK의 후보 파일과 이전 버전 대조
+
+공식 APK 13개의 표준 `baseline.prof`와 `baseline.profm`을 비교했습니다. 2.14.3.0의 논리적 기본 DEX는 CRC32 `18fe56c9`, 메서드 ID 64,222개, 타입 ID 9,035개입니다. 2.14.2.0은 `c8776636`, 64,215개, 9,034개입니다. 이전 12개 빌드 중 2.14.3.0의 기본 DEX 기록과 일치하는 것은 없었습니다. 두 버전에서 기록이 일치한 `classes3.dex`와 `classes4.dex`는 기기에서 오류 클래스가 발견된 DEX와 다릅니다.
+
+다섯 `.jet` 항목을 가진 여섯 공식 버전(2.10, 2.12, 2.13, 2.14.0, 2.14.2, 2.14.3)에서 가능한 15개 버전 쌍을 모두 비교했습니다. 논리적 기본 DEX의 체크섬이 같았던 한 쌍(2.12·2.13)은 `assets/classes.jet`의 비압축 크기도 같았고, 체크섬이 달랐던 14쌍은 크기도 달랐습니다. 같은 기준에서 `assets/classes5.jet`는 14/15쌍이 일치했습니다. 2.14.2에서 2.14.3으로 넘어갈 때 첫 번째 자산은 400바이트, 다섯 번째는 192바이트 커졌고 두 번째부터 네 번째까지는 크기가 유지됐습니다. 다섯 파일 중 첫 번째가 기본 DEX의 가장 유력한 후보입니다. 이 수치는 버전 간 변화의 일치 횟수이며 클래스 식별이나 교체 가능한 바이트 위치를 증명하지 않습니다.
+
+비교 대상을 여섯 APK에 공통으로 들어 있는 ZIP 파일 경로 전체로 넓혔습니다. 디렉터리를 제외한 공통 경로 1,356개(그중 `assets/` 아래 52개)에서 기본 DEX 체크섬과 비압축 크기의 변화가 15쌍 모두 일치한 경로는 `assets/classes.jet` 하나였습니다. 2.12 또는 2.13을 제외하면 체크섬이 같은 쌍이 사라져 후보가 3개로 늘어났습니다. 비교에는 표준 빌드 프로필과 ZIP 중앙 디렉터리만 사용했습니다.
+
+NHN의 공개 콘솔 절차는 개발자가 원본 APK/AAB를 업로드해 보호 처리한 배포물을 받는 방식입니다. 해당 문서에서 밀리의 배포 APK를 입력으로 편집 가능한 원본이나 자산별 빌드 대응표를 받는 기능은 찾지 못했습니다. [NHN AppGuard 콘솔 가이드](https://docs.nhncloud.com/ko/Security/NHN%20AppGuard/ko/console-guide/)
+
+### Morphe로 호출 명령을 교체한 결과
+
+로컬 시험 번들 `work/revanced/appcompat-locale-kitkat-experiment.1.mpp`은 위 AppCompat 메서드 안에서 플랫폼을 부르는 `invoke-virtual`을 찾아 자체 Kotlin 확장 함수를 부르는 `invoke-static`으로 교체합니다. 확장 함수는 API 19에서 언어·국가·변형을 조합하고 API 21 이상에서 플랫폼 메서드를 사용합니다. [패치와 재현 절차](morphe/README.md) · [호환 함수](morphe/LanguageTags.kt)
+
+| 입력과 실행 조건 | 결과 |
+|---|---|
+| Google Maven AppCompat 1.7.1 클래스가 들어 있는 대조 앱, 패치 전 | 순정 API 19에서 `Locale.KOREA` 입력으로 `NoSuchMethodError: java.util.Locale.toLanguageTag`를 재현했습니다. |
+| 같은 앱, Morphe 패치 적용 후 | 호출 1개를 교체했습니다. 기본 출력(DEX 3개)을 그대로 서명해 설치하면 이 대조 앱은 보조 DEX의 AndroidX 클래스를 찾지 못했습니다. Android SDK D8으로 DEX를 하나로 합쳐 서명한 APK를 설치하자 같은 기기에서 화면과 로그에 모두 `ko-KR`이 표시됐습니다. |
+| 밀리 공식 2.14.3.0 원본, 같은 번들과 명령 | Morphe가 80개 클래스를 읽은 뒤 호출자가 없어 교체 0건으로 종료했습니다. CLI 종료 코드는 1이었고 결과 APK가 생성되지 않았습니다. |
+
+대조 앱 패치 전후의 최종 DEX도 SDK의 `dexdump`로 확인했습니다. 원래 호출에 쓰인 레지스터를 유지한 채 AppCompat의 명령이 자체 확장 함수로 연결됐고, 플랫폼 호출은 확장 함수의 API 21 이상 분기에 남았습니다. [대조 앱 빌드 소스](morphe/control/README.md)
+
+### 밀리 APK에 공개 AppCompat 라이브러리를 동봉한 시험
+
+Google Maven AppCompat 1.7.1 AAR의 `classes.jar`를 D8의 `--min-api 19`로 빌드했습니다. 앞의 SQLCipher 시험 APK에 이 바이트코드를 `classes2.dex`로 넣고, 기준 APK와 같은 키로 서명했습니다. 기존 비서명 항목 1,359개는 두 파일에서 바이트 단위로 일치했습니다. REA와 Android SDK의 `dexdump`로 동봉본의 `getConfigurationLocales`에 API 19용 `LocaleListCompat.create(conf.locale)` 분기가 있는지 확인했습니다.
+
+| 순정 Android 4.4.2 ARMv7에서 원래 런처로 실행한 APK | 결과 |
+|---|---|
+| 기준 APK (SHA-256 `18440f76cfe8f21ab55b65b9e934706843db6b87fcd98101e34ab5a61638af51`) | PID 1162에서 보조 DEX 0개, SQLCipher 적재 후 `Locale.toLanguageTag()` 오류 |
+| 공개 AppCompat 동봉 (SHA-256 `aa082aa941d92ef8913630057b17f075cd92e334c818981df61d2a521f72db67`) | PID 1542에서 보조 DEX 1개 추출 및 DexOpt 성공, SQLCipher 적재 후 같은 AppCompat 호출 오류 |
+| Morphe로 수정한 공개 AppCompat 동봉 (SHA-256 `63b46f4470f6130e71c35aa433e20466e25b4262681127112b08f9ef8fa36e57`) | 새 에뮬레이터의 PID 1260에서 보조 DEX 1개를 추출하고 DexOpt 및 MultiDex 초기화를 완료했습니다. SQLCipher 적재 후 시작 32.24초 만에 같은 `Api21Impl.toLanguageTag` 3902행에서 종료됐습니다. |
+
+세 번째 APK에는 공개 AAR에 [Morphe 번들](morphe/README.md)을 적용한 DEX를 넣었습니다. `dexdump`에서 `Api21Impl.toLanguageTag(Locale)`의 첫 명령이 `LanguageTags.toCompatLanguageTag(Locale)` 정적 호출로 교체됐음을 확인했습니다. 원래 클래스 410개와 호환 함수 클래스 하나를 포함한 이 보조 DEX의 SHA-256은 `124480e19331ef52ad29824a2f201930ccd6bcc527c7b8490e912e00898342af`입니다. 오류 스택에는 이 호환 함수가 나타나지 않았습니다.
+
+세 APK를 각각 새로 설치했습니다. `SplashActivity`는 이 앱이 `MAIN/LAUNCHER`로 선언한 유일한 액티비티입니다. `LoginActivity`에는 사용자용 인텐트 필터가 없습니다. 세 시험 모두 로그인 양식이 표시되기 전에 종료됐습니다.
+
+### 밀리 APK의 기본 DEX에 호환 함수를 넣은 시험
+
+공식 2.14.3.0 APK를 입력으로 사용했습니다. 기본 `classes.dex`에 공개 AppCompat의 수정된 `AppCompatDelegateImpl$Api21Impl`과 `LanguageTags`를 추가했습니다. 두 클래스는 Smali로 조립한 뒤 dexlib2로 원본 DEX에 병합했습니다. baksmali로 다시 분해해 원본 클래스 80개와 추가한 클래스 2개의 Smali가 각각 입력과 일치하는지 검사했습니다. 서명 항목을 제외하면 원본과 차이가 있는 파일은 기본 DEX, 최소 API를 낮춘 매니페스트, ARMv7용 SQLCipher 세 개였습니다. 최종 APK의 SHA-256은 `665309e930dd90153bc5655bca288edf897c363fcc6831fd55dbb8de2c4d445d`입니다.
+
+순정 Android 4.4.2 ARMv7에 새로 설치하고 기본 런처로 한 번 실행했습니다. PID 1252에서 MultiDex가 보조 DEX 0개를 보고했고 SQLCipher가 로드됐습니다. 시작 약 39초 뒤 같은 PID에서 `Api21Impl.toLanguageTag` 3902행과 `getConfigurationLocales` 2676행을 거쳐 `NoSuchMethodError: java.util.Locale.toLanguageTag`가 발생했습니다. 로그인 양식에 도달한 횟수는 0/1입니다. 기본 DEX에 동명의 호환 클래스를 추가해도 이 기동에서 발생하는 호출은 교체되지 않았습니다.
+
+### 공개 AppCompat 전체를 기본 DEX에 넣는 ReVanced 시험
+
+`Millie e-ink 2.14.3 primary AppCompat experiment`는 공식 원본을 입력으로 받습니다. 위 최소 API·SQLCipher 패치를 의존성으로 적용하고, 공개 AppCompat 1.7.1 AAR의 클래스 410개를 API 19용으로 빌드해 원래 기본 DEX에 병합합니다. 공개 `AppCompatDelegateImpl.getConfigurationLocales()`의 API 19 경로는 `Configuration.locale`에서 단일 원소 배열을 만들어 `LocaleListCompat.create()`에 전달합니다. 추가한 라이브러리는 AppCompat AAR의 코드 범위이며 AndroidX Core 등 전이 의존성은 앱 환경에서 해석됩니다.
+
+아래 명령에서 `aar`는 [Google Maven AppCompat 1.7.1 AAR](https://dl.google.com/dl/android/maven2/androidx/appcompat/appcompat/1.7.1/appcompat-1.7.1.aar), `original`은 밀리 공식 원본의 경로입니다. 빌드 도구는 Android Build Tools 35.0.0을 사용했습니다.
+
+```sh
+mkdir -p work/appcompat-primary/dex
+unzip -p "$aar" classes.jar > work/appcompat-primary/classes.jar
+"$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 19 \
+    --lib "$ANDROID_HOME/platforms/android-35/android.jar" \
+    --output work/appcompat-primary/dex work/appcompat-primary/classes.jar
+python3 revanced/experimental/kitkat2143/build_preview.py work/sqlcipher19 \
+    --appcompat-dex work/appcompat-primary/dex/classes.dex
+java -jar work/revanced/tools/revanced-cli-6.0.0-all.jar patch "$original" \
+    -p work/revanced/millie-eink-2.14.3-primary-appcompat-experiment.1.rvp -b --exclusive \
+    -e 'Millie e-ink 2.14.3 primary AppCompat experiment' -o work/appcompat-primary/trial.apk
+```
+
+번들 SHA-256은 `4b42dd2080eef763ab39efc09e771a2cb529eeccb1e8bbfbbdb4bc95b0a95d9c`입니다. 결과 APK를 재분해해 기본 DEX의 원본 80개 클래스와 추가 410개 클래스의 Smali를 각 입력과 대조했고, 490개가 모두 일치했습니다. 보조 DEX는 없었습니다. 원본과 달라진 비서명 항목은 매니페스트, 기본 DEX, ARMv7 SQLCipher 세 개였습니다.
+
+공식 원본에 이 번들을 한 번 적용한 APK(SHA-256 `772058ccc2bf9764c797931f353a2e6381bd72c934984c04ecf5fd191e288cfa`)를 순정 Android 4.4.2 ARMv7에 새로 설치했습니다. 기본 런처의 PID 1554에서 SQLCipher를 로드한 뒤 약 32초 만에 `NoSuchMethodError: java.util.Locale.toLanguageTag`로 종료됐고 로그인 화면은 표시되지 않았습니다. 이 APK의 기본 DEX에는 메서드 ID가 7,649개이고 `Locale.toLanguageTag()`의 인덱스는 `7555`입니다. 같은 PID에서 Dalvik이 실패한 참조 인덱스는 `59928`이었습니다. 따라서 오류를 일으킨 명령은 이번에 병합한 DEX에서 실행된 것이 아닙니다. 이 결과만으로 다른 DEX를 담은 APK 내 파일명은 특정할 수 없습니다.
+
+### 호출자와 호환 함수 양쪽에 로그를 넣은 단일 APK
+
+공식 원본에 Morphe 호출 교체 패치를 다시 적용했을 때 대상 클래스가 없어 교체 건수는 0이었습니다. 별도 시험 APK의 기본 DEX에는 원본 클래스 80개, 공개 AppCompat 410개와 호환 클래스 하나를 병합했습니다. 공개 `getConfigurationLocales()`의 API 19 경로를 `Api21Impl.toLanguageTag(locale)`로 연결하고, 그 메서드의 본문은 `LanguageTags.toCompatLanguageTag(locale)`를 호출하도록 교체했습니다. 호출자와 호환 함수 첫 명령에 각각 구분할 수 있는 `MillieLocaleLink` 로그를 추가했습니다. REA/JADX로 서명된 APK의 브리지 본문을 다시 읽어 호출 대상을 확인했습니다.
+
+SHA-256이 `a06e06750337856cef991e94b331b4e5ac4b118a28d0a34abe3dd63f422a134b`인 APK 하나를 순정 Android 4.4.2 ARMv7에 새로 설치했습니다.
+
+| 시작 경로 | PID | 호출자 / 호환 함수 로그 | 결과 |
+|---|---:|---:|---|
+| 원래 런처 SplashActivity | 1281 | 0 / 0 | SQLCipher 로드 성공. 37.3초 뒤 Locale 오류로 종료 |
+| 앱을 정지한 뒤 원래 LoginActivity 직접 실행 | 1460 | 0 / 0 | SQLCipher 로드 성공. 31.0초 뒤 같은 오류로 종료 |
+
+시험 APK의 기본 DEX는 메서드 ID가 총 7,653개입니다. 플랫폼 `Locale.toLanguageTag()`를 직접 호출하는 명령은 호환 함수의 API 21 이상 분기에 단 하나 있고, 참조 인덱스는 7,558입니다. 두 실행 모두 Dalvik은 `Api21Impl.toLanguageTag` 안에서 인덱스 59,928의 직접 호출을 해결하지 못했다고 기록했습니다. 따라서 두 화면에서 실행한 호출부는 이 시험에서 교체한 기본 DEX의 호출부와 다릅니다. 로그인 양식 표시와 요청 전송에 도달한 실행은 0/2입니다.
+
+### 같은 밀리 프로세스에서 두 구현을 호출한 시험
+
+단일 진단 APK(코드 232, SHA-256 `e3ef803533a178d99ead7a93da984cfce6583adf00f3ece37fcef6adf2942465`)를 순정 Android 4.4.2 ARMv7에 새로 설치했습니다. 진단 런처에서 실제 앱의 클래스 로더로 AndroidX의 `AppCompatDelegate.create(Activity, AppCompatCallback)`를 호출했습니다. 반환된 델리게이트에 현재 구성의 복사본을 전달하고 `locale`만 `Locale.KOREA`로 설정했습니다. 같은 PID 1254에서 `Build.VERSION.SDK_INT`는 19였습니다.
+
+| 같은 프로세스의 호출 | 관찰값 |
+|---|---|
+| 앱이 로드한 델리게이트의 `getConfigurationLocales(configuration)` | `getConfigurationLocales:2676 → Api21Impl.toLanguageTag:3902`에서 `NoSuchMethodError` |
+| 앱이 선택한 `Api21Impl.toLanguageTag(Locale.KOREA)` 직접 호출 | 같은 예외. 델리게이트와 브리지의 정의 로더는 같은 객체 |
+| APK에 동봉한 수정 브리지를 별도 로더로 지정해 같은 인수로 호출 | 호환 함수 진입 로그가 찍히고 `ko-KR` 반환 |
+| 이어서 원래 `SplashActivity` 실행 | 같은 PID에서 같은 예외로 종료. 로그인 화면 표시 전 |
+
+앱이 선택한 상위 메서드는 로그인이나 화면 생성 없이 호출해도 API 19에서 API 21 경로를 탔습니다. 배포 APK는 최소 API 23과 Android Gradle Plugin 8.13.0을 기록합니다. 공개 AAR 빌드에서 재현한 구형 분기 제거가 밀리의 어느 빌드 단계에서 일어났는지는 이 메타데이터와 실행 기록으로 특정할 수 없습니다.
+
+두 번째 단일 APK(SHA-256 `ffc1c41721d7d69dd574549a12817b3e2e93c079c485f12e6ed3f3f1e97b7662`)는 메인 스레드에 `Thread.setContextClassLoader()`를 사용해 수정 브리지와 호환 함수를 제공했습니다. 두 클래스 이름의 조회를 기록하고 나머지 조회는 기존 컨텍스트 로더에 위임했습니다. 직접 컨텍스트 로더로 브리지를 조회하면 `ko-KR`를 반환했습니다. 첫 실행(PID 1274)은 별도의 알림 API 오류에서 종료됐습니다. 같은 APK를 다시 실행한 PID 1593에서는 최초 자체 검사 조회 1회 뒤 원래 `SplashActivity`를 열었습니다. 원래 화면에서 두 클래스의 컨텍스트 조회는 0회였고, 같은 PID의 Dalvik이 인덱스 59,928의 `Locale.toLanguageTag()`에서 종료됐습니다. 이 설정으로 원래 화면의 직접 호출을 호환 함수에 연결할 수 없었습니다. [Android Thread API](https://developer.android.com/reference/java/lang/Thread#setContextClassLoader(java.lang.ClassLoader))
+
+### 기기 JIT의 영향
+
+동일 프로세스 진단 APK에서 매니페스트의 `application`에 `android:vmSafeMode="true"` 한 줄만 추가해 같은 키로 서명했습니다. 시험본 SHA-256은 `8f457fc9c9f80aadb00fc37e003217ec1f8d4062f7883dc2f2a2b9614290f434`입니다. 순정 API 19 패키지 관리자에서 `VM_SAFE_MODE` 플래그를 확인했습니다. 이 설정은 KitKat에서 앱의 Dalvik JIT를 끕니다. PID 1253에서 실제 델리게이트를 호출하자 같은 `NoSuchMethodError`가 발생했고 수정 브리지는 `ko-KR`를 반환했습니다. 이어 원래 화면을 실행한 프로세스는 별도의 `Notification.Builder.setLargeIcon()` 오류로 종료됐습니다. 기기 JIT를 끈 상태에서도 원래 로케일 오류가 재현됐습니다. [Android 매니페스트 문서](https://developer.android.com/guide/topics/manifest/application-element#vmSafeMode)
+
+### 기존 로그인 화면을 런처로 지정한 시험
+
+시작 화면에만 문제가 있는지 확인하기 위해 최소 API와 SQLCipher를 수정한 시험 APK에서 `MAIN/LAUNCHER` 인텐트 필터를 `SplashActivity`에서 기존 `kr.co.millie.eink.user.LoginActivity`로 옮겼습니다. 두 액티비티 모두 원래 매니페스트에서 `exported=true`입니다. 서명 항목을 제외하면 기준 APK와 매니페스트만 달랐습니다. 시험 APK의 SHA-256은 `ec542623e72ff5773a097e2b75d71597aafa2ab1211b7dbe84f2310da2bd8c03`입니다.
+
+순정 Android 4.4.2 ARMv7에 새로 설치하고 앱 아이콘의 인텐트로 기동했습니다. PID 1259의 시작 대상은 `.user.LoginActivity`였고 SQLCipher도 로드됐습니다. 약 40초 뒤 `LoginActivity.onCreate` 50행에서 AppCompat 초기화에 들어가 `getConfigurationLocales` 2676행과 `Api21Impl.toLanguageTag` 3902행을 거쳐 같은 예외로 종료됐습니다. 로그인 양식이 뜨기 전에 실패해 요청 전송 횟수는 0회였습니다.
+
+### 단일 APK 런처 래퍼
+
+위 SQLCipher 시험 APK에 런처 액티비티를 추가했습니다. 래퍼가 같은 프로세스의 기본 언어를 한국어로 설정하고, 한국어 설정으로 만든 리소스 컨텍스트의 언어를 기록한 뒤 원래의 `kr.co.millie.eink.SplashActivity`를 열도록 했습니다. 기존 비서명 파일 1,359개 중 매니페스트만 바뀌었고 래퍼 코드가 담긴 `classes2.dex`가 추가됐습니다. [래퍼 소스](wrapper/LaunchActivity.java) · [빌드 스크립트](wrapper/build.sh)
+
+순정 Android 4.4.2 ARMv7 에뮬레이터에서 홈 화면과 같은 `MAIN/LAUNCHER` 인텐트로 두 번 실행했습니다. 두 번 모두 래퍼가 `default=ko-KR resource=ko-KR`를 기록하고 원래 시작 화면을 호출했습니다.
+
+| 실행 | 시작 화면을 호출한 뒤 관찰한 결과 |
+|---|---|
+| 첫 실행 | PID 1372에서 `NotificationCompatBuilder$Api23Impl.setLargeIcon`이 호출한 플랫폼 메서드를 찾지 못해 종료됐습니다. 시스템이 시작 화면을 새 프로세스(PID 1557)로 재시작하자 `Locale.toLanguageTag()`에서 종료됐습니다. |
+| 두 번째 실행 | 래퍼가 언어를 설정한 같은 프로세스(PID 1741)에서 약 0.31초 뒤 `AppCompatDelegateImpl$Api21Impl.toLanguageTag`가 `NoSuchMethodError`를 냈습니다. |
+
+두 번 모두 로그인 화면에 도달하지 못했습니다. 설정값은 전달됐어도 앱 바이트코드에 기록된 플랫폼 메서드 호출은 그대로 실행됐습니다. 시험한 래퍼 APK의 SHA-256은 `2b59a2badba90edd4aa619ae56728f225602788bcd44709336da524c3eeb4350`입니다.
+
+### 원래 액티비티를 감싸는 방식
+
+별도 API 19 실행에서 Java의 `Class.getClassLoader()`로 실제 클래스의 정의 로더를 확인했습니다. 같은 밀리 프로세스의 PID 1290에서 래퍼 클래스의 정의 로더는 앱 컨텍스트와 동일한 `PathClassLoader`였습니다. 반면 원래 `SplashActivity`, `LoginActivity`, `AppCompatActivity`, 오류 클래스 `AppCompatDelegateImpl$Api21Impl`의 정의 로더는 각각 `DexClassLoader`였으며 래퍼의 정의 로더와 다른 객체였습니다. 밀리 클래스들끼리 정의 로더가 같은 객체인지는 비교하지 않았습니다. 검사한 다섯 클래스 모두 `getProtectionDomain()`과 `.class` 리소스 URL이 null이어서 해당 클래스의 출처 파일명은 이 API로 확인할 수 없었습니다.
+
+후속 단일 APK 시험에서 정의 로더의 객체 동일성과 공개 검색 목록을 확인했습니다. PID 1571에서 외부 `AppCompatDelegateImpl`과 내부 `Api21Impl`, `AppCompatActivity`, `Hilt_SplashActivity`, `SplashActivity`, `LoginActivity` 여섯 클래스의 정의 로더가 모두 같은 객체였습니다. 이 로더는 래퍼가 사용하는 `PathClassLoader`의 부모이며 `classes.zip`, `classes2.zip`, `classes3.zip`, `classes4.zip`, `classes5.zip`을 순서대로 표시했습니다. 공식 배포 APK의 ZIP 목록에는 이 다섯 파일명이 없었습니다. 같은 PID에서 원래 시작 화면을 열자 인덱스 `59928`의 `Locale.toLanguageTag()` 호출에서 종료됐습니다.
+
+정상 앱 권한으로 이 다섯 경로에 대해 표준 ZIP 중앙 디렉터리를 조회했습니다. PID 1738에서 다섯 ZIP 모두 열렸고 각각 항목이 하나씩 있었습니다. 다섯 항목 모두 이름이 빈 문자열이었고 CRC32가 빌드 프로필의 네 값 중 하나와 일치한 경우는 없었습니다. 이름이 비어 있다는 사실로 데이터의 내용이나 크기를 판단할 수 없습니다. 이 목록에는 오류 클래스를 개별 ZIP 또는 배포 APK의 특정 자산과 연결하는 정보가 없었습니다. 이날 단일 APK를 각각 새로 설치한 실행 중 PID 1893은 SQLCipher 적재 후 `Locale.toLanguageTag()`에서, PID 1738은 `Notification.Builder.setLargeIcon`에서 종료됐습니다. 두 실행 모두 로그인 양식에 이르지 못했습니다.
+
+별도 단일 APK 시험(PID 1254)에서 다섯 ZIP이 각각 표시한 유일한 항목의 비압축 크기는 모두 0바이트, 압축 크기는 모두 2바이트, 압축 방법은 DEFLATE였습니다. 이는 앱이 실행된 시점에 ZIP 중앙 디렉터리가 보고한 항목 크기입니다. 일반 DEX에서 인덱스 59928을 포함하려면 메서드 ID 테이블만 최소 479,432바이트(59,929개 × 8바이트)가 필요하므로 이 다섯 항목의 데이터 자체는 해당 DEX 후보에서 제외됩니다. 이 검사로 ZIP 파일 전체의 크기나 로더가 앞서 사용한 데이터의 출처는 판단할 수 없습니다. [AOSP DEX 형식](https://source.android.com/docs/core/runtime/dex-format#method-id-item)
+
+PID 1738의 별도 알림 오류는 앱 콜백에서 `NotificationCompat.Builder.build()`를 호출할 때 발생했습니다. 밀리 APK가 명시한 AndroidX Core 버전은 1.13.0입니다. 같은 버전의 공개 AAR을 `javap`로 확인하면 `NotificationCompatBuilder` 생성자는 API 23 미만에서 `setLargeIcon(Bitmap)`, API 23 이상에서 `Api23Impl.setLargeIcon`을 호출합니다. 밀리 앱의 API 19 스택에는 후자가 기록됐습니다. 원본 기본 DEX에서는 두 AndroidX 알림 클래스의 정의와 `setLargeIcon` 메서드 참조가 모두 0건이었습니다. 이후 재시작한 PID 1882는 원래 시작 화면의 `Locale.toLanguageTag()`에서 종료됐습니다.
+
+순정 API 19 ARMv7의 밀리 앱 프로세스에서 Java 공개 클래스 정보를 조회했습니다. 실제 `SplashActivity`와 `user.LoginActivity`는 각각 `Hilt_SplashActivity`, `Hilt_LoginActivity`를 통해 `AppCompatActivity`를 상속하며, 두 밀리 클래스 모두 `public final`입니다. `getDelegate()`는 두 화면 모두 `AppCompatActivity`에서 상속한 공개 메서드입니다. 화면 클래스가 final이므로 APK에 자식 클래스를 추가해 이 메서드를 재정의하는 방식으로는 원래 화면의 초기화를 변경할 수 없습니다.
+
+상속을 사용하지 않는 임베딩도 시험했습니다. APK에 `ActivityGroup` 런처를 추가해 KitKat의 `LocalActivityManager.startActivity()`로 원래 `SplashActivity`를 자식 화면으로 생성하고, 반환된 창을 부모에 표시하도록 했습니다. REA로 결과 APK의 런처 코드를 확인했습니다. 순정 API 19에 설치한 시험 APK의 SHA-256은 `cc91f7551a970c617049315daa41802ddaa50c99557da9e793a1232ce0c01b99`입니다.
+
+기본 런처로 기동한 PID 1267에서 SQLCipher 로드, 부모 액티비티 진입, 자식 `SplashActivity.onCreate()` 진입을 확인했습니다. 자식 창을 부모에 붙이기 전, `AppCompatDelegateImpl.getConfigurationLocales()`에서 같은 메서드 인덱스 `59928`을 해결하지 못해 약 39.6초 뒤 종료됐습니다. 로그인 화면은 표시되지 않았습니다. [Android의 LocalActivityManager](https://developer.android.com/reference/android/app/LocalActivityManager)
+
+## 호환성 레이어 비교
+
+공식 2.14.3.0 원본(코드 232)과 Android 4.4.2/API 19 ARMv7 에뮬레이터를 사용했습니다. 앱의 최소 API만 낮춘 비교군과 같은 조건에서 SQLCipher를 교체한 시험본을 각각 설치했습니다. 시험에는 실제 계정이나 도서 데이터를 사용하지 않았습니다.
+
+| 시험 | 직접 확인한 결과 |
+| --- | --- |
+| 최소 API를 19로 하향 | SQLCipher가 `sigfillset`을 찾지 못했습니다. 시작 화면 생성 도중 `Locale.toLanguageTag()` 호출도 실패했습니다. |
+| 같은 버전의 SQLCipher 4.6.1 및 OpenSSL 1.1.1w를 KitKat 대상으로 재빌드 | 실제 앱에서 ARMv7 라이브러리 로드가 성공했습니다. 새로 만든 암호화 DB는 원본과 재빌드 양쪽에서 읽혔고 잘못된 키는 거부됐습니다. 앱은 이어진 Locale 오류에서 종료됐습니다. [빌드 및 검증 절차](native/README.md) |
+| ICU4J를 사용해 언어 태그 변환 | KitKat에서 한국어·영어·변형·옛 언어 코드·ROOT 5개 입력을 확인했습니다. 같은 클래스패스에서 원래 플랫폼 메서드를 직접 호출하면 여전히 실패했고, 호환 함수로 명시적으로 연결한 호출은 성공했습니다. [독립 실행 검사](locale/README.md) |
+| 시작 액티비티에 `configChanges="locale\|layoutDirection\|uiMode"` 추가 | 같은 키와 KitKat용 SQLCipher를 쓴 두 앱에서 설정만 바꿔 비교했습니다. 두 앱 모두 SQLCipher를 적재한 뒤 같은 AppCompat 호출에서 종료됐습니다. [비교 절차와 결과](locale/README.md) |
+
+앱의 예외 스택에서 호출자는 AndroidX AppCompat의 `AppCompatDelegateImpl$Api21Impl.toLanguageTag`였습니다. 원본 APK의 일반 `classes.dex`에는 해당 클래스와 메서드 참조가 없었습니다. 공개 AppCompat 1.7.1 소스에는 구형 OS 분기가 있으나 배포 앱에서 API 21용 함수가 실행된 정확한 빌드 조건은 확인되지 않았습니다. 호환 구현을 실제 호출 지점에 연결한 앱 소스 빌드가 있어야 다음 시작 단계를 검증할 수 있습니다.
+
+이 시험 결과로 확인된 개선은 SQLCipher 로드와 독립적인 언어 태그 변환까지입니다. 2.14.3의 KitKat 로그인 화면 진입이나 로그인 요청 전송은 확인되지 않았습니다.
+
+Android 5.1.1/API 22에서도 최소 API를 낮춘 시험본은 로그인 전에 종료됐습니다. 이 환경에서 관찰한 예외는 Hilt가 ViewModel을 만들 때 AndroidX SavedState가 필요한 키를 찾지 못한 것이었습니다. [API 19·22·23 시작 기록](../../REPORTS-2143.md)
+
+## 같은 오류의 공개 사례와 밀리의 로그인 진입점
+
+SchedJoules Android 데모는 HTTP의 `Accept-Language` 헤더를 만드는 중 같은 예외를 냈습니다. 병합된 수정은 헤더 변환기의 `locale.toLanguageTag()`를 `locale.toString().replace("_", "-")`로 교체했습니다. 밀리 API 19 실행 기록에서는 시작 화면의 `AppCompatDelegateImpl.updateAppConfiguration()`에서 예외가 발생했습니다. 로그인 요청 헤더를 바꿔도 그 코드에 도달하기 전에 화면 생성이 실패합니다. [SchedJoules 이슈](https://github.com/schedjoules/java-api-client/issues/52) · [수정 커밋](https://github.com/schedjoules/java-api-client/commit/3a008ae85f86a0b936441aab7a5cbd801e04eb4e)
+
+공식 APK의 매니페스트를 `aapt2 dump xmltree --file AndroidManifest.xml`로 확인했습니다. 액티비티 16개 중 런처는 `SplashActivity`이고 `user.LoginActivity`는 직접 실행할 수 있도록 선언돼 있습니다. 액티비티 별칭과 브라우저 딥링크(`BROWSABLE`) 선언은 없습니다. 직접 실행 시험에서도 두 화면 모두 로그인 입력 전 AppCompat 초기화에서 종료됐습니다.
+
+표준 디슈거링도 두 호출을 한 클래스에 넣어 비교했습니다. D8 8.6.2, 최소 API 19, SDK 35, desugar_jdk_libs_configuration 2.1.5로 컴파일한 DEX에서 `LocalDate.now()`의 호출 대상은 `j$.time.LocalDate`로 바뀌었습니다. 같은 DEX에 있는 `Locale.toLanguageTag()`는 `java.util.Locale`에 대한 `invoke-virtual`로 남았습니다. [Android 디슈거링 지원 목록](https://developer.android.com/studio/write/java11-default-support-table)
+
+기기 제조사의 공개 배포 경로도 확인했습니다. 이노스페이스원은 밀리 홈페이지의 E-ink 다운로드를 안내합니다. KT 전용 리더기는 앱을 사전 설치하지만 공개 사양상 Android 11 단말입니다. 두 경로에서 KitKat용 2.14.3.0 빌드를 확보하지 못했습니다. [이노스페이스원 설치 안내](https://m.innospaceone.com/board/product/read.html?board_no=7&no=14545) · [KT 전용 리더기 사양](https://product.kt.com/static/prodetail/1486/web/itemForte/detail_view/millie_ebook/w_ott_pop_millie_ebook_20240814.html)
+
+## 원본 앱의 Android 6·7 로그인 요청
+
+2026-12-07에 공식 2.14.3.0 APK(코드 232, SHA-256 `df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6`)를 두 ARMv7 에뮬레이터에 새로 설치했습니다. 각 기기의 `.user.LoginActivity`에서 예약 도메인 `.invalid`의 합성 아이디와 시험 비밀번호를 입력해 한 번씩 제출했습니다. 앱이 띄운 계정 정보 거절 토스트와 제출 구간에 늘어난 앱 UID의 TCP 바이트를 함께 확인했습니다.
+
+| 시스템 | 관찰한 앱 응답 | 보낸 바이트 증가 | 받은 바이트 증가 |
+|---|---|---:|---:|
+| Android 6.0 / API 23 | 자격 증명 거절 안내, 로그인 양식 유지 | 6,405 | 7,492 |
+| Android 7.0 / API 24 | 자격 증명 거절 안내, 로그인 양식 유지 | 6,375 | 7,474 |
+
+수치는 앱 UID 전체의 측정 구간 합계입니다. 실제 계정 인증, 구독 확인, 도서 열기는 시험에 포함하지 않았습니다.
+
+## 공개 AppCompat를 사용하는 KitKat 소스 빌드 대조
+
+Gradle 8.10.2, Android Gradle Plugin 8.8.2, D8로 독립 샘플을 빌드했습니다. 샘플의 최소 API는 19이고 `AppCompatActivity.onCreate()`를 호출한 뒤 현재 언어 태그를 화면에 표시합니다. 각 APK를 새 API 19 ARMv7 에뮬레이터에 설치하고 전면 액티비티와 앱 로그를 확인했습니다.
+
+| 의존성 및 빌드 조건 | 결과 |
+|---|---|
+| AppCompat 1.6.1, 기본 매니페스트 병합 | 공식 AAR의 최소 API는 14입니다. 빌드와 액티비티 시작에 성공해 `en-US`를 표시했습니다. |
+| AppCompat 1.7.1, 기본 매니페스트 병합 | AppCompat와 appcompat-resources의 공식 최소 API는 21입니다. 병합기는 앱의 최소 API 19와 appcompat-resources의 요구 조건 충돌로 빌드를 중단했습니다. |
+| AppCompat 1.7.1, 두 AndroidX 라이브러리에만 최소 API 병합 예외를 둔 독립 시험 | Kotlin 의존성은 BOM 1.8.22로 맞췄습니다. API 19 대상으로 다시 빌드한 샘플에서 액티비티 시작과 전면 표시, `en-US` 출력이 성공했습니다. |
+
+공식 AppCompat 1.7.1 AAR의 `classes.jar`에서도 `getConfigurationLocales`의 API 21 분기와 구형 분기를 확인했습니다. 위 결과는 원래 라이브러리를 앱 소스와 함께 API 19 대상으로 빌드했을 때의 최소 예제 동작입니다. 밀리 2.14.3.0의 전체 의존성과 서비스 기능을 이 조합에서 실행하려면 그 앱의 소스 빌드로 검증해야 합니다. [AppCompat 1.6.1 공식 AAR](https://dl.google.com/dl/android/maven2/androidx/appcompat/appcompat/1.6.1/appcompat-1.6.1.aar) · [AppCompat 1.7.1 공식 AAR](https://dl.google.com/dl/android/maven2/androidx/appcompat/appcompat/1.7.1/appcompat-1.7.1.aar)
