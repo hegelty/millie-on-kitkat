@@ -207,6 +207,22 @@ adb -s "$serial" logcat -v threadtime MillieUiCompat:I MillieLocaleHook:I Androi
 
 **플랫폼 하위 계층 확인.** 시험에 쓴 순정 Android 4.4.2 ARMv7 시스템 이미지의 `/system/lib/hw/keystore.default.so`는 `libsoftkeymaster.so`에 의존합니다. AOSP 4.4.2의 RSA 생성 구조체 `keymaster_rsa_keygen_params_t`가 받는 값은 키 크기와 공개 지수뿐입니다. 앱에서 Java 호출을 JNI로 옮겨도 이 시스템 키 저장소에 복호화 전용 정책을 전달할 수 없습니다. 키 생성 시 지정한 용도를 키 수명 동안 강제하는 기능은 Android 6.0의 Keymaster 1.0부터 제공됩니다. 이 확인은 위 순정 시스템 이미지와 AOSP 인터페이스에 대한 것이며, 제조사 전용 키 저장소는 시험하지 않았습니다. [AOSP 4.4.2 Keymaster 헤더](https://android.googlesource.com/platform/hardware/libhardware/+/refs/tags/android-4.4.2_r1/include/hardware/keymaster.h#72) · [AOSP Keymaster 변경 이력](https://source.android.com/docs/security/features/keystore#history)
 
+### 같은 호환 모듈로 2.6부터 2.14.3까지 비교
+
+2026-12-09에 확보한 공식 배포 파일 10개를 순정 Android 4.4.2 ARMv7 에뮬레이터 두 대에 나눠 시험했습니다. 버전마다 기존 설치를 제거한 뒤 시험 APK 하나를 설치하고 MAIN/LAUNCHER로 시작했습니다. 10개 모두 원래 `SplashActivity`에서 시작했고 첫 기동 중 프로세스가 종료됐습니다. 로그인 액티비티 시작 0/10, 합성 자격 증명 제출 0회입니다. 2.9 배포 파일은 내부 버전이 2.8이고 코드도 220이지만 원본 해시가 달라 별도로 시험했습니다. 2.11.0.0과 2.14.1.0은 공식 주소를 다시 조회했을 때 HTTP 403이었습니다. [버전별 입력·시험 APK 해시와 결과](kitkat-startup-matrix.csv)
+
+기준은 위의 2.14.3 네트워크 시험본입니다. 다른 아홉 APK에도 동일한 `classes2.dex`(SHA-256 `efb206b96c091c2271614f9ec4739d1741b58d03cc0251148031fdc210a86f0f`), AndroidX 어댑터 DEX와 ARMv7 Dexposed 라이브러리를 넣고 내용을 바이트 단위로 대조했습니다. 모든 시험본의 최소 API는 19이고 동일한 시작 프로바이더와 VM 안전 모드를 적용했습니다. 이전 기동 시험과 같이 ARMv7 SQLCipher 원본 해시가 일치한 파일에만 재빌드 라이브러리를 적용했습니다. 각 시험본은 API 19 서명 검사를 통과했습니다.
+
+| 공식 배포 파일 | 같은 모듈로 관찰한 실행 지점 | 종료 원인 |
+|---|---|---|
+| 2.6, 2.7, 2.8, 2.9 | 내장 AppCompat 1.4.1에 `getConfigurationLocales(Configuration)`가 없어 프로바이더가 drawable 훅 등록 전에 반환했습니다. | 네 버전 모두 시작 배경 로딩 중 `ContextCompat$Api21Impl.getDrawable`에서 API 21의 `Context.getDrawable`을 호출했습니다. |
+| 2.10, 2.12, 2.13 | 로케일 훅이 호출됐습니다. 앱에 `DefaultNetworkWatcher`가 없어 마지막 훅 등록은 실패했습니다. 앞서 설치된 훅은 남아 있었고 2.12에서는 FitWindows 콜백 등록도 관찰했습니다. | 세 버전 모두 사용자 정보 DB를 열 때 Room의 변경 감시 초기화 스레드에서 SQLite 오류 25가 발생했습니다. |
+| 2.14.0, 2.14.2, 2.14.3 | 세 버전 모두 로케일 처리, FitWindows 등록, 기본 네트워크 감시기 등록을 통과했습니다. | Hilt 재시도의 마지막 오류는 SavedState 소유자 키 누락이었습니다. 2.14.0과 2.14.2의 별도 관찰 실행 및 앞선 2.14.3 진단에서 최초 실패는 모두 `KeyStoreAgent.kt:50`의 API 23 빌더 누락이었습니다. |
+
+**Room 오류의 독립 대조.** 세 APK에 기록된 Room 버전은 2.7.2입니다. 모두 `TriggerBasedInvalidationTracker.configureConnection` 205행에서 첫 열을 읽다가 종료됐습니다. 해당 소스는 `PRAGMA query_only`를 실행하고 첫 행이 있는지 확인하지 않은 채 `getBoolean(0)`을 호출합니다. 앱 DB와 별개인 빈 메모리 DB에서 같은 쿼리를 실행했습니다. KitKat의 SQLite 3.7.11에서는 Android Cursor가 열 0개, 첫 행 없음이었고, API 24의 SQLite 3.9.2에서는 열 1개, 첫 행의 값 0이었습니다. 이 비교는 Room 단계에서 발생한 예외를 설명합니다. 이 세 버전의 이후 키 저장소 의존성은 미확인입니다. [Google Maven의 Room 2.7.2 소스](https://dl.google.com/dl/android/maven2/androidx/room/room-runtime/2.7.2/room-runtime-2.7.2-sources.jar)
+
+**2.14.3 키의 용도.** 시작 화면 ViewModel에서 `GetUserInfoUseCase`의 의존성을 구성할 때 `AppModule.provideKeyStoreAgent`가 호출됐습니다. API 24에서 선언 타입을 대조해도 이 모듈에서 직접 확인한 것은 키 관리자를 제공하는 메서드였습니다. 실제 복호화 호출과 그 입력은 관찰하지 않았습니다. 따라서 사용자 정보 조회 경로가 키 관리자를 필요로 한다는 점까지 확인했으며, 로컬 설정·자격 증명·기기 인증·도서 DRM 중 어떤 데이터를 이 키로 처리하는지는 미확정입니다.
+
 ### 밀리 APK에 공개 AppCompat 라이브러리를 동봉한 시험
 
 Google Maven AppCompat 1.7.1 AAR의 `classes.jar`를 D8의 `--min-api 19`로 빌드했습니다. 앞의 SQLCipher 시험 APK에 이 바이트코드를 `classes2.dex`로 넣고, 기준 APK와 같은 키로 서명했습니다. 기존 비서명 항목 1,359개는 두 파일에서 바이트 단위로 일치했습니다. REA와 Android SDK의 `dexdump`로 동봉본의 `getConfigurationLocales`에 API 19용 `LocaleListCompat.create(conf.locale)` 분기가 있는지 확인했습니다.
