@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${ANDROID_HOME:?Set ANDROID_HOME to the SDK root}"
-serial=${1:?Supply the stock API 19 emulator serial}
+serial=${1:?Supply the API 19 or API 24 emulator serial}
 adb=(adb -s "$serial")
 src=$(cd "$(dirname "$0")" && pwd)
 platform="$ANDROID_HOME/platforms/android-35/android.jar"
 tools="$ANDROID_HOME/build-tools/35.0.0"
 pkg=me.hegelty.fixtures.keystore
 [[ "$("${adb[@]}" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
-[[ "$("${adb[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" == 19 ]]
+api=$("${adb[@]}" shell getprop ro.build.version.sdk | tr -d '\r')
+[[ $api == 19 || $api == 24 ]]
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/classes" "$work/dex"
@@ -27,9 +28,13 @@ if [[ "$("${adb[@]}" shell pm path "$pkg")" == *package:* ]]; then
     "${adb[@]}" uninstall "$pkg"
 fi
 "${adb[@]}" install --no-streaming "$work/control.apk"
-for phase in create reopen; do
+phases=(lazy)
+if [[ $api == 19 ]]; then phases=(create reopen lazy); fi
+for phase in "${phases[@]}"; do
+    probe=KeyStoreProbe
+    if [[ $phase == lazy ]]; then probe=LazyKeyProbe; fi
     if [[ $phase == reopen ]]; then "${adb[@]}" shell am force-stop "$pkg"; fi
-    result=$("${adb[@]}" shell am instrument -w -e phase "$phase" "$pkg/.KeyStoreProbe" | tr -d '\r')
+    result=$("${adb[@]}" shell am instrument -w -e phase "$phase" "$pkg/.$probe" | tr -d '\r')
     printf '%s\n' "$result"
     grep -Fxq "INSTRUMENTATION_RESULT: phase=$phase" <<< "$result"
     grep -Fxq 'INSTRUMENTATION_CODE: -1' <<< "$result"

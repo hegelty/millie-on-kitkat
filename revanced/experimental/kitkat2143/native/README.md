@@ -38,3 +38,15 @@ bash "$native/test.sh" /path/to/millie-app-2.14.3.0.apk work/sqlcipher19 \
 | API 23 원본 | API 23 원본 및 API 19 재빌드 |
 
 매번 정상 키로 데이터와 무결성을 확인하고, 잘못된 키로 조회하면 `SQLITE_NOTADB`를 받는지 검사했습니다. DB 헤더, 4,096바이트 페이지, PBKDF2-HMAC-SHA512 256,000회 및 HMAC-SHA512 설정도 확인했습니다. 시험에 사용한 DB와 라이브러리 사본은 기기의 전용 임시 폴더에서 정리합니다.
+
+## 2.10.0.0 원본과의 대조
+
+공식 2.10.0.0 APK(SHA-256 `bb39e9cc9f2d025fe469609194eeee45da585346fb0cb94d25c2815ff028235c`)에서 추출한 ARMv7 SQLCipher의 SHA-256은 `e7a2d56fbfffc330ec5c170bf18d0eb7dc2cc580f705255b448d66c3c6457636`입니다. 이 파일에서 SQLCipher 4.6.1, SQLite 3.46.1, OpenSSL 1.1.1w 버전 문자열을 확인했습니다. 위 빌드 스크립트로 소스 아카이브부터 다시 빌드한 ARMv7 파일의 SHA-256은 `76899bc06cbc4e57b282cf3ade340b9f6fa6809db6e97312992711518db3954f`였습니다. 원본과 재빌드의 공개 `sqlite3_*`·`sqlcipher_*` 심볼 292개가 일치했고 APK의 다른 ARMv7 라이브러리가 참조하는 함수 16개가 모두 해석됐습니다.
+
+2026-12-09에 재빌드(API 19)와 원본(API 24)에서 합성 DB 생성·재열기 각각 1회, 서로 생성한 DB 읽기 각각 1회로 총 4개 검사를 통과했습니다. 각 검사에서 틀린 키로 읽으면 `SQLITE_NOTADB`가 발생했습니다. API 24 링커는 시험 실행 파일의 `DT_FLAGS_1` 경고를 출력했고 종료 결과는 성공이었습니다.
+
+```sh
+bash "$native/build.sh" work/sqlcipher210
+bash "$native/test.sh" /path/to/millie-app-2.10.0.0.apk work/sqlcipher210 \
+    "$api19_serial" "$api24_serial"
+```

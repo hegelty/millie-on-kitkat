@@ -4,7 +4,7 @@ usage() {
   echo "usage: build.sh INPUT_APK ANDROID_JAR BUILD_TOOLS MORPHE_JAR WORK_DIR OUTPUT_APK [LAUNCH_ACTIVITY_JAVA | MODE DEXPOSED_AAR [CORE_AAR SAVEDSTATE_AAR [SQLCIPHER_SO]]]" >&2
   echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui, --dexposed-room" >&2
   echo "UI and Room modes require Core 1.13.0 and lifecycle-viewmodel-savedstate 2.8.1 AARs." >&2
-  echo "Room mode takes an official 2.10, 2.12 or 2.13 APK. Supply SQLCIPHER_SO for 2.12 and 2.13." >&2
+  echo "Room mode: supply the verified API 19 SQLCIPHER_SO for 2.10, 2.12 or 2.13. For the 2.10 baseline omit it." >&2
   exit 2
 }
 case "${7:-}" in
@@ -26,18 +26,17 @@ if [ "$dest" = "$apk" ]; then
   exit 2
 fi
 if [[ ${7:-} == --dexposed-room ]]; then
-  # Only the official 2.12 and 2.13 inputs share the verified SQLCipher build.
   profile=$(python3 "$src/../../../compatibility.py" "$apk") || { echo "Unknown official APK" >&2; exit 2; }
   release=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["release"])' <<< "$profile")
   case "$release" in
-    2.10.0.0) [[ $# == 10 ]] || usage ;;
-    2.12.0.0|2.13.0.0)
-      [[ $# == 11 ]] || usage
-      sqlcipher=$(realpath "${11}")
-      echo "76899bc06cbc4e57b282cf3ade340b9f6fa6809db6e97312992711518db3954f  $sqlcipher" | sha256sum -c -
-      ;;
+    2.10.0.0) ;; # Also allow the Room-only baseline.
+    2.12.0.0|2.13.0.0) [[ $# == 11 ]] || usage ;;
     *) echo "Expected official 2.10, 2.12 or 2.13 APK" >&2; exit 2 ;;
   esac
+  if [[ $# == 11 ]]; then
+    sqlcipher=$(realpath "${11}")
+    echo "76899bc06cbc4e57b282cf3ade340b9f6fa6809db6e97312992711518db3954f  $sqlcipher" | sha256sum -c -
+  fi
 else
   echo "91ff79db47300926c8e6c3777e24912d38c655f449867a4963941f5f22899400  $apk" | sha256sum -c -
 fi

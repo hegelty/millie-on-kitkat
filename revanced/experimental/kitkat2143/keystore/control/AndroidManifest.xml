@@ -4,4 +4,6 @@
     <application android:label="KitKat RSA control" android:allowBackup="false" />
     <instrumentation android:name=".KeyStoreProbe"
         android:targetPackage="me.hegelty.fixtures.keystore" />
+    <instrumentation android:name=".LazyKeyProbe"
+        android:targetPackage="me.hegelty.fixtures.keystore" />
 </manifest>

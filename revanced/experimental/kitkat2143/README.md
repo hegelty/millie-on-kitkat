@@ -259,6 +259,18 @@ adb -s "$serial" pull /data/local/tmp/startup.trace "$work/startup.trace"
 python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py "$work/startup.trace"
 ```
 
+### 독립 앱의 키 초기화를 첫 사용까지 지연한 시험
+
+2026-12-09에 같은 독립 앱을 순정 ARMv7 API 19와 API 24에 각각 새로 설치했습니다. 같은 정책으로 한 인스턴스는 시작 시 `prepare()`를 호출하고 다른 인스턴스는 생성자에 별칭만 저장했습니다. 공개키 암호화는 처음 필요할 때 키를 생성할 수 있고, 복호화는 기존 개인키만 엽니다. 매 연산마다 AndroidKeyStore에서 항목을 다시 읽고 RSA 2048비트, 개인키의 정확한 용도 `PURPOSE_DECRYPT`, 암호화 패딩 PKCS1 하나, 서명 패딩 없음을 확인합니다. API 19에서는 시스템이 이 용도 제한을 보장하지 못하므로 키 생성이나 암호기 초기화 전에 `InvalidKeyException`을 반환합니다. [대조 구현](keystore/control/LazyKeyAgent.java) · [키 정책 검사](keystore/control/DecryptOnlyKey.java) · [Android KeyInfo](https://developer.android.com/reference/android/security/keystore/KeyInfo)
+
+| 관찰 | API 19 | API 24 |
+|---|---|---|
+| 시작 시 초기화 | 정책 검사에서 즉시 실패했고 키를 만들지 않았습니다. | 시작 시 대조 별칭에 키가 생성됐습니다. |
+| 지연 초기화 | 생성자가 성공했고 별칭이 없었습니다. 첫 암호화와 복호화 모두 거절했습니다. 별도로 생성한 기존 RSA 키가 있어도 거절했습니다. | 생성 후 별칭이 없었습니다. 빈 저장소에서 복호화를 거절했고 첫 공개키 암호화 때 키가 생겼습니다. 합성 평문 3바이트를 복원했습니다. |
+| 실패 처리 | 시스템 정책 검사에서 연산 전에 거절했습니다. | 정책을 만족하는 키로도 패딩이 잘못된 합성 암호문을 거절했습니다. 같은 객체로 키 삭제 후 복호화를 요청하자 재생성 없이 실패했습니다. 같은 별칭에 용도가 더 넓은 구형 RSA 키를 넣자 암호화·복호화 모두 거절했습니다. |
+
+재현 명령은 `bash revanced/experimental/kitkat2143/keystore/control/run.sh SERIAL`입니다. 각 API의 전용 에뮬레이터를 지정합니다. 지연 초기화 결과는 이 대조 앱에서만 확인했습니다. 원본 2.14.3.0에서 성공한 로그인 이후의 호출은 이용 권한이 확인된 시험 세션이 없어 미측정입니다. 기존 합성 거절 추적은 로그인 성공 이후에 대한 근거로 사용하지 않았습니다. [검증 코드](keystore/control/LazyKeyProbe.java)
+
 ### 같은 호환 모듈로 2.6부터 2.14.3까지 비교
 
 2026-12-09에 확보한 공식 배포 파일 10개를 순정 Android 4.4.2 ARMv7 에뮬레이터 두 대에 나눠 시험했습니다. 버전마다 기존 설치를 제거한 뒤 시험 APK 하나를 설치하고 MAIN/LAUNCHER로 시작했습니다. 10개 모두 원래 `SplashActivity`에서 시작했고 첫 기동 중 프로세스가 종료됐습니다. 로그인 액티비티 시작 0/10, 합성 자격 증명 제출 0회입니다. 2.9 배포 파일은 내부 버전이 2.8이고 코드도 220이지만 원본 해시가 달라 별도로 시험했습니다. 2.11.0.0과 2.14.1.0은 공식 주소를 다시 조회했을 때 HTTP 403이었습니다. [버전별 입력·시험 APK 해시와 결과](kitkat-startup-matrix.csv)
@@ -302,6 +314,12 @@ for version in 2.10.0.0 2.12.0.0 2.13.0.0; do
         --dexposed-room "$dexposed_aar" "$core_aar" "$savedstate_aar" "${native[@]}"
 done
 ```
+
+### 2.10.0.0 SQLCipher 재빌드 후 신규 설치
+
+공식 APK에서 확인한 SQLCipher 4.6.1·OpenSSL 1.1.1w를 NDK r25c로 새로 빌드했습니다. 원본 ARMv7 라이브러리의 해시는 2.14.3과 다르지만 같은 공개 소스와 API 19 설정으로 빌드한 결과는 동일했습니다. 두 기기에서 서로 생성한 합성 암호화 DB 읽기와 잘못된 키 거절을 확인했습니다. 위 Room 빌드 명령에서 2.10에도 마지막 인수로 재빌드한 `libsqlcipher.so`를 전달하면 됩니다. 생략하면 앞 절의 SQLCipher 오류 대조본이 됩니다. [원본 식별과 DB 시험 절차](native/README.md#21000-원본과의-대조)
+
+순정 Android 4.4.2 ARMv7에 시험 APK 하나(SHA-256 `3ce738cd13420ec650fb30e10c9fed4319dbeb0d21658da4c2396ad3f6e38daf`)를 새로 설치하고 원래 `SplashActivity`를 MAIN/LAUNCHER로 시작했습니다. PID 1271에서 Dalvik이 `libsqlcipher.so` 적재를 완료했고 Room은 변경 감시기 초기화를 완료했습니다. 다음 적재 오류와 최종 예외는 `UnsatisfiedLinkError: cannot locate symbol "__strncpy_chk2" referenced by "libNCG2_JNI.so"`였습니다. 해당 라이브러리의 ELF에는 이 심볼이 미정의 외부 참조로 기록돼 있습니다. 기존 Room 대조 APK와 서명 외 항목을 비교했을 때 바뀐 내용은 ARMv7 SQLCipher 하나였습니다. 로그인 화면 진입과 요청 제출은 0회였습니다.
 
 ### 밀리 APK에 공개 AppCompat 라이브러리를 동봉한 시험
 
