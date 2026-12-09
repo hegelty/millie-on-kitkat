@@ -219,9 +219,35 @@ adb -s "$serial" logcat -v threadtime MillieUiCompat:I MillieLocaleHook:I Androi
 | 2.10, 2.12, 2.13 | 로케일 훅이 호출됐습니다. 앱에 `DefaultNetworkWatcher`가 없어 마지막 훅 등록은 실패했습니다. 앞서 설치된 훅은 남아 있었고 2.12에서는 FitWindows 콜백 등록도 관찰했습니다. | 세 버전 모두 사용자 정보 DB를 열 때 Room의 변경 감시 초기화 스레드에서 SQLite 오류 25가 발생했습니다. |
 | 2.14.0, 2.14.2, 2.14.3 | 세 버전 모두 로케일 처리, FitWindows 등록, 기본 네트워크 감시기 등록을 통과했습니다. | Hilt 재시도의 마지막 오류는 SavedState 소유자 키 누락이었습니다. 2.14.0과 2.14.2의 별도 관찰 실행 및 앞선 2.14.3 진단에서 최초 실패는 모두 `KeyStoreAgent.kt:50`의 API 23 빌더 누락이었습니다. |
 
-**Room 오류의 독립 대조.** 세 APK에 기록된 Room 버전은 2.7.2입니다. 모두 `TriggerBasedInvalidationTracker.configureConnection` 205행에서 첫 열을 읽다가 종료됐습니다. 해당 소스는 `PRAGMA query_only`를 실행하고 첫 행이 있는지 확인하지 않은 채 `getBoolean(0)`을 호출합니다. 앱 DB와 별개인 빈 메모리 DB에서 같은 쿼리를 실행했습니다. KitKat의 SQLite 3.7.11에서는 Android Cursor가 열 0개, 첫 행 없음이었고, API 24의 SQLite 3.9.2에서는 열 1개, 첫 행의 값 0이었습니다. 이 비교는 Room 단계에서 발생한 예외를 설명합니다. 이 세 버전의 이후 키 저장소 의존성은 미확인입니다. [Google Maven의 Room 2.7.2 소스](https://dl.google.com/dl/android/maven2/androidx/room/room-runtime/2.7.2/room-runtime-2.7.2-sources.jar)
+**Room 오류의 독립 대조.** 세 APK에 기록된 Room 버전은 2.7.2입니다. 모두 `TriggerBasedInvalidationTracker.configureConnection` 205행에서 첫 열을 읽다가 종료됐습니다. 해당 소스는 `PRAGMA query_only`를 실행하고 첫 행이 있는지 확인하지 않은 채 `getBoolean(0)`을 호출합니다. 앱 DB와 별개인 빈 메모리 DB에서 같은 쿼리를 실행했습니다. KitKat의 SQLite 3.7.11에서는 Android Cursor가 열 0개, 첫 행 없음이었고, API 24의 SQLite 3.9.2에서는 열 1개, 첫 행의 값 0이었습니다. 이 비교는 Room 단계에서 발생한 예외를 설명합니다. 이전 시험에서 Room 이후 단계는 관찰되지 않았습니다. 후속 신규 설치 결과는 아래에 기록했습니다. [Google Maven의 Room 2.7.2 소스](https://dl.google.com/dl/android/maven2/androidx/room/room-runtime/2.7.2/room-runtime-2.7.2-sources.jar)
 
 **2.14.3 키의 용도.** 시작 화면 ViewModel에서 `GetUserInfoUseCase`의 의존성을 구성할 때 `AppModule.provideKeyStoreAgent`가 호출됐습니다. API 24에서 선언 타입을 대조해도 이 모듈에서 직접 확인한 것은 키 관리자를 제공하는 메서드였습니다. 실제 복호화 호출과 그 입력은 관찰하지 않았습니다. 따라서 사용자 정보 조회 경로가 키 관리자를 필요로 한다는 점까지 확인했으며, 로컬 설정·자격 증명·기기 인증·도서 DRM 중 어떤 데이터를 이 키로 처리하는지는 미확정입니다.
+
+### 2.10·2.12·2.13의 Room 수정 후 신규 설치
+
+`--dexposed-room`은 공식 2.10.0.0·2.12.0.0·2.13.0.0 APK에 적용하는 실험 모드입니다. API 19에서 Room 2.7.2의 `TriggerBasedInvalidationTracker.configureConnection`에 전달된 SupportSQLite 연결만 다룹니다. 해당 DB에서 `PRAGMA query_only`가 열을 반환하면 Room의 원래 처리를 사용합니다. 열이 없으면 이 메서드가 준비하는 해당 조회에 한해 `SupportSQLiteDatabase.isReadOnly()`의 값을 한 행으로 돌려줍니다. 이후 임시 테이블과 변경 감시 초기화는 원래 Room 코드가 수행합니다. [구현](wrapper/membership/RoomCompatProvider.java)
+
+2026-12-09에 순정 Android 4.4.2 ARMv7 에뮬레이터 세 대에서 각각 기존 패키지가 없는 것을 확인한 뒤 버전별 APK 하나를 설치하고 MAIN/LAUNCHER로 시작했습니다.
+
+| 버전 | 원래 SplashActivity에서 Room 이후의 결과 | 시험 APK SHA-256 |
+|---|---|---|
+| 2.10.0.0 | 쓰기 연결 초기화 성공. 원본 SQLCipher가 `sigfillset`을 찾지 못해 `UnsatisfiedLinkError`로 종료됐습니다. 키 저장소 도달은 미확인입니다. | `c97c657c16f5420372521d4bd69a8644efc624a48a7303252aa76279934ad5c1` |
+| 2.12.0.0 | 쓰기 연결 초기화 성공. Hilt의 첫 실패는 `KeyStoreAgent.kt:50`의 `NoClassDefFoundError: android.security.keystore.KeyGenParameterSpec$Builder`였습니다. | `c7e0498c0e2e487d359b00bb057319cf68c40429882fd59f887ad06973404874` |
+| 2.13.0.0 | 쓰기 연결 초기화 성공. 2.12와 같은 키 생성 빌더 누락을 같은 행에서 확인했습니다. | `96f27acbb0de278effad0858651f45d5be9ad2811e22d6c324b6ec61d36b17b9` |
+
+2.12·2.13의 최종 예외에는 Hilt 재시도 중의 `SAVED_STATE_REGISTRY_OWNER_KEY` 누락이 표시됐습니다. 각 버전에 대해 팩토리가 던진 예외를 기록하는 별도 진단 실행에서 위 첫 실패를 구분했습니다. 2.10의 별도 대조에서는 시험 DB를 `OPEN_READONLY`로 다시 열어 같은 Room 감시기에 전달했습니다. 읽기 전용 분기가 반환됐고 임시 테이블은 0개였습니다. 세 버전의 원래 런처 시험에서 로그인 화면 도달은 0/3, 합성 자격 증명 제출은 0회입니다.
+
+빌드에는 앞 절의 SDK·Morphe·Dexposed 및 두 AndroidX AAR을 사용합니다. 2.12·2.13에만 [API 19용 SQLCipher 재빌드](native/README.md)의 ARMv7 라이브러리를 마지막 인수로 전달합니다. 다음 명령의 입력은 버전별 공식 원본이며 빌더가 원본 해시와 출력 APK의 API 19 서명을 검사합니다.
+
+```bash
+for version in 2.10.0.0 2.12.0.0 2.13.0.0; do
+    native=()
+    if [[ "$version" != 2.10.0.0 ]]; then native+=("$sqlcipher_so"); fi
+    bash "$wrapper/build.sh" "$originals/millie-app-$version.apk" \
+        "$android_jar" "$build_tools" "$morphe_jar" "$work/$version" "$work/$version.apk" \
+        --dexposed-room "$dexposed_aar" "$core_aar" "$savedstate_aar" "${native[@]}"
+done
+```
 
 ### 밀리 APK에 공개 AppCompat 라이브러리를 동봉한 시험
 

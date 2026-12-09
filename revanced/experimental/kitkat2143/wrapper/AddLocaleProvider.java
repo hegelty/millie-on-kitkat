@@ -17,6 +17,11 @@ public final class AddLocaleProvider {
         ResXmlElement provider = application.newElement("provider");
         String providerName = "--dexposed-upper".equals(args[2]) ? "UpperLocaleProvider" : "LocaleProvider";
         if ("--dexposed-ui".equals(args[2])) providerName = "UiCompatProvider";
+        if ("--dexposed-room".equals(args[2])) {
+            providerName = "RoomCompatProvider";
+            manifest.getManifestElement().getElement("uses-sdk")
+                    .searchAttributeByResourceId(0x0101020c).setData(19);
+        }
         provider.getOrCreateAndroidAttribute("name", 0x01010003)
                 .setDataAsString("me.hegelty.kitkatwrapper." + providerName);
         provider.getOrCreateAndroidAttribute("authorities", 0x01010018)

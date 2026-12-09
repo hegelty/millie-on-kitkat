@@ -17,7 +17,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
-public final class UiCompatProvider extends UpperLocaleProvider {
+public class UiCompatProvider extends UpperLocaleProvider {
     @Override protected boolean install(Context context) throws ReflectiveOperationException {
         if (!super.install(context)) return false;
         ClassLoader loader = context.getClassLoader().getParent();
@@ -55,8 +55,12 @@ public final class UiCompatProvider extends UpperLocaleProvider {
                 }
             }
         });
-        KitKatNetworkWatcher.install(loader);
+        installVersionHooks(loader);
         return true;
+    }
+
+    protected void installVersionHooks(ClassLoader loader) throws ReflectiveOperationException {
+        KitKatNetworkWatcher.install(loader);
     }
 
     private static void restoreDecorInsets(ClassLoader loader) throws ReflectiveOperationException {

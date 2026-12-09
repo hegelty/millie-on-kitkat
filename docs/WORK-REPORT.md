@@ -60,6 +60,8 @@ CI는 공개 Manager 피드에서 번들을 받고 밀리 공식 URL에서 원�
 | 2.10·2.12·2.13·2.14.0·2.14.2 | 최소 API를 내린 시험본 모두 AppCompat의 `Locale.toLanguageTag()` 호출에서 종료됐다. 원본 라이브러리 해시가 일치하는 후보에는 API 19용 SQLCipher도 적용했다. |
 | 2.14.3.0 | 패키지 `kr.co.millie.eink`, 코드 232, 최소 API 23, 대상 API 31이다. 원본과 KitKat 시험본의 결과는 아래와 같다. |
 
+**2.10·2.12·2.13의 후속 시험.** Room 2.7.2가 KitKat에서 지원하지 않는 `PRAGMA query_only`를 읽을 때 실제 DB의 읽기 전용 여부를 전달했다. 세 버전 모두 순정 API 19 신규 설치 후 원래 런처에서 변경 감시기 초기화를 통과했다. 2.10은 SQLCipher의 `sigfillset` 누락으로 종료됐고, 2.12·2.13은 키 저장소의 API 23 빌더에서 종료됐다. 로그인 제출은 0회였다. [기기별 결과와 빌드 방법](../revanced/experimental/kitkat2143/README.md#210212213의-room-수정-후-신규-설치)
+
 ## 5. 2.14.3.0을 순정 KitKat에서 실행한 실험
 
 밀리에서 공개한 배포 APK를 기준으로 시험했다. 원본 SHA-256은 `df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6`이다. 매니페스트만 바꾼 시험, SQLCipher도 교체한 시험, 원본을 같은 조건으로 취급하면 서로 다른 오류를 혼동하게 된다. [초기 환경 비교](../revanced/REPORTS-2143.md) · [시험본·해시·실행 기록](../revanced/experimental/kitkat2143/README.md)

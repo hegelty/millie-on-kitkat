@@ -1,11 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 usage() {
-  echo "usage: build.sh INPUT_APK ANDROID_JAR BUILD_TOOLS MORPHE_JAR WORK_DIR OUTPUT_APK [LAUNCH_ACTIVITY_JAVA | MODE DEXPOSED_AAR [CORE_AAR SAVEDSTATE_AAR]]" >&2
-  echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui (requires Core 1.13.0 and lifecycle-viewmodel-savedstate 2.8.1 AARs)" >&2
+  echo "usage: build.sh INPUT_APK ANDROID_JAR BUILD_TOOLS MORPHE_JAR WORK_DIR OUTPUT_APK [LAUNCH_ACTIVITY_JAVA | MODE DEXPOSED_AAR [CORE_AAR SAVEDSTATE_AAR [SQLCIPHER_SO]]]" >&2
+  echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui, --dexposed-room" >&2
+  echo "UI and Room modes require Core 1.13.0 and lifecycle-viewmodel-savedstate 2.8.1 AARs." >&2
+  echo "Room mode takes an official 2.10, 2.12 or 2.13 APK. Supply SQLCIPHER_SO for 2.12 and 2.13." >&2
   exit 2
 }
 case "${7:-}" in
+  --dexposed-room) [[ $# == 10 || $# == 11 ]] || usage ;;
   --dexposed-ui) [[ $# == 10 ]] || usage ;;
   --dexposed|--dexposed-startup|--dexposed-upper) [[ $# == 8 ]] || usage ;;
   *) (( $# == 6 || $# == 7 )) || usage ;;
@@ -22,7 +25,22 @@ if [ "$dest" = "$apk" ]; then
   echo "Choose a separate APK output path" >&2
   exit 2
 fi
-echo "91ff79db47300926c8e6c3777e24912d38c655f449867a4963941f5f22899400  $apk" | sha256sum -c -
+if [[ ${7:-} == --dexposed-room ]]; then
+  # Only the official 2.12 and 2.13 inputs share the verified SQLCipher build.
+  profile=$(python3 "$src/../../../compatibility.py" "$apk") || { echo "Unknown official APK" >&2; exit 2; }
+  release=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["release"])' <<< "$profile")
+  case "$release" in
+    2.10.0.0) [[ $# == 10 ]] || usage ;;
+    2.12.0.0|2.13.0.0)
+      [[ $# == 11 ]] || usage
+      sqlcipher=$(realpath "${11}")
+      echo "76899bc06cbc4e57b282cf3ade340b9f6fa6809db6e97312992711518db3954f  $sqlcipher" | sha256sum -c -
+      ;;
+    *) echo "Expected official 2.10, 2.12 or 2.13 APK" >&2; exit 2 ;;
+  esac
+else
+  echo "91ff79db47300926c8e6c3777e24912d38c655f449867a4963941f5f22899400  $apk" | sha256sum -c -
+fi
 echo "21f8c7a3f92a809d1d0f1927e6cd132eb3c0b5cc044341f55a3892ae90254628  $morphe" | sha256sum -c -
 mkdir -p "$work"/{host,android,dex}
 javac --release 11 -cp "$morphe" -d "$work/host" "$src/MoveLauncher.java"
@@ -33,23 +51,26 @@ if [ "$#" -ge 8 ]; then
   hook=$(mktemp -d "$work/dexposed.XXXXXXXX")
   unzip -p "$aar" classes.jar > "$hook/bridge.jar"
   unzip -p "$aar" jni/armeabi/libdexposed.so > "$hook/libdexposed.so"
+  use_ui_adapters=false
+  if [[ $7 == --dexposed-ui || $7 == --dexposed-room ]]; then use_ui_adapters=true; fi
   if [ "$7" != --dexposed ]; then
     javac --release 11 -cp "$morphe" -d "$work/host" "$src/AddLocaleProvider.java"
     java -cp "$morphe:$work/host" AddLocaleProvider "$work/original.xml" "$work/wrapper.xml" "$7"
     sources=("$src/membership/LocaleProvider.java")
-    if [[ $7 == --dexposed-upper || $7 == --dexposed-ui ]]; then
+    if [[ $7 == --dexposed-upper || $use_ui_adapters == true ]]; then
       sources+=("$src/membership/UpperLocaleProvider.java")
     fi
   else
     java -cp "$morphe:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml" me.hegelty.kitkatwrapper.DexposedLaunchActivity
     sources=("$src/membership/LaunchActivity.java" "$src/membership/DexposedLaunchActivity.java")
   fi
-  if [ "$7" = --dexposed-ui ]; then sources+=("$src/membership/UiCompatProvider.java" "$src/membership/KitKatNetworkWatcher.java"); fi
+  if [[ $use_ui_adapters == true ]]; then sources+=("$src/membership/UiCompatProvider.java" "$src/membership/KitKatNetworkWatcher.java"); fi
+  if [[ $7 == --dexposed-room ]]; then sources+=("$src/membership/RoomCompatProvider.java"); fi
   javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "$src/membership/LocaleHook.java" "${sources[@]}"
   jar cf "$hook/wrapper.jar" -C "$hook/classes" .
   "$tools/d8" --min-api 19 --lib "$platform" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar"
   additions=("$hook/libdexposed.so")
-  if [ "$7" = --dexposed-ui ]; then
+  if [[ $use_ui_adapters == true ]]; then
     core=$(realpath "$9")
     echo "1b96c8eb10c4b40283fdd6e9aa74ffff05fae4f15d54f61ba69d517fcd144695  $core" | sha256sum -c -
     savedstate=$(realpath "${10}")
@@ -60,6 +81,7 @@ if [ "$#" -ge 8 ]; then
     mkdir "$hook/adapters"
     "$tools/d8" --min-api 19 --lib "$platform" --classpath "$hook/core.jar" --classpath "$hook/savedstate.jar" --output "$hook/adapters" "$hook/adapters.jar"
     additions+=("$hook/adapters/classes.dex")
+    if [[ $# == 11 ]]; then additions+=("$sqlcipher"); fi
   fi
 else
   java -cp "$morphe:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml"

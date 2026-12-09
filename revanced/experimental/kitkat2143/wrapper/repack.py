@@ -13,6 +13,8 @@ with ZipFile(source) as src, ZipFile(dest, "w") as out:
         if signature.fullmatch(entry.filename):
             continue
         data = manifest.read_bytes() if entry.filename == "AndroidManifest.xml" else src.read(entry)
+        if len(additions) == 3 and entry.filename == "lib/armeabi-v7a/libsqlcipher.so":
+            data = additions[2].read_bytes()
         out.writestr(copy.copy(entry), data)
     entry = ZipInfo("classes2.dex")
     entry.compress_type = ZIP_DEFLATED
@@ -22,7 +24,7 @@ with ZipFile(source) as src, ZipFile(dest, "w") as out:
         if lib in src.namelist():
             raise ValueError(f"native entry already present: {lib}")
         out.writestr(ZipInfo(lib), additions[0].read_bytes(), ZIP_DEFLATED)
-    if len(additions) == 2:
+    if len(additions) >= 2:
         asset = "assets/kitkat-androidx.dex"
         if asset in src.namelist():
             raise ValueError(f"AndroidX adapter already present: {asset}")
