@@ -72,3 +72,16 @@ bash "$native/build.sh" work/sqlcipher210-libc --libc-210
 [독립 대조 프로그램](rand_fixture.c)은 지정한 공유 라이브러리에서 두 함수를 이름으로 찾아 호출합니다. 순정 ARMv7 API 24에서 `rand_fixture libc.so`를 기준으로 실행하고, API 19와 API 24에서 각각 같은 프로그램에 재빌드한 라이브러리의 절대 경로를 전달했습니다. 초기 상태, 시드 0·1·0x01020304·0x7fffffff·0x80000000·0xffffffff, 다시 시드 0 순으로 각 256개씩 뽑았습니다. 세 실행의 값 2,048개가 순서대로 일치했습니다. LF 줄끝으로 정규화한 출력의 SHA-256은 `a45ef88e0fa539b68a26ebbe1bd6a2c66528c286c83800c2575a22b2420dd13f`입니다.
 
 재빌드한 라이브러리의 SHA-256은 `3015da4cff7e0075096ed86ce09b11143a66c17f41b19a352de558ab9ea51c93`입니다. API 19 문자열 경계 대조, API 19 재빌드와 API 24 원본 간 합성 암호화 DB 검사 4건도 통과했습니다.
+
+### 2.10.0.0의 ARMv7 시작 심볼
+
+`--startup-210`은 앞선 `--libc-210` 빌드에 원본 NCG JNI의 적재에 필요한 Bionic 함수를 추가합니다. 시그널 등록은 `sigaction`과 `SA_RESTART`를 사용하고, `__read_chk`는 버퍼 크기와 부호 있는 반환 길이의 상한을 검사합니다. 로캘, 멀티바이트 문자열, 숫자 변환에는 고정된 NDK r25c의 ARMv7 오브젝트를 사용합니다. `android_set_abort_message`는 첫 진단 문자열을 프로세스 메모리에 보관합니다. KitKat 시스템의 tombstone에 이 문자열을 전달하는 기능은 검증하지 않았습니다. 이 빌드는 2.10.0.0 ARMv7 실험용입니다.
+
+```sh
+bash "$native/build.sh" work/sqlcipher210-startup --startup-210
+bash "$native/test.sh" "$original210" work/sqlcipher210-startup "$api19_serial" "$api24_serial"
+```
+
+빌드 결과 라이브러리의 SHA-256은 `0a17acdbf85c6814d66b1029eb2c387415020235dfcd679d21c6269a3d91fdfa`입니다. API 19와 API 24 원본 간 합성 암호화 DB 생성과 교차 읽기 네 건이 통과했습니다. 각 검사에서 잘못된 키는 거절됐습니다.
+
+같은 ARMv7 `startup_fixture` 실행 파일을 각 기기에 복사해 API 19에서는 인수로 재빌드한 라이브러리의 절대 경로, API 24에서는 `libc.so`를 전달했습니다. 양쪽에서 시그널 전달과 핸들러 복원, 마스크 삭제와 오류 반환, 파이프 단축 읽기와 EOF, 스레드 로캘 전환, 한글 UTF-8 왕복과 잘못된 입력 거절, 단정도 반올림과 숫자 파싱 종료 위치를 확인했습니다. [대조 코드](startup_fixture.c)

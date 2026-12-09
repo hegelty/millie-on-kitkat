@@ -3,8 +3,8 @@
 set -euo pipefail
 
 out=$(realpath -m "${1:?usage: build.sh OUTPUT_DIRECTORY}")
-if (( $# > 2 )) || [[ $# == 2 && $2 != --fortify-210 && $2 != --libc-210 ]]; then
-    echo "usage: build.sh OUTPUT_DIRECTORY [--fortify-210 | --libc-210]" >&2
+if (( $# > 2 )) || [[ $# == 2 && $2 != --fortify-210 && $2 != --libc-210 && $2 != --startup-210 ]]; then
+    echo "usage: build.sh OUTPUT_DIRECTORY [--fortify-210 | --libc-210 | --startup-210]" >&2
     exit 2
 fi
 ndk=$(realpath "${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to Android NDK r25c}")
@@ -60,10 +60,18 @@ if (( $# == 2 )); then
     "$cc" -O2 -fPIC -c "$script_dir/strncpy_chk2.c" -o "$build/strncpy_chk2.o"
     compat+=("$build/strncpy_chk2.o")
 fi
-if [[ ${2:-} == --libc-210 ]]; then
+if [[ ${2:-} == --libc-210 || ${2:-} == --startup-210 ]]; then
     "$cc" -O2 -fPIC -c "$script_dir/rand_compat.c" -o "$build/rand_compat.o"
     compat+=("$build/rand_compat.o")
     "$cc" -O2 "$script_dir/rand_fixture.c" -ldl -o "$out/rand_fixture"
+fi
+if [[ ${2:-} == --startup-210 ]]; then
+    "$cc" -O2 "$script_dir/startup_fixture.c" -ldl -o "$out/startup_fixture"
+    install -m 644 "$ndk/NOTICE" "$out/NDK-NOTICE"
+    install -m 644 "$ndk/sources/android/support/NOTICE" "$out/Android-support-NOTICE"
+    bash "$script_dir/ndk_support_210.sh" "${cc%/bin/*}" "$build/ndk-support"
+    "$cc" -O2 -fPIC -c "$script_dir/bionic210.c" -o "$build/bionic210.o"
+    compat+=("$build/bionic210.o" "@$build/ndk-support/link.rsp")
 fi
 "$cc" -shared "$build/sqlite3.o" "${compat[@]}" "$crypto/libcrypto.a" -Wl,--exclude-libs,libcrypto.a \
     -Wl,-soname,libsqlcipher.so -Wl,--no-undefined -lm -ldl -llog -o "$build/libsqlcipher.so"
