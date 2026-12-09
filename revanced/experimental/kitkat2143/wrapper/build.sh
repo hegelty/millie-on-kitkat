@@ -35,7 +35,12 @@ if [[ ${7:-} == --dexposed-room ]]; then
   esac
   if [[ $# == 11 ]]; then
     sqlcipher=$(realpath "${11}")
-    echo "76899bc06cbc4e57b282cf3ade340b9f6fa6809db6e97312992711518db3954f  $sqlcipher" | sha256sum -c -
+    digest=$(sha256sum "$sqlcipher")
+    case "$release:${digest%% *}" in
+      *:76899bc06cbc4e57b282cf3ade340b9f6fa6809db6e97312992711518db3954f) ;;
+      2.10.0.0:09f9a7925c1b515b701b6a2e02d0574171a2e4a426c709c7d05573c89fb2536d) ;;
+      *) echo "Unrecognized SQLCipher build for $release" >&2; exit 2 ;;
+    esac
   fi
 else
   echo "91ff79db47300926c8e6c3777e24912d38c655f449867a4963941f5f22899400  $apk" | sha256sum -c -

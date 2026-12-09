@@ -50,3 +50,13 @@ bash "$native/build.sh" work/sqlcipher210
 bash "$native/test.sh" /path/to/millie-app-2.10.0.0.apk work/sqlcipher210 \
     "$api19_serial" "$api24_serial"
 ```
+
+### 2.10.0.0의 검사된 문자열 복사
+
+2.10.0.0의 원본 `libNCG2_JNI.so`에는 `libsqlcipher.so`가 직접 의존성으로 선언돼 있습니다. `--fortify-210`을 지정하면 API 19 SQLCipher 빌드가 다섯 인수의 Bionic 함수 `__strncpy_chk2`를 추가로 제공합니다. 요청 길이가 목적지 크기를 넘으면 종료하고, 원본 크기 내에서 NUL을 찾거나 복사 길이에 도달한 경우에만 복사합니다. NUL 뒤에는 남은 길이만큼 0을 채웁니다. 두 빌드의 ELF 공개 심볼 집합 차이는 이 함수 하나였습니다. [구현](strncpy_chk2.c) · [Bionic의 함수 규약](https://android.googlesource.com/platform/bionic/+/741541d307f2b48c5c87fb7f38e6618d3175dbd0/libc/bionic/fortify.cpp)
+
+```sh
+bash "$native/build.sh" work/sqlcipher210-fortify --fortify-210
+```
+
+순정 API 19 ARMv7에서 함께 빌드한 `fortify_fixture`를 이 공유 라이브러리에 연결해 실행했습니다. 길이 0, 조기 NUL과 패딩, NUL 없이 지정한 길이만 복사하는 경우가 통과했습니다. 읽기·쓰기 한계를 각각 넘겨 호출한 자식 프로세스는 둘 다 `SIGABRT`로 종료됐습니다. 같은 라이브러리로 합성 암호화 DB 생성·재열기와 잘못된 키 거절도 통과했습니다. 재빌드한 라이브러리 SHA-256은 `09f9a7925c1b515b701b6a2e02d0574171a2e4a426c709c7d05573c89fb2536d`입니다. [ARMv7 대조 코드](fortify_fixture.c)
