@@ -62,6 +62,8 @@ CI는 공개 Manager 피드에서 번들을 받고 밀리 공식 URL에서 원�
 
 **2.10·2.12·2.13의 후속 시험.** Room 2.7.2가 KitKat에서 지원하지 않는 `PRAGMA query_only`를 읽을 때 실제 DB의 읽기 전용 여부를 전달했다. 세 버전 모두 순정 API 19 신규 설치 후 원래 런처에서 변경 감시기 초기화를 통과했다. 2.10은 SQLCipher의 `sigfillset` 누락으로 종료됐고, 2.12·2.13은 키 저장소의 API 23 빌더에서 종료됐다. 로그인 제출은 0회였다. [기기별 결과와 빌드 방법](../revanced/experimental/kitkat2143/README.md#210212213의-room-수정-후-신규-설치)
 
+**API 19 키 저장소 대조.** 순정 KitKat의 독립 시험 앱에서 AndroidKeyStore에 RSA 2048비트 키를 생성했다. 앱을 강제 종료한 뒤에도 같은 키로 이전 합성 암호문을 복호화했다. 같은 개인키로 서명까지 가능했다. API 24에서 관찰한 밀리 키는 시스템이 복호화 용도로 제한한다. 밀리에서 이 키가 보호하는 데이터는 아직 확인하지 못해 실제 APK 적용과 로그인 검증은 보류했다. [시험 코드와 실측 결과](../revanced/experimental/kitkat2143/README.md#독립-앱의-api-19-rsa-키-대조)
+
 ## 5. 2.14.3.0을 순정 KitKat에서 실행한 실험
 
 밀리에서 공개한 배포 APK를 기준으로 시험했다. 원본 SHA-256은 `df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6`이다. 매니페스트만 바꾼 시험, SQLCipher도 교체한 시험, 원본을 같은 조건으로 취급하면 서로 다른 오류를 혼동하게 된다. [초기 환경 비교](../revanced/REPORTS-2143.md) · [시험본·해시·실행 기록](../revanced/experimental/kitkat2143/README.md)

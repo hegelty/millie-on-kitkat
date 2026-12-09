@@ -1,0 +1,49 @@
+package me.hegelty.fixtures.keystore;
+
+import android.content.Context;
+import android.security.KeyPairGeneratorSpec;
+import java.io.IOException;
+import java.math.BigInteger;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.KeyStore;
+import java.security.PublicKey;
+import java.security.interfaces.RSAPublicKey;
+import java.util.Calendar;
+import javax.security.auth.x500.X500Principal;
+
+/** Opens an app-owned RSA keypair. A pre-existing, incompatible entry is an error. */
+final class KeyStoreCompat {
+    private static final String PROVIDER = "AndroidKeyStore";
+
+    static synchronized KeyPair openOrCreate(Context context, String alias)
+            throws GeneralSecurityException, IOException {
+        KeyStore store = KeyStore.getInstance(PROVIDER);
+        store.load(null);
+        if (!store.containsAlias(alias)) {
+            Calendar start = Calendar.getInstance();
+            Calendar end = (Calendar) start.clone();
+            end.add(Calendar.YEAR, 25);
+            KeyPairGeneratorSpec spec = new KeyPairGeneratorSpec.Builder(context)
+                    .setAlias(alias).setKeyType("RSA").setKeySize(2048)
+                    .setSubject(new X500Principal("CN=KitKat synthetic fixture"))
+                    .setSerialNumber(BigInteger.ONE)
+                    .setStartDate(start.getTime()).setEndDate(end.getTime()).build();
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA", PROVIDER);
+            generator.initialize(spec);
+            generator.generateKeyPair();
+        }
+        KeyStore.Entry entry = store.getEntry(alias, null);
+        if (!(entry instanceof KeyStore.PrivateKeyEntry)) {
+            throw new GeneralSecurityException("Expected a private key entry");
+        }
+        KeyStore.PrivateKeyEntry pair = (KeyStore.PrivateKeyEntry) entry;
+        PublicKey publicKey = pair.getCertificate().getPublicKey();
+        if (!(publicKey instanceof RSAPublicKey) ||
+                ((RSAPublicKey) publicKey).getModulus().bitLength() != 2048) {
+            throw new GeneralSecurityException("Expected an RSA-2048 key");
+        }
+        return new KeyPair(publicKey, pair.getPrivateKey());
+    }
+}

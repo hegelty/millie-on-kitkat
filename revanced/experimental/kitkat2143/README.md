@@ -207,6 +207,26 @@ adb -s "$serial" logcat -v threadtime MillieUiCompat:I MillieLocaleHook:I Androi
 
 **플랫폼 하위 계층 확인.** 시험에 쓴 순정 Android 4.4.2 ARMv7 시스템 이미지의 `/system/lib/hw/keystore.default.so`는 `libsoftkeymaster.so`에 의존합니다. AOSP 4.4.2의 RSA 생성 구조체 `keymaster_rsa_keygen_params_t`가 받는 값은 키 크기와 공개 지수뿐입니다. 앱에서 Java 호출을 JNI로 옮겨도 이 시스템 키 저장소에 복호화 전용 정책을 전달할 수 없습니다. 키 생성 시 지정한 용도를 키 수명 동안 강제하는 기능은 Android 6.0의 Keymaster 1.0부터 제공됩니다. 이 확인은 위 순정 시스템 이미지와 AOSP 인터페이스에 대한 것이며, 제조사 전용 키 저장소는 시험하지 않았습니다. [AOSP 4.4.2 Keymaster 헤더](https://android.googlesource.com/platform/hardware/libhardware/+/refs/tags/android-4.4.2_r1/include/hardware/keymaster.h#72) · [AOSP Keymaster 변경 이력](https://source.android.com/docs/security/features/keystore#history)
 
+### 독립 앱의 API 19 RSA 키 대조
+
+2026-12-09에 순정 Android 4.4.2 ARMv7 에뮬레이터에서 자체 UID를 가진 시험 앱으로 검증했습니다. 시험 앱의 매니페스트에는 권한 요청이 없고 instrumentation 대상은 자기 패키지입니다. `KeyStoreCompat`는 `KeyPairGeneratorSpec`으로 AndroidKeyStore에 RSA 2048비트 키를 생성합니다. 같은 별칭이 있으면 저장소에서 다시 열고 키 종류와 크기를 검사합니다. [키 생성·재사용 구현](keystore/control/KeyStoreCompat.java) · [검증 코드](keystore/control/KeyStoreProbe.java) · [Android 키 생성 API](https://developer.android.com/reference/android/security/KeyPairGeneratorSpec.Builder)
+
+| 시험 | 실측 결과 |
+|---|---|
+| 생성·왕복 | RSA 모듈러스가 2048비트였고 `RSA/ECB/PKCS1Padding`으로 합성 평문 5바이트를 암호화·복호화했습니다. |
+| 프로세스 재시작 | 첫 프로세스(PID 1449)에서 공개키 지문·암호문·PID를 저장했습니다. 강제 종료 후 새 프로세스(PID 1486)가 같은 공개키 지문을 확인하고 이전 암호문에서 원래 평문을 복원했습니다. |
+| 개인키 인코딩 | 두 프로세스 모두 AndroidKeyStore 개인키 핸들의 `getEncoded()`가 null을 반환했습니다. 하드웨어 보호 여부는 측정하지 않았습니다. |
+| 다른 개인키로 복호화 | 독립 키쌍과 합성 암호문 16개로 검사했습니다. 14회는 예외, 2회는 예외 없이 평문 바이트 0개(null 또는 빈 배열)였고, 원래 평문이 복원된 경우는 0회였습니다. 비어 있지 않은 값을 돌려주면 대조 시험이 실패합니다. |
+| 용도 제한 | 같은 시험 키로 만든 `SHA256withRSA` 서명이 검증됐습니다. API 24에서 관찰한 밀리 키는 복호화 전용이므로 이 차이가 실제 적용 판단에 남습니다. |
+
+재현하려면 Android SDK 플랫폼 35와 빌드 도구 35.0.0이 설치된 환경에서 `ANDROID_HOME`을 설정하고, `adb`가 PATH에 있는 상태에서 다음을 실행합니다. 스크립트는 지정한 API 19 에뮬레이터의 기존 **대조 앱**을 제거하고 새 대조 앱에서 두 단계를 실행합니다.
+
+```sh
+bash revanced/experimental/kitkat2143/keystore/control/run.sh emulator-5576
+```
+
+이 시험의 범위는 대조 앱의 키와 합성 데이터입니다. 밀리 앱에서는 아래에 기록한 사용자 정보 조회 경로에서 키 관리자가 생성됐습니다. 실제 키가 보호하는 데이터의 종류는 미확인입니다. 실제 앱 적용 및 로그인 검증은 보류했습니다.
+
 ### 같은 호환 모듈로 2.6부터 2.14.3까지 비교
 
 2026-12-09에 확보한 공식 배포 파일 10개를 순정 Android 4.4.2 ARMv7 에뮬레이터 두 대에 나눠 시험했습니다. 버전마다 기존 설치를 제거한 뒤 시험 APK 하나를 설치하고 MAIN/LAUNCHER로 시작했습니다. 10개 모두 원래 `SplashActivity`에서 시작했고 첫 기동 중 프로세스가 종료됐습니다. 로그인 액티비티 시작 0/10, 합성 자격 증명 제출 0회입니다. 2.9 배포 파일은 내부 버전이 2.8이고 코드도 220이지만 원본 해시가 달라 별도로 시험했습니다. 2.11.0.0과 2.14.1.0은 공식 주소를 다시 조회했을 때 HTTP 403이었습니다. [버전별 입력·시험 APK 해시와 결과](kitkat-startup-matrix.csv)
@@ -222,6 +242,8 @@ adb -s "$serial" logcat -v threadtime MillieUiCompat:I MillieLocaleHook:I Androi
 **Room 오류의 독립 대조.** 세 APK에 기록된 Room 버전은 2.7.2입니다. 모두 `TriggerBasedInvalidationTracker.configureConnection` 205행에서 첫 열을 읽다가 종료됐습니다. 해당 소스는 `PRAGMA query_only`를 실행하고 첫 행이 있는지 확인하지 않은 채 `getBoolean(0)`을 호출합니다. 앱 DB와 별개인 빈 메모리 DB에서 같은 쿼리를 실행했습니다. KitKat의 SQLite 3.7.11에서는 Android Cursor가 열 0개, 첫 행 없음이었고, API 24의 SQLite 3.9.2에서는 열 1개, 첫 행의 값 0이었습니다. 이 비교는 Room 단계에서 발생한 예외를 설명합니다. 이전 시험에서 Room 이후 단계는 관찰되지 않았습니다. 후속 신규 설치 결과는 아래에 기록했습니다. [Google Maven의 Room 2.7.2 소스](https://dl.google.com/dl/android/maven2/androidx/room/room-runtime/2.7.2/room-runtime-2.7.2-sources.jar)
 
 **2.14.3 키의 용도.** 시작 화면 ViewModel에서 `GetUserInfoUseCase`의 의존성을 구성할 때 `AppModule.provideKeyStoreAgent`가 호출됐습니다. API 24에서 선언 타입을 대조해도 이 모듈에서 직접 확인한 것은 키 관리자를 제공하는 메서드였습니다. 실제 복호화 호출과 그 입력은 관찰하지 않았습니다. 따라서 사용자 정보 조회 경로가 키 관리자를 필요로 한다는 점까지 확인했으며, 로컬 설정·자격 증명·기기 인증·도서 DRM 중 어떤 데이터를 이 키로 처리하는지는 미확정입니다.
+
+작업 공간의 Java·Kotlin 소스와 로컬 Git 이력, GitHub 기본 브랜치 코드 검색에서 2.12·2.13의 `kr.co.millie.eink.common`과 2.14.3의 `kr.co.millie.core.crypto`에 속한 키 관리자를 조사했습니다. 이 범위에서 복호화를 호출하는 밀리 소스는 찾지 못했습니다. 키의 용도를 판단하려면 호출부에서 암호문을 어디서 읽고 복호화 결과를 어디에 전달하는지 확인해야 합니다.
 
 ### 2.10·2.12·2.13의 Room 수정 후 신규 설치
 
