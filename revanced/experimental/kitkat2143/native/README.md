@@ -60,3 +60,15 @@ bash "$native/build.sh" work/sqlcipher210-fortify --fortify-210
 ```
 
 순정 API 19 ARMv7에서 함께 빌드한 `fortify_fixture`를 이 공유 라이브러리에 연결해 실행했습니다. 길이 0, 조기 NUL과 패딩, NUL 없이 지정한 길이만 복사하는 경우가 통과했습니다. 읽기·쓰기 한계를 각각 넘겨 호출한 자식 프로세스는 둘 다 `SIGABRT`로 종료됐습니다. 같은 라이브러리로 합성 암호화 DB 생성·재열기와 잘못된 키 거절도 통과했습니다. 재빌드한 라이브러리 SHA-256은 `09f9a7925c1b515b701b6a2e02d0574171a2e4a426c709c7d05573c89fb2536d`입니다. [ARMv7 대조 코드](fortify_fixture.c)
+
+### 2.10.0.0의 rand와 srand
+
+2.10의 ARMv7 호출자는 `rand`와 `srand`를 동적 심볼로 참조합니다. KitKat NDK 헤더의 인라인 구현은 `lrand48` 계열을 쓰지만, API 24 Bionic이 내보내는 두 함수는 `random`과 `srandom`을 사용합니다. `--libc-210`은 앞 절의 문자열 검사와 함께 두 함수를 제공합니다. 시스템에 `random`과 `srandom`이 있으면 해당 상태를 공유하고, API 19에서는 API 24의 기본 31워드 상태와 시드 초기화를 재현합니다. [호환 구현](rand_compat.c) · [Bionic의 rand 변경 이력](https://android.googlesource.com/platform/bionic/+/99ae0983c0fd22e34e4d2aa61942b04e347447ee) · [API 24의 상태 및 시드 처리](https://github.com/aosp-mirror/platform_bionic/blob/android-7.0.0_r1/libc/upstream-netbsd/common/lib/libc/stdlib/random.c)
+
+```sh
+bash "$native/build.sh" work/sqlcipher210-libc --libc-210
+```
+
+[독립 대조 프로그램](rand_fixture.c)은 지정한 공유 라이브러리에서 두 함수를 이름으로 찾아 호출합니다. 순정 ARMv7 API 24에서 `rand_fixture libc.so`를 기준으로 실행하고, API 19와 API 24에서 각각 같은 프로그램에 재빌드한 라이브러리의 절대 경로를 전달했습니다. 초기 상태, 시드 0·1·0x01020304·0x7fffffff·0x80000000·0xffffffff, 다시 시드 0 순으로 각 256개씩 뽑았습니다. 세 실행의 값 2,048개가 순서대로 일치했습니다. LF 줄끝으로 정규화한 출력의 SHA-256은 `a45ef88e0fa539b68a26ebbe1bd6a2c66528c286c83800c2575a22b2420dd13f`입니다.
+
+재빌드한 라이브러리의 SHA-256은 `3015da4cff7e0075096ed86ce09b11143a66c17f41b19a352de558ab9ea51c93`입니다. API 19 문자열 경계 대조, API 19 재빌드와 API 24 원본 간 합성 암호화 DB 검사 4건도 통과했습니다.

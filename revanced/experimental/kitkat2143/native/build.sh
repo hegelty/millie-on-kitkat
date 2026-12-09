@@ -3,8 +3,8 @@
 set -euo pipefail
 
 out=$(realpath -m "${1:?usage: build.sh OUTPUT_DIRECTORY}")
-if (( $# > 2 )) || [[ $# == 2 && $2 != --fortify-210 ]]; then
-    echo "usage: build.sh OUTPUT_DIRECTORY [--fortify-210]" >&2
+if (( $# > 2 )) || [[ $# == 2 && $2 != --fortify-210 && $2 != --libc-210 ]]; then
+    echo "usage: build.sh OUTPUT_DIRECTORY [--fortify-210 | --libc-210]" >&2
     exit 2
 fi
 ndk=$(realpath "${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to Android NDK r25c}")
@@ -56,16 +56,21 @@ sql="$build/sqlcipher-4.6.1"
     -DSQLITE_THREADSAFE=1 -DSQLITE_ENABLE_MATH_FUNCTIONS -I"$crypto/include" \
     -c "$sql/sqlite3.c" -o "$build/sqlite3.o"
 compat=()
-if [[ ${2:-} == --fortify-210 ]]; then
+if (( $# == 2 )); then
     "$cc" -O2 -fPIC -c "$script_dir/strncpy_chk2.c" -o "$build/strncpy_chk2.o"
     compat+=("$build/strncpy_chk2.o")
+fi
+if [[ ${2:-} == --libc-210 ]]; then
+    "$cc" -O2 -fPIC -c "$script_dir/rand_compat.c" -o "$build/rand_compat.o"
+    compat+=("$build/rand_compat.o")
+    "$cc" -O2 "$script_dir/rand_fixture.c" -ldl -o "$out/rand_fixture"
 fi
 "$cc" -shared "$build/sqlite3.o" "${compat[@]}" "$crypto/libcrypto.a" -Wl,--exclude-libs,libcrypto.a \
     -Wl,-soname,libsqlcipher.so -Wl,--no-undefined -lm -ldl -llog -o "$build/libsqlcipher.so"
 "$cc" -O2 -DSQLITE_HAS_CODEC -I"$sql" "$script_dir/fixture.c" \
     -L"$build" -lsqlcipher -o "$build/fixture"
 install -m 755 "$build/libsqlcipher.so" "$build/fixture" "$out/"
-if [[ ${2:-} == --fortify-210 ]]; then
+if (( $# == 2 )); then
     "$cc" -O2 "$script_dir/fortify_fixture.c" -L"$out" -lsqlcipher -o "$out/fortify_fixture"
 fi
 install -m 644 "$crypto/LICENSE" "$out/OpenSSL-LICENSE"

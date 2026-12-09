@@ -323,6 +323,8 @@ done
 
 **검사된 문자열 복사 추가 후.** 위 빌드의 마지막 인수로 [2.10 전용 FORTIFY 함수를 포함한 API 19 SQLCipher](native/README.md#21000의-검사된-문자열-복사)를 전달했습니다. 바로 전 SQLCipher 시험 APK와 비교했을 때 서명 외 항목 중 ARMv7 SQLCipher 파일 하나만 달라졌습니다. 새 순정 API 19 ARMv7 에뮬레이터에 단일 APK를 설치하고 원래 런처로 기동했습니다. PID 1287에서 SQLCipher가 적재됐고 Room 변경 감시기 초기화도 완료됐습니다. 원본 `libNCG2_JNI.so` 적재의 첫 실패는 이제 `cannot locate symbol "rand"`였습니다. 메인 스레드가 같은 예외로 종료돼 로그인 화면에 도달하지 못했습니다. 시험 APK SHA-256은 `79d91bd314b30a6ce41a36ed919fb85a3c266195a1cfee5b19ecb111657d6064`입니다.
 
+**rand와 srand 추가 후.** `--libc-210`으로 빌드한 라이브러리를 넣은 APK(SHA-256 `9c2034478e7a59e312146c99b98342417da2d826bdff8b46cd05b55086f659b8`)를 새 순정 API 19 ARMv7 에뮬레이터에 단독 설치했습니다. 이전 시험본과 서명 외 항목을 대조하면 ARMv7 SQLCipher 하나만 달라졌습니다. 원래 MAIN/LAUNCHER의 `SplashActivity`에서 PID 1302가 SQLCipher를 적재했고 Room 변경 감시기가 초기화됐습니다. 원본 `libNCG2_JNI.so`의 첫 적재 오류는 `cannot locate symbol "signal"`로 바뀌었으며 재시도도 같은 예외로 종료됐습니다. 로그인 화면 진입과 제출은 0회였습니다. [API 24 난수열과 대조한 결과](native/README.md#21000의-rand와-srand)
+
 ### 밀리 APK에 공개 AppCompat 라이브러리를 동봉한 시험
 
 Google Maven AppCompat 1.7.1 AAR의 `classes.jar`를 D8의 `--min-api 19`로 빌드했습니다. 앞의 SQLCipher 시험 APK에 이 바이트코드를 `classes2.dex`로 넣고, 기준 APK와 같은 키로 서명했습니다. 기존 비서명 항목 1,359개는 두 파일에서 바이트 단위로 일치했습니다. REA와 Android SDK의 `dexdump`로 동봉본의 `getConfigurationLocales`에 API 19용 `LocaleListCompat.create(conf.locale)` 분기가 있는지 확인했습니다.

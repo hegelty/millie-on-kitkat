@@ -39,6 +39,7 @@ if [[ ${7:-} == --dexposed-room ]]; then
     case "$release:${digest%% *}" in
       *:76899bc06cbc4e57b282cf3ade340b9f6fa6809db6e97312992711518db3954f) ;;
       2.10.0.0:09f9a7925c1b515b701b6a2e02d0574171a2e4a426c709c7d05573c89fb2536d) ;;
+      2.10.0.0:3015da4cff7e0075096ed86ce09b11143a66c17f41b19a352de558ab9ea51c93) ;;
       *) echo "Unrecognized SQLCipher build for $release" >&2; exit 2 ;;
     esac
   fi
