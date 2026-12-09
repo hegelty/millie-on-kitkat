@@ -55,6 +55,7 @@ public final class UiCompatProvider extends UpperLocaleProvider {
                 }
             }
         });
+        KitKatNetworkWatcher.install(loader);
         return true;
     }
 

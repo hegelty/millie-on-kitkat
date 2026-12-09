@@ -44,7 +44,7 @@ if [ "$#" -ge 8 ]; then
     java -cp "$morphe:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml" me.hegelty.kitkatwrapper.DexposedLaunchActivity
     sources=("$src/membership/LaunchActivity.java" "$src/membership/DexposedLaunchActivity.java")
   fi
-  if [ "$7" = --dexposed-ui ]; then sources+=("$src/membership/UiCompatProvider.java"); fi
+  if [ "$7" = --dexposed-ui ]; then sources+=("$src/membership/UiCompatProvider.java" "$src/membership/KitKatNetworkWatcher.java"); fi
   javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "$src/membership/LocaleHook.java" "${sources[@]}"
   jar cf "$hook/wrapper.jar" -C "$hook/classes" .
   "$tools/d8" --min-api 19 --lib "$platform" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar"

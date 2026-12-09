@@ -93,6 +93,7 @@ CI는 공개 Manager 피드에서 번들을 받고 밀리 공식 URL에서 원�
 | 공개 AndroidX 소스 빌드 | AppCompat 1.6.1을 쓴 샘플은 KitKat에서 기동했다. 1.7.1은 기본 매니페스트 병합 시 최소 API 21 요구로 빌드가 중단됐다. 최소 API 병합 예외와 Kotlin 의존성 버전을 맞춘 독립 소스 빌드에서는 화면과 `en-US` 출력을 확인했다. |
 | Dexposed 0.1.1 | 순정 Android 4.4.2 ARMv7·Dalvik 1.6.0에서 지원 검사와 자체 시험 메서드 교체를 확인했다. 공개 AppCompat 1.7.1을 넣은 대조 앱은 수정 전 3902행에서 종료됐고, `Api21Impl.toLanguageTag(Locale)`를 교체한 뒤 같은 입력에서 `ko-KR`을 반환하고 화면이 열렸다. 밀리의 부모 로더가 정의한 실제 메서드도 두 프로세스에서 직접 호출해 `ko-KR`를 확인했다. 원래 런처를 유지한 앱 초기화 시험에서는 `vmSafeMode=true`에서 SplashActivity의 호출이 `en-US`를 반환한 뒤 역변환인 `Locale.forLanguageTag()`에서 종료됐다. 상위 메서드를 교체한 시험은 로케일 초기화를 통과했다. drawable 호환 호출까지 추가하자 `SplashActivity.setContentView` 경로의 ViewCompat 인셋 리스너에서 종료됐다. [밀리 실제 클래스 후킹 시험](../revanced/experimental/kitkat2143/README.md#밀리의-실제-클래스에-dexposed를-적용한-시험) |
 | KitKat 인셋·알림 | 원래 시작 화면에 AppCompat의 FitWindows 리스너를 등록했다. 실제 AndroidX 빌더에서 큰 아이콘이 없는 알림과 비트맵을 넣은 알림의 값이 보존됐다. Lifecycle의 API 19 분기도 복원한 뒤 밀리 네트워크 감시기의 `Context.getSystemService(Class)` 호출에서 종료됐다. [실험 기록](../revanced/experimental/kitkat2143/README.md#kitkat-인셋알림-복원과-신규-설치-시험) |
+| KitKat 네트워크 감시 | 기본 연결 해제·복구 때 리스너별 갱신을 확인했고, 원래 런처가 네트워크 감시기 등록을 통과했다. 다음 장애는 앱이 복호화 전용 RSA 키를 만들 때 사용하는 API 23 키 저장소다. 순정 KitKat의 공개 키 생성 API로는 해당 용도 제한을 지정할 수 없다. 로그인 제출은 0회였다. [네트워크·키 저장소 대조](../revanced/experimental/kitkat2143/README.md#kitkat-기본-네트워크-감시와-키-저장소) |
 
 다른 앱에서는 HTTP 헤더를 구성하는 같은 이름의 호출을 바꿔 해결한 사례가 있었다. 밀리에서 관찰한 예외는 그보다 앞선 화면 초기화 단계였다. 제조사 공개 다운로드 안내와 전용 리더기 사양도 조사했으나 순정 KitKat용 2.14.3.0 대체 빌드는 확보하지 못했다. [공개 사례·기기 배포 경로 조사](../revanced/experimental/kitkat2143/README.md)
 

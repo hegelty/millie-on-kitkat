@@ -196,6 +196,15 @@ adb -s "$serial" logcat -v threadtime MillieUiCompat:I MillieLocaleHook:I Androi
 
 최종 UI 시험 APK의 SHA-256은 `9209de956ad0c2c305dbc3135efbdc4cab4e5158ca8ab2b81213c769322ee3ea`입니다. API 19 서명 검사를 통과했습니다. SQLCipher 기준 APK의 기존 비서명 항목에서 변경된 내용은 매니페스트 하나였습니다. 추가한 파일은 `classes2.dex`, ARMv7 Dexposed 라이브러리, `assets/kitkat-androidx.dex`입니다.
 
+### KitKat 기본 네트워크 감시와 키 저장소
+
+현재 `--dexposed-ui`는 API 19에서 밀리의 `DefaultNetworkWatcher.watch(Context, NetworkSwitchConnectionReset)`도 교체합니다. 위 빌드·설치 명령으로 실행하고 `MillieNetwork` 로그를 확인할 수 있습니다. 원래 런처를 유지한 시험 APK의 SHA-256은 `de2c02f5bd08de6082ba9780e7b2640b094a5e6a97de95619a386fe11a580775`입니다.
+
+- **원래 감시기 동작.** API 24에서 모바일 데이터를 껐다 켜면 기본 네트워크가 연결 → 없음 → 새 연결로 바뀌었고 원래 감시기는 두 전환 모두에서 커넥션 풀 교체를 기록했습니다.
+- **KitKat 동작.** 프로세스당 수신기 하나가 `CONNECTIVITY_ACTION`을 받고 `getActiveNetworkInfo()`로 기본 연결을 다시 읽습니다. 연결이 바뀌면 등록된 각 객체의 원래 `renewAll()`을 호출합니다. 독립 API 19 대조 앱에서 리스너 두 개 중 하나를 중복 등록한 뒤 모바일 데이터를 껐다 켰습니다. 두 리스너는 각각 해제와 복구 때 한 번씩 호출됐습니다. KitKat은 네트워크 핸들을 제공하지 않아 중간에 단절이 관찰되지 않고 전송 유형과 추가 정보가 같은 두 연결은 구분할 수 없습니다. [Android 연결 변경 브로드캐스트](https://developer.android.com/reference/android/net/ConnectivityManager#CONNECTIVITY_ACTION)
+- **원래 런처.** 순정 Android 4.4.2 ARMv7에 단일 APK를 새로 설치했습니다. `SplashActivity`에서 인셋과 네트워크 감시기 등록을 통과했습니다. 별도 진단 실행에서 Hilt가 재시도하기 전 최초 예외는 `KeyStoreAgent.kt:50`의 `NoClassDefFoundError: android.security.keystore.KeyGenParameterSpec$Builder`였습니다. 로그인 양식 도달과 합성 자격 증명 제출은 모두 0회입니다.
+- **키 용도 대조.** API 24 신규 설치에서 원래 `KeyStoreAgent`가 생성한 키의 `KeyInfo`는 RSA 2048비트, 용도 `PURPOSE_DECRYPT`, 암호화 패딩 `PKCS1Padding`, 서명 패딩 없음이었습니다. 순정 API 19의 `KeyPairGeneratorSpec.Builder`에는 허용 용도를 지정하는 옵션이 없습니다. 별도 앱에서 API 19 키 저장소로 생성한 일회용 RSA 2048비트 키는 복호화와 서명 모두 성공했습니다. 따라서 빌더 교체만으로 원래의 복호화 전용 제한을 유지할 수 없습니다. [KitKat 키 생성 옵션](https://developer.android.com/reference/android/security/KeyPairGeneratorSpec.Builder) · [Android Keystore의 키 용도 제한](https://developer.android.com/privacy-and-security/keystore)
+
 ### 밀리 APK에 공개 AppCompat 라이브러리를 동봉한 시험
 
 Google Maven AppCompat 1.7.1 AAR의 `classes.jar`를 D8의 `--min-api 19`로 빌드했습니다. 앞의 SQLCipher 시험 APK에 이 바이트코드를 `classes2.dex`로 넣고, 기준 APK와 같은 키로 서명했습니다. 기존 비서명 항목 1,359개는 두 파일에서 바이트 단위로 일치했습니다. REA와 Android SDK의 `dexdump`로 동봉본의 `getConfigurationLocales`에 API 19용 `LocaleListCompat.create(conf.locale)` 분기가 있는지 확인했습니다.
