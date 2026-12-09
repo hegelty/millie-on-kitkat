@@ -1,0 +1,90 @@
+"""Summarize managed calls in an API 24 ART v3 dual-clock method trace."""
+
+import argparse
+from collections import defaultdict
+from pathlib import Path
+import struct
+
+AGENT = "kr.co.millie.core.crypto.KeyStoreAgent"
+WATCH = {
+    "kr.co.millie.eink.SplashActivity": {"onCreate", "getSplashViewModel"},
+    "kr.co.millie.eink.user.LoginActivity": {"onCreate", "loginButtonPressed", "signInV2"},
+    "kr.co.millie.eink.core.network.dto.auth.LoginRequestKt": {"toLoginRequest"},
+    "kr.co.millie.eink.di.AppModule": {"provideKeyStoreAgent"},
+    "android.security.keystore.KeyGenParameterSpec$Builder": {"build"},
+    "java.security.KeyStore": {"containsAlias", "getEntry"},
+    "java.security.KeyPairGenerator": {"generateKeyPair", "genKeyPair"},
+    "android.security.keystore.AndroidKeyStoreKeyPairGeneratorSpi": {"generateKeyPair"},
+    "javax.crypto.Cipher": {"init", "update", "doFinal", "wrap", "unwrap"},
+    "java.security.Signature": {"initSign", "sign"},
+}
+EVENT = struct.Struct("<HIII")  # thread, method ID and action, CPU time, wall time
+
+
+def summarize(path):
+    with path.open("rb") as trace:
+        selected = {}
+        section = None
+        metadata = {}
+        for line in trace:
+            line = line.rstrip(b"\n").decode("utf-8", errors="replace")
+            if line == "*end":
+                break
+            if line.startswith("*"):
+                section = line
+            elif section == "*methods":
+                number, owner, method = line.split("\t")[:3]
+                mid = int(number, 16)
+                if (owner == AGENT or owner.startswith(AGENT + "$")
+                        or method in WATCH.get(owner, ())
+                        or (owner.startswith("kr.co.millie.") and method == "getUserInfoUseCase")
+                        or (owner.endswith(".HiltViewModelFactory") and method == "create")):
+                    selected[mid] = owner + "." + method
+            elif section == "*version" and "=" in line:
+                key, value = line.split("=", 1)
+                metadata[key] = value
+
+        binary = trace.read()
+    if metadata.get("clock") != "dual" or metadata.get("data-file-overflow") != "false":
+        raise ValueError("Expected a dual-clock trace without buffer overflow")
+    if len(binary) < 18:
+        raise ValueError("Missing binary trace header")
+    magic, version, offset, _, record_size = struct.unpack_from("<4sHHQH", binary)
+    if magic != b"SLOW" or version != 3 or record_size != EVENT.size or not 18 <= offset <= len(binary):
+        raise ValueError("Unsupported ART trace header")
+    events = memoryview(binary)[offset:]
+    if len(events) != int(metadata["num-method-calls"]) * EVENT.size:
+        raise ValueError("Incomplete trace")
+
+    stacks = defaultdict(list)
+    counts = defaultdict(int)
+    first = {}
+    for tid, encoded, _, wall_us in EVENT.iter_unpack(events):
+        mid, action = encoded & ~3, encoded & 3
+        stack = stacks[tid]
+        if action == 0:
+            if mid in selected:
+                parents = tuple(selected[p] for p in stack if p in selected)
+                key = selected[mid], parents
+                counts[key] += 1
+                first[key] = min(wall_us, first.get(key, wall_us))
+            stack.append(mid)
+        elif action in (1, 2):
+            # Recording can start or stop while a thread is already in a method.
+            if stack and stack.pop() != mid:
+                raise ValueError("Inconsistent method nesting")
+        else:
+            raise ValueError("Invalid method action")
+
+    print(f"pid={metadata['pid']} duration_us={metadata['elapsed-time-usec']} "
+          f"records={metadata['num-method-calls']}")
+    print("first_wall_us\tentries\tmethod\tselected_ancestors")
+    for key in sorted(counts, key=first.get):
+        name, parents = key
+        print(first[key], counts[key], name, " > ".join(parents), sep="\t")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("trace", type=Path)
+    summarize(parser.parse_args().trace)

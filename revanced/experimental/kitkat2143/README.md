@@ -219,13 +219,45 @@ adb -s "$serial" logcat -v threadtime MillieUiCompat:I MillieLocaleHook:I Androi
 | 다른 개인키로 복호화 | 독립 키쌍과 합성 암호문 16개로 검사했습니다. 14회는 예외, 2회는 예외 없이 평문 바이트 0개(null 또는 빈 배열)였고, 원래 평문이 복원된 경우는 0회였습니다. 비어 있지 않은 값을 돌려주면 대조 시험이 실패합니다. |
 | 용도 제한 | 같은 시험 키로 만든 `SHA256withRSA` 서명이 검증됐습니다. API 24에서 관찰한 밀리 키는 복호화 전용이므로 이 차이가 실제 적용 판단에 남습니다. |
 
+같은 날 새 순정 API 19 ARMv7 에뮬레이터에서 반복했습니다. 생성(PID 1072)과 재시작 후 복호화(PID 1142)가 모두 통과했습니다. 다른 키로 복호화한 16회는 이번에는 전부 예외였고, 대조 앱은 두 실행 모두에서 원래 평문을 한 번도 복원하지 못했습니다. 두 프로세스에서 개인키 인코딩은 null이었고 서명 검증은 다시 성공했습니다. 두 시험 단계에서 예기치 않은 오류는 없었습니다.
+
 재현하려면 Android SDK 플랫폼 35와 빌드 도구 35.0.0이 설치된 환경에서 `ANDROID_HOME`을 설정하고, `adb`가 PATH에 있는 상태에서 다음을 실행합니다. 스크립트는 지정한 API 19 에뮬레이터의 기존 **대조 앱**을 제거하고 새 대조 앱에서 두 단계를 실행합니다.
 
 ```sh
 bash revanced/experimental/kitkat2143/keystore/control/run.sh emulator-5576
 ```
 
-이 시험의 범위는 대조 앱의 키와 합성 데이터입니다. 밀리 앱에서는 아래에 기록한 사용자 정보 조회 경로에서 키 관리자가 생성됐습니다. 실제 키가 보호하는 데이터의 종류는 미확인입니다. 실제 앱 적용 및 로그인 검증은 보류했습니다.
+이 시험의 범위는 대조 앱의 키와 합성 데이터입니다. 밀리 키가 보호하는 데이터의 종류는 미확인입니다. API 19용 키 생성을 밀리 APK에 통합하는 작업과 그 APK의 로그인 검증은 보류했습니다.
+
+### API 24 원본의 로그인 전 키 호출
+
+2026-12-09에 Android 7.0/API 24 ARMv7 에뮬레이터에서 공식 2.14.3.0 APK(SHA-256 `df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6`)와 원래 MAIN/LAUNCHER를 사용했습니다. Android의 ART 메서드 추적으로 관리 코드의 진입·복귀, 스레드, 시각을 관찰했습니다. 인수·반환값, 키 별칭·개인키, 폼 값, 통신 본문은 수집하지 않았습니다. 아래 시간은 **각 추적 시작 기준**이며 프로파일링 오버헤드를 포함합니다. [Android 메서드 추적](https://developer.android.com/studio/profile/generate-trace-logs) · [메서드별 집계 코드](keystore/summarize_trace.py)
+
+| 관찰 구간 | 실측 결과 |
+|---|---|
+| 새 설치의 첫 추적 | 시작 PID 1296이 종료됐고 PID 1363에서 로그인 화면이 표시됐습니다. 첫 파일은 0바이트여서 암호 연산 판정에서 제외했습니다. 또 다른 새 설치(PID 1903)에서 프로세스가 뜬 뒤 추적을 시작했을 때는 로그인 화면 생성만 포착했습니다. 이 파일도 첫 키 생성 판정에서 제외했습니다. |
+| 앱 데이터 초기화 후 기동 | 전용 에뮬레이터에서 `pm clear kr.co.millie.eink` 후 프로세스를 정지하고 원래 런처로 시작했습니다. PID 2340에서 54.525초에 키 관리자를 생성했고, 같은 스레드에서 별칭 확인 → 키 사양 빌드 → 54.630초에 AndroidKeyStore의 `generateKeyPair` 1회 → 62.482초에 `getEntry` 순서였습니다. 93.083초에 `LoginActivity.onCreate`에 진입했습니다. 추적 길이 120.73초, 버퍼 초과 없음. |
+| 기존 데이터로 재기동 | PID 1574에서 26.934초에 `KeyStoreAgent` 생성자가 호출됐습니다. `containsAlias`와 `getEntry`가 각각 1회였고 키쌍 생성은 0회였습니다. 49.863초에 `LoginActivity.onCreate`에 진입했습니다. 추적 길이 68.95초, 버퍼 초과 없음. |
+| 합성 로그인 1회 | PID 1903의 원래 폼에서 독립 UI 관찰기가 임의의 합성 입력을 한 번 제출했습니다. `loginButtonPressed → signInV2 → toLoginRequest`를 확인했고 앱이 자격 증명 거절 안내를 표시했습니다. 해당 UID의 비루프백 TCP 송신은 1,910바이트, 수신은 6,112바이트 증가했습니다. 이 25.73초 구간에서 `KeyStoreAgent` 메서드와 Java `Cipher.init/update/doFinal` 진입은 0회였습니다. HTTP 상태 코드는 측정하지 않았습니다. |
+
+두 기동 추적에서 같은 스레드의 호출 스택은 `SplashActivity.getSplashViewModel → HiltViewModelFactory.create → ViewModelCImpl.getUserInfoUseCase → AppModule.provideKeyStoreAgent → KeyStoreAgent.<init> → Companion.init` 순서였습니다(중간 프레임 생략). **현재 앱은 로그인 전에 키 관리자를 초기화합니다.** PID 2340에서 프로세스 전체의 `Cipher.doFinal` 2회는 7.827초와 9.096초에 발생했습니다. 다른 키 생성 경로에서도 24.512초에 키쌍 생성, 29.540초에 `Signature.sign` 진입을 관찰했습니다. 모두 해당 키 관리자 생성 전이었습니다.
+
+빈 계정 상태에서 로그인 화면을 열고 잘못된 입력을 거절하는 흐름에서 이 키로 앱 데이터를 복호화하는 호출은 확인되지 않았습니다. 성공한 로그인, 저장된 세션 복구, 기기 인증, 도서 열기는 시험하지 않았습니다. 이 결과로 초기화를 건너뛰어도 된다고 판단할 수는 없습니다.
+
+원본은 API 23에서 도입된 키 사양을 사용하며, 키 속성 실측 기기는 API 24였습니다. 원본 키의 `KeyInfo`에는 RSA 2048, PKCS1Padding, 복호화 전용이 기록됐습니다. API 19 독립 키는 같은 크기와 패딩으로 왕복 복호화와 재시작 후 재사용에 성공했지만 같은 키로 서명까지 가능했습니다. `getEncoded() == null`은 해당 호출에서 개인키 인코딩을 얻지 못했다는 관찰입니다. 하드웨어 보호나 두 키의 정책 동등성은 입증하지 않았습니다. 원본의 용도 제한을 보존할 근거가 없어 API 19 대체 구현은 독립 앱에만 두었습니다. [KeyInfo](https://developer.android.com/reference/android/security/keystore/KeyInfo) · [KeyPairGeneratorSpec.Builder](https://developer.android.com/reference/android/security/KeyPairGeneratorSpec.Builder)
+
+재현 시 전용 API 24 에뮬레이터에서 원본 APK를 설치하고 앱이 종료된 상태에서 다음 명령을 실행합니다. 로그인 창이 표시되면 같은 PID에서 추적을 종료합니다. 재기동 대조에서는 앱 데이터를 유지하고 프로세스만 종료합니다. 집계기는 버퍼 초과와 잘린 레코드를 거부하며, 선별한 메서드와 같은 스레드의 상위 호출만 출력합니다.
+
+```sh
+adb -s "$serial" shell setprop debug.traceview-buffer-size-mb 128
+adb -s "$serial" shell am start --start-profiler /data/local/tmp/startup.trace \
+    -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+    -n kr.co.millie.eink/.SplashActivity
+# 로그인 창이 표시된 뒤, 시작 때와 PID가 같은지 확인
+adb -s "$serial" shell am profile stop kr.co.millie.eink
+adb -s "$serial" pull /data/local/tmp/startup.trace "$work/startup.trace"
+python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py "$work/startup.trace"
+```
 
 ### 같은 호환 모듈로 2.6부터 2.14.3까지 비교
 
