@@ -15,10 +15,10 @@ import java.util.Calendar;
 import javax.security.auth.x500.X500Principal;
 
 /** Opens an app-owned RSA keypair. A pre-existing, incompatible entry is an error. */
-final class KeyStoreCompat {
+public final class KeyStoreCompat {
     private static final String PROVIDER = "AndroidKeyStore";
 
-    static synchronized KeyPair openOrCreate(Context context, String alias)
+    public static synchronized KeyPair openOrCreate(Context context, String alias)
             throws GeneralSecurityException, IOException {
         KeyStore store = KeyStore.getInstance(PROVIDER);
         store.load(null);
@@ -36,6 +36,17 @@ final class KeyStoreCompat {
             generator.initialize(spec);
             generator.generateKeyPair();
         }
+        return readPair(store, alias);
+    }
+
+    public static KeyPair openExisting(String alias) throws GeneralSecurityException, IOException {
+        KeyStore store = KeyStore.getInstance(PROVIDER);
+        store.load(null);
+        if (!store.containsAlias(alias)) throw new java.security.InvalidKeyException("Missing fixture key");
+        return readPair(store, alias);
+    }
+
+    private static KeyPair readPair(KeyStore store, String alias) throws GeneralSecurityException {
         KeyStore.Entry entry = store.getEntry(alias, null);
         if (!(entry instanceof KeyStore.PrivateKeyEntry)) {
             throw new GeneralSecurityException("Expected a private key entry");

@@ -95,7 +95,8 @@ if [ "$#" -ge 8 ]; then
   if [[ $7 == --dexposed-key-request ]]; then
     sources+=("$src/membership/KeyRequestProvider.java" "$src/membership/KitKatDecorContent.java"
               "$src/membership/KeyFailureActivity.java" "$src/membership/KitKatTransport.java"
-              "$src/membership/KitKatGlideResources.java" "$src/keyrequest/UserIdStorageProbe.java")
+              "$src/membership/KitKatGlideResources.java" "$src/keyrequest/UserIdStorageProbe.java"
+              "$src/keyrequest/KitKatIdCandidate.java" "$src/../keystore/control/KeyStoreCompat.java")
   fi
   if [[ $7 == --dexposed-room || $7 == --dexposed-key-request ]]; then sources+=("$src/membership/RoomCompatProvider.java"); fi
   javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "$src/membership/LocaleHook.java" "${sources[@]}"

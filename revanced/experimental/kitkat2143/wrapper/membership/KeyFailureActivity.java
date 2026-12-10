@@ -21,6 +21,12 @@ public final class KeyFailureActivity extends Activity {
                 Class<?> key = Class.forName("kr.co.millie.core.crypto.KeyStoreAgent", false, getClassLoader());
                 Object agent = key.getConstructor(Context.class).newInstance(this);
                 if (!KeyRequestProvider.refusedMissingEntry) throw new IllegalStateException("Expected provider refusal");
+                String phase = getIntent().getStringExtra("candidate");
+                if (phase != null) {
+                    KitKatIdCandidate.start(this, agent, phase);
+                    finish();
+                    return;
+                }
                 if (getIntent().getBooleanExtra("syntheticStorage", false)) {
                     UserIdStorageProbe.start(this, agent);
                 }

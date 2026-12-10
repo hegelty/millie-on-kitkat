@@ -492,6 +492,31 @@ python3 keystore/summarize_trace.py --user-storage --session "$trace"
 
 쓰기·재조회에 사용한 APK SHA-256은 API 19 `db6e465952ed59685a19d64328d49e2492cb3d80b535d1f939e655b5ec0b2500`, API 24 `d45279fe8bb5b03872b83145e8d7cb98391b139057cda4ae2a0287550865b4f8`입니다.
 
+### API 19 사용자 ID 암호화 저장 후보
+
+`489d1b1`에서 실제 키 관리자의 실패 반환값을 DAO에 전달하면 합성 ID가 DB에 평문으로 남았습니다. 이번에는 같은 2.14.3.0 시험 APK의 셸 전용 `KeyFailureActivity`에서 고정된 합성 ID와 전용 별칭을 사용했습니다. 순정 Android 4.4.2 ARMv7에서 실제 에이전트의 `encrypt`가 입력을 그대로 반환하는 것을 확인한 뒤 후보가 암호화하고, RSA 왕복이 일치한 경우에만 원래 `UserInfoDao.insert`를 호출했습니다. 재시작 때에는 실제 에이전트의 `decrypt`도 호출해 암호문이 그대로 돌아오는 것을 확인하고, 후보가 기존 키로 복호화한 값과 합성 ID를 비교했습니다. 실제 앱의 키 별칭, 에이전트의 내부 상태, 일반 로그인 저장 코드는 건드리지 않았습니다.
+
+| 시험 | 순정 API 19에서 관찰한 결과 |
+|---|---|
+| 생성과 저장 | 구형 `KeyPairGeneratorSpec`으로 AndroidKeyStore에 RSA 2048/F4 키를 만들고 공개키 크기와 지수를 확인했습니다. `RSA/ECB/PKCS1Padding`으로 만든 256바이트 암호문만 Base64로 DAO에 전달했습니다. |
+| 프로세스 재시작 | WAL·롤백 저널 모드 모두 기존 행의 암호문을 기존 키로 복호화해 합성 ID와 일치했습니다. 읽기 경로에는 키 생성 호출이 없습니다. |
+| 디스크 원문 검사 | 각 전용 DB의 쓰기 트랜잭션 안, 커밋 직후 연결이 열린 상태, 연결을 닫은 뒤에 본파일·WAL·롤백 저널을 확인했습니다. 존재하는 파일 전체에서 UTF-8·UTF-16LE·UTF-16BE로 인코딩한 합성 ID를 검색했습니다. 세 인코딩 모두 검출 0건이었습니다. WAL 모드에서는 커밋 후 45,352바이트 WAL, TRUNCATE 모드에서는 트랜잭션 중 8,720바이트 저널을 실제로 검사했습니다. 닫은 뒤 본파일은 각각 24,576바이트였습니다. 이 결과는 검사한 두 DB와 시점에 해당합니다. |
+| 키 생성 실패 | 빈 DB에서 초기화하지 않은 실제 AndroidKeyStore 생성기의 `generateKeyPair()` 호출을 주입했습니다. 공급자는 `IllegalStateException`을 던졌고 저장 함수는 DAO 삽입에 도달하지 않았습니다. 행과 후보 별칭 모두 없음을 확인했습니다. |
+| 잘못된 암호문 | 별도 손상 시험 DB의 DAO에 PKCS#1 패딩이 잘못된 256바이트 블록을 저장했습니다. 다시 읽어 복호화하자 `BadPaddingException`이 발생했고 기존 암호문은 그대로였습니다. 이 시험은 패딩 거절을 검증합니다. 정상 형식 암호문의 출처나 무결성을 인증하는 기능은 별도입니다. |
+| 키 유실 | 정상 행을 저장한 상태에서 시험 키만 삭제했습니다. 재조회가 `InvalidKeyException`으로 실패했고 키 재생성, 평문 반환, 기존 암호문 변경은 모두 없었습니다. |
+
+원본 API 23+ 사양은 개인 키를 복호화 전용으로 제한하고 허용 암호화 패딩과 다이제스트를 지정합니다. 이 후보는 앱 호출에서 PKCS1Padding을 선택합니다. KitKat의 구형 플랫폼 사양에는 원본의 복호화 전용·패딩·SHA-256/512 제한을 같은 수준으로 강제할 인터페이스가 없습니다. 같은 UID의 코드가 구형 키로 서명할 수 있다는 기존 대조 결과를 재사용했습니다. 이번에 확인한 범위는 시험 별칭과 별도 DAO를 통한 기능적 호환성입니다. 실제 계정의 로그인·세션·DRM 경로에 후보를 적용하는 근거로 사용하지 않았습니다.
+
+최종 시험 APK SHA-256은 `eb57a943ef48d1278eb5414712878cbcffd83aeb4d5224f0a6be931c2ae5b3b5`입니다. 생성(PID 1637), 재시작 후 복원(PID 1802), 실패 시험(PID 1929)이 각각 완료됐습니다.
+
+**재현.** 앞의 `--dexposed-key-request` 모드로 빌드해 빈 API 19 시험 AVD에 `adb install -t`로 설치합니다. 아래 명령을 `phase=create`, `phase=reopen`, `phase=failures` 순서로 실행합니다. 각 단계마다 `MillieIdCandidate` 태그에서 해당 단계의 `passed`와 PID를 확인한 뒤 다음 단계로 넘어갑니다. 마지막 단계는 고정된 시험 별칭 두 개를 삭제하므로 신규 설치부터 한 세트입니다.
+
+```sh
+adb -s "$serial" shell am force-stop kr.co.millie.eink
+adb -s "$serial" shell am start -n kr.co.millie.eink/me.hegelty.kitkatwrapper.KeyFailureActivity --es candidate "$phase"
+adb -s "$serial" logcat -v threadtime -s MillieIdCandidate:I
+```
+
 ### 같은 호환 모듈로 2.6부터 2.14.3까지 비교
 
 2026-12-09에 확보한 공식 배포 파일 10개를 순정 Android 4.4.2 ARMv7 에뮬레이터 두 대에 나눠 시험했습니다. 버전마다 기존 설치를 제거한 뒤 시험 APK 하나를 설치하고 MAIN/LAUNCHER로 시작했습니다. 10개 모두 원래 `SplashActivity`에서 시작했고 첫 기동 중 프로세스가 종료됐습니다. 로그인 액티비티 시작 0/10, 합성 자격 증명 제출 0회입니다. 2.9 배포 파일은 내부 버전이 2.8이고 코드도 220이지만 원본 해시가 달라 별도로 시험했습니다. 2.11.0.0과 2.14.1.0은 공식 주소를 다시 조회했을 때 HTTP 403이었습니다. [버전별 입력·시험 APK 해시와 결과](kitkat-startup-matrix.csv)
