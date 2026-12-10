@@ -321,6 +321,53 @@ bash revanced/experimental/kitkat2143/keystore/control/run.sh "$api19_serial" \
 
 **실제 APK 적용 판단.** 실제 2.14.3의 상태는 객체 간에 공유됩니다. 두 암호 메서드의 선언은 확인했지만 초기화가 부분적으로 실패했을 때의 상태와 그 실패를 소비자가 처리하는 경로는 검증되지 않았습니다. 따라서 실제 앱 내부 지연 초기화를 적용할 조건은 충족되지 않았습니다. 이 시험에서 지연 초기화를 적용한 밀리 APK의 로그인 화면 진입 및 합성 요청 검증은 수행하지 않았습니다.
 
+### 2.14.3 키 생성 사양과 플랫폼 정책
+
+2026-12-10에 `0419517`을 기준으로 실제 앱의 초기화 흐름을 유지한 채 두 가지를 측정했습니다. API 19에서는 타입을 어느 로더에서 찾을 수 있는지와 기본 공급자가 받는 입력을, API 24에서는 원본이 요청한 설정과 생성된 키의 권한을 확인했습니다.
+
+#### API 19의 클래스 조회와 JCA 입력
+
+순정 Android 4.4.2 ARMv7에 단일 시험 APK를 새로 설치하고 원래 런처로 시작했습니다. `KeyStoreAgent`를 초기화하지 않고 실제 정의 로더를 얻었습니다. PID 1270에서 에이전트의 `DexClassLoader`는 래퍼 `PathClassLoader`의 직접 부모였습니다. [진단 소스](wrapper/platformprobe/PlatformContractProbe.java)
+
+| 조회한 타입 | 에이전트 정의 로더에서 조회 | 래퍼 로더에서 조회 |
+|---|---|---|
+| 래퍼에만 넣은 표식 `android.security.keystore.VisibilityParameters` | 찾지 못함 | 래퍼가 정의 |
+| 플랫폼 `KeyGenParameterSpec` 및 중첩 `Builder` | 둘 다 찾지 못함 | 둘 다 찾지 못함 |
+| 플랫폼 `android.security.KeyPairGeneratorSpec` | 부트 로더가 정의 | 부트 로더가 정의 |
+| 기존 어댑터 `androidx.core.app.KitKatNotificationBuilder` | 에이전트 로더가 정의 | 같은 에이전트 로더가 정의 |
+
+같은 프로세스에서 RSA 공급자를 `AndroidKeyStore`로 명시했습니다. `initialize()`에 표식 `AlgorithmParameterSpec`을 넘기자 `InvalidAlgorithmParameterException`이 발생했고, 새 생성기에 유효한 `KeyPairGeneratorSpec`을 넘기자 초기화가 성공했습니다. 두 호출 모두 키를 생성하지 않았습니다. 이후 원래 Hilt 경로에서 기록한 첫 원인은 `KeyStoreAgent$Companion.init(KeyStoreAgent.kt:50)`의 `NoClassDefFoundError`였습니다. API 19 시험본 SHA-256은 `662b2a8c9f189a1d408ed881f672f8d8df68d8325209a70816d0ec938a5108a0`입니다.
+
+#### API 24의 명시적 요청과 실제 키
+
+공식 원본 2.14.3의 기존 ART 추적을 다시 분석했습니다. 깨끗한 설치에서 `SplashActivity → Hilt → provideKeyStoreAgent → KeyStoreAgent(Context) → Companion.init`의 같은 스레드 안에서 Builder 생성자, `setAlgorithmParameterSpec`, `setDigests`, `setEncryptionPaddings`, `build`가 각각 한 번 호출됐습니다(PID 2340, 추적 시작 후 54.603~54.605초). 같은 부모 호출 안에서 관찰한 다른 빌더 설정 메서드는 0개였고, 재기동과 합성 로그인 거절 구간에서도 이 에이전트의 빌더 호출은 0회였습니다. 이 추적에는 인수 값이 없습니다.
+
+별도의 빈 API 24 ARMv7 AVD에서는 공식 APK에 진단 런처만 추가한 시험본으로 원래 생성자를 호출했습니다. 호출 전후 키 저장소의 항목 차이가 정확히 하나이며 개인 키 항목인 경우에만 공개 키 속성과 `KeyInfo`를 확인했습니다. 이 시험의 SHA-256은 `cdb19b7b060170e30d23863e0ba39e7516dd1a166506444de136f236079ea710`, PID는 1290입니다. [관찰 코드](wrapper/platformprobe/reference/LaunchActivity.java)
+
+| 관찰 항목 | API 24 결과 |
+|---|---|
+| 생성 출처 및 RSA 파라미터 | AndroidKeyStore에서 생성, 2048비트, 공개 지수 65537 |
+| 개인 키의 허용 용도 | `PURPOSE_DECRYPT`만 허용(2) |
+| 패딩·다이제스트 | 암호화 패딩 `PKCS1Padding`, 서명 패딩과 블록 모드 목록은 비어 있음. 다이제스트는 SHA-256과 SHA-512 |
+| 키 사용 유효 기간 | 시작, 생성 연산 종료, 소비 연산 종료 시각 모두 미지정 |
+| 사용자 인증 | 요구하지 않음. 유효 시간 -1, 하드웨어 사용자 인증·착용 중 연장·생체 등록 변경 시 무효화 모두 false |
+| 보안 하드웨어 | 이 AVD에서 `isInsideSecureHardware() == false` |
+
+API 24 빌더의 기본값에는 무작위 암호화 요구와 미지정 attestation challenge가 있습니다. 해당 setter 진입은 원본 에이전트에서 관찰되지 않았습니다. 이 값들은 AOSP 소스에 근거하며 위 표는 생성 후 직접 읽은 속성만 담았습니다. 인증서 자체의 유효 기간은 개인 키 연산의 유효 기간과 별개입니다. [Android 7.0 빌더 소스](https://android.googlesource.com/platform/frameworks/base/+/android-7.0.0_r1/keystore/java/android/security/keystore/KeyGenParameterSpec.java)
+
+**호환성 판단.** 앱 코드에 생성자와 세 setter를 구현해 요청값을 보관하는 것은 가능합니다. 래퍼에만 둔 타입은 이번 로더 구성에서 원래 에이전트에 보이지 않았습니다. 타입 가시성을 해결하더라도 API 19의 `KeyPairGeneratorSpec`으로 표현할 수 있는 RSA 파라미터와 원본 개인 키의 복호화 전용·패딩·다이제스트 제약은 범위가 다릅니다. 이전 API 19 대조에서는 같은 키로 서명까지 성공했습니다. 앱 안의 공급자가 요청을 번역해도 순정 키 저장소에 그 제약을 설정할 인터페이스가 없어 해당 요청을 거절해야 합니다. 이 조건에서 기존 초기화와 정책을 모두 보존하는 실앱 통합은 확인되지 않았습니다. [KitKat 빌더](https://developer.android.com/reference/android/security/KeyPairGeneratorSpec.Builder) · [Android Keymaster 버전별 기능](https://source.android.com/docs/security/features/keystore#history)
+
+기존 거절 요청으로 확인한 범위는 로그인 전 초기화와 실패 응답까지입니다. 이용 권한이 있는 계정의 성공 세션이 없어 로그인 이후의 실제 사용처(자격 증명, 기기 인증, 도서 DRM 등)는 미측정입니다.
+
+```sh
+python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py --key-policy "$trace" |
+    awk -F '\t' '$3 ~ /KeyGenParameterSpec\$Builder\./ && $4 ~ /KeyStoreAgent\$Companion\.init/'
+bash revanced/experimental/kitkat2143/wrapper/build.sh "$original2143" "$android_jar" \
+    "$build_tools" "$morphe_jar" "$fresh_work_dir" "$reference_apk" --policy-reference
+```
+
+API 24 진단판은 빈 시험 AVD에 설치하고 진단 런처를 한 번 실행합니다. `MilliePolicyRef` 태그에는 키 정책만 출력합니다. 로그인 이후 관찰은 별도로 공식 서명 원본에서 진행합니다.
+
 ### 같은 호환 모듈로 2.6부터 2.14.3까지 비교
 
 2026-12-09에 확보한 공식 배포 파일 10개를 순정 Android 4.4.2 ARMv7 에뮬레이터 두 대에 나눠 시험했습니다. 버전마다 기존 설치를 제거한 뒤 시험 APK 하나를 설치하고 MAIN/LAUNCHER로 시작했습니다. 10개 모두 원래 `SplashActivity`에서 시작했고 첫 기동 중 프로세스가 종료됐습니다. 로그인 액티비티 시작 0/10, 합성 자격 증명 제출 0회입니다. 2.9 배포 파일은 내부 버전이 2.8이고 코드도 220이지만 원본 해시가 달라 별도로 시험했습니다. 2.11.0.0과 2.14.1.0은 공식 주소를 다시 조회했을 때 HTTP 403이었습니다. [버전별 입력·시험 APK 해시와 결과](kitkat-startup-matrix.csv)

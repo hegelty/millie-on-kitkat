@@ -2,6 +2,7 @@
 set -euo pipefail
 usage() {
   echo "usage: build.sh INPUT_APK ANDROID_JAR BUILD_TOOLS MORPHE_JAR WORK_DIR OUTPUT_APK [LAUNCH_ACTIVITY_JAVA | MODE DEXPOSED_AAR [CORE_AAR SAVEDSTATE_AAR [SQLCIPHER_SO]]]" >&2
+  echo "--policy-reference takes the official 2.14.3 APK and no AAR (API 24 metadata reference)." >&2
   echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui, --dexposed-room, --dexposed-legacy, --dexposed-key-contract" >&2
   echo "--dexposed-legacy takes DEXPOSED_AAR for 2.6/2.7, plus SQLCIPHER_SO for 2.8/2.9." >&2
   echo "UI and Room modes require Core 1.13.0 and lifecycle-viewmodel-savedstate 2.8.1 AARs." >&2
@@ -9,6 +10,7 @@ usage() {
   exit 2
 }
 case "${7:-}" in
+  --policy-reference) [[ $# == 7 ]] || usage ;;
   --dexposed-legacy) [[ $# == 8 || $# == 9 ]] || usage ;;
   --dexposed-room) [[ $# == 10 || $# == 11 ]] || usage ;;
   --dexposed-ui|--dexposed-key-contract) [[ $# == 10 ]] || usage ;;
@@ -59,6 +61,8 @@ if [[ ${7:-} == --dexposed-legacy || ${7:-} == --dexposed-room ]]; then
       esac
     fi
   fi
+elif [[ ${7:-} == --policy-reference ]]; then
+  echo "df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6  $apk" | sha256sum -c -
 else
   echo "91ff79db47300926c8e6c3777e24912d38c655f449867a4963941f5f22899400  $apk" | sha256sum -c -
 fi
@@ -87,7 +91,7 @@ if [ "$#" -ge 8 ]; then
   fi
   if [[ $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then sources+=("$src/membership/LegacyAppCompatProvider.java"); fi
   if [[ $use_ui_adapters == true ]]; then sources+=("$src/membership/UiCompatProvider.java" "$src/membership/KitKatNetworkWatcher.java"); fi
-  if [[ $7 == --dexposed-key-contract ]]; then sources+=("$src/membership/KeyContractProvider.java"); fi
+  if [[ $7 == --dexposed-key-contract ]]; then sources+=("$src/membership/KeyContractProvider.java" "$src/platformprobe/"*.java); fi
   if [[ $7 == --dexposed-room ]]; then sources+=("$src/membership/RoomCompatProvider.java"); fi
   javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "$src/membership/LocaleHook.java" "${sources[@]}"
   jar cf "$hook/wrapper.jar" -C "$hook/classes" .
@@ -107,7 +111,9 @@ if [ "$#" -ge 8 ]; then
   fi
 else
   java -cp "$morphe:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml"
-  javac --release 8 -cp "$platform" -d "$work/android" "${7:-$src/LaunchActivity.java}"
+  activity=${7:-$src/LaunchActivity.java}
+  if [[ $activity == --policy-reference ]]; then activity="$src/platformprobe/reference/LaunchActivity.java"; fi
+  javac --release 8 -cp "$platform" -d "$work/android" "$activity"
   "$tools/d8" --min-api 19 --lib "$platform" --output "$work/dex" "$work/android/me/hegelty/kitkatwrapper/LaunchActivity.class"
   additions=()
 fi

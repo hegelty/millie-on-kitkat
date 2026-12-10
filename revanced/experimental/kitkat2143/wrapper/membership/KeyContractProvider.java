@@ -17,7 +17,9 @@ public final class KeyContractProvider extends UiCompatProvider {
     @Override protected boolean registerHooks(Context context, ClassLoader loader) {
         installIfPresent("key injection type probe", () -> inspectTypes(loader));
         installIfPresent("ViewModel factory observer", () -> observeFactory(loader));
-        return super.registerHooks(context, loader);
+        boolean installed = super.registerHooks(context, loader);
+        installIfPresent("platform spec visibility", () -> PlatformContractProbe.inspect(context, loader));
+        return installed;
     }
 
     private static void inspectTypes(ClassLoader loader) throws ReflectiveOperationException {

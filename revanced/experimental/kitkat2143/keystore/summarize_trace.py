@@ -30,7 +30,7 @@ CONSUMERS_2143 = {
 EVENT = struct.Struct("<HIII")  # thread, method ID and action, CPU time, wall time
 
 
-def summarize(path, include_consumers=False):
+def summarize(path, include_consumers=False, include_policy=False):
     with path.open("rb") as trace:
         selected = {}
         section = None
@@ -45,6 +45,7 @@ def summarize(path, include_consumers=False):
                 number, owner, method = line.split("\t")[:3]
                 mid = int(number, 16)
                 if (owner.partition("$")[0] in AGENTS
+                        or (include_policy and owner == "android.security.keystore.KeyGenParameterSpec$Builder")
                         or method in WATCH.get(owner, ())
                         or (include_consumers and method in CONSUMERS_2143.get(owner, ()))
                         or (owner.startswith("kr.co.millie.") and method == "getUserInfoUseCase")
@@ -99,5 +100,7 @@ if __name__ == "__main__":
     parser.add_argument("trace", type=Path)
     parser.add_argument("--key-consumers", action="store_true",
                         help="include 2.14.3 repository and local data source calls")
+    parser.add_argument("--key-policy", action="store_true",
+                        help="include spec builder calls and their observed ancestors (no values)")
     args = parser.parse_args()
-    summarize(args.trace, args.key_consumers)
+    summarize(args.trace, args.key_consumers, args.key_policy)
