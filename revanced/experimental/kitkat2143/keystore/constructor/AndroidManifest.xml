@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="me.hegelty.fixtures.keycontract">
+    <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
+    <application android:label="Constructor contract control" android:vmSafeMode="true"
+        android:allowBackup="false" />
+    <instrumentation android:name="me.hegelty.fixtures.keystore.ConstructorProbe"
+        android:targetPackage="me.hegelty.fixtures.keycontract" />
+</manifest>
