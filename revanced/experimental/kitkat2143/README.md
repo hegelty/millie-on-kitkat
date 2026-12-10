@@ -357,7 +357,11 @@ API 24 빌더의 기본값에는 무작위 암호화 요구와 미지정 attesta
 
 **호환성 판단.** 앱 코드에 생성자와 세 setter를 구현해 요청값을 보관하는 것은 가능합니다. 래퍼에만 둔 타입은 이번 로더 구성에서 원래 에이전트에 보이지 않았습니다. 타입 가시성을 해결하더라도 API 19의 `KeyPairGeneratorSpec`으로 표현할 수 있는 RSA 파라미터와 원본 개인 키의 복호화 전용·패딩·다이제스트 제약은 범위가 다릅니다. 이전 API 19 대조에서는 같은 키로 서명까지 성공했습니다. 앱 안의 공급자가 요청을 번역해도 순정 키 저장소에 그 제약을 설정할 인터페이스가 없어 해당 요청을 거절해야 합니다. 이 조건에서 기존 초기화와 정책을 모두 보존하는 실앱 통합은 확인되지 않았습니다. [KitKat 빌더](https://developer.android.com/reference/android/security/KeyPairGeneratorSpec.Builder) · [Android Keymaster 버전별 기능](https://source.android.com/docs/security/features/keystore#history)
 
-기존 거절 요청으로 확인한 범위는 로그인 전 초기화와 실패 응답까지입니다. 이용 권한이 있는 계정의 성공 세션이 없어 로그인 이후의 실제 사용처(자격 증명, 기기 인증, 도서 DRM 등)는 미측정입니다.
+기존 거절 요청으로 확인한 범위는 로그인 전 초기화와 실패 응답까지입니다. 아래의 서재 기동 시험에서도 키 연산을 추적하지 않아 로그인 이후 키의 실제 사용처는 미측정입니다.
+
+**공식 API 24 앱의 서재 기동.** ARMv7 AVD에서 로그인 버튼을 누른 뒤 앱이 두 번 종료됐습니다. 두 크래시 모두 Chromium의 `gpu_info_collector_android.cc(193)`에서 EGL 초기화에 실패했고, 네이티브 스택에 `webview.apk`와 `SIGABRT`가 기록됐습니다. 당시 AVD는 `-gpu off`였고 게스트의 `ro.kernel.qemu.gles` 값은 0이었습니다.
+
+같은 AVD의 앱과 데이터를 유지하고 SDK Tools의 `tools/lib64`를 호스트 라이브러리 경로에 추가한 뒤 `-gpu swiftshader`로 재기동했습니다. 게스트가 보고한 실제 렌더러는 Mesa llvmpipe 기반 Android Emulator OpenGL ES Translator(ES 2.0)였고 `ro.kernel.qemu.gles`는 1이었습니다. 자격 증명을 다시 입력하지 않고 공식 런처에서 `SplashActivity → BookshelfActivity`로 전환했습니다. 밀리 프로세스에서 시스템 WebView가 로드됐고 관찰 구간에 같은 충돌은 0회였습니다. 이 결과는 API 24 공식 앱에 해당합니다.
 
 ```sh
 python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py --key-policy "$trace" |
