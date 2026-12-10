@@ -22,10 +22,15 @@ WATCH = {
     "javax.crypto.Cipher": {"init", "update", "doFinal", "wrap", "unwrap"},
     "java.security.Signature": {"initSign", "sign"},
 }
+# Concrete dependencies to compare with the pre-login KeyStoreAgent constructor.
+CONSUMERS_2143 = {
+    "kr.co.millie.eink.core.data.datasource.UserLocalDataSource": {"<init>", "getUserInfo"},
+    "kr.co.millie.eink.core.data.repository.user.UserRepositoryImpl": {"<init>", "getUserData", "login"},
+}
 EVENT = struct.Struct("<HIII")  # thread, method ID and action, CPU time, wall time
 
 
-def summarize(path):
+def summarize(path, include_consumers=False):
     with path.open("rb") as trace:
         selected = {}
         section = None
@@ -41,6 +46,7 @@ def summarize(path):
                 mid = int(number, 16)
                 if (owner.partition("$")[0] in AGENTS
                         or method in WATCH.get(owner, ())
+                        or (include_consumers and method in CONSUMERS_2143.get(owner, ()))
                         or (owner.startswith("kr.co.millie.") and method == "getUserInfoUseCase")
                         or (owner.endswith(".HiltViewModelFactory") and method == "create")):
                     selected[mid] = owner + "." + method
@@ -91,4 +97,7 @@ def summarize(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path)
-    summarize(parser.parse_args().trace)
+    parser.add_argument("--key-consumers", action="store_true",
+                        help="include 2.14.3 repository and local data source calls")
+    args = parser.parse_args()
+    summarize(args.trace, args.key_consumers)

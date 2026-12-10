@@ -271,6 +271,24 @@ python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py "$work/star
 
 재현 명령은 `bash revanced/experimental/kitkat2143/keystore/control/run.sh SERIAL`입니다. 각 API의 전용 에뮬레이터를 지정합니다. 지연 초기화 결과는 이 대조 앱에서만 확인했습니다. 원본 2.14.3.0에서 성공한 로그인 이후의 호출은 이용 권한이 확인된 시험 세션이 없어 미측정입니다. 기존 합성 거절 추적은 로그인 성공 이후에 대한 근거로 사용하지 않았습니다. [검증 코드](keystore/control/LazyKeyProbe.java)
 
+### 2.14.3 실제 앱에서 지연 초기화를 적용할 위치
+
+2026-12-10에 독립 키 대조 결과를 재사용하고 2.14.3 실제 앱의 생성자와 Hilt 팩토리 계약을 확인했습니다. `--dexposed-key-contract`는 원래 UI 호환 프로바이더에 선언 타입 조회와 Hilt 팩토리 예외 관찰을 추가합니다. 예외의 종류와 첫 스택 프레임만 기록하며, 키 관리자·팩토리의 인수와 결과를 바꾸지 않습니다. [진단 소스](wrapper/membership/KeyContractProvider.java)
+
+- **순정 API 19 신규 설치.** 진단 APK(SHA-256 `187c78d4ec8b38052a541162e90195b6288b7ea679615bd51469702fd13183fb`) 하나를 설치하고 원래 런처에서 실행했습니다. PID 1965에서 첫 Hilt 팩토리 예외는 `KeyStoreAgent.kt:50`의 `NoClassDefFoundError`였습니다. 재시도에서 `SavedStateHandleSupport.kt:89`의 소유자 키 예외가 발생했습니다. 로그인 화면 도달과 합성 요청 제출은 모두 0회였습니다.
+- **실제 주입 타입.** `AppModule.provideKeyStoreAgent(Context)`의 반환 타입은 `final`인 `kr.co.millie.core.crypto.KeyStoreAgent`이며 구현 인터페이스는 0개였습니다. `UserLocalDataSource`와 `UserRepositoryImpl`의 생성자는 이 구체 타입을 직접 받습니다. 독립 앱의 지연 초기화 객체나 `Provider<KeyStoreAgent>`를 팩토리 반환값에 대입하면 이 타입 계약을 만족하지 못합니다.
+- **로그인 전 호출.** 12월 9일에 확보한 공식 API 24 초기화 추적을 다시 집계했습니다. 추적 시작 후 54.525초에 키 관리자 생성자에 진입했고, 62.596초에 로컬 데이터 소스, 62.600초에 저장소의 생성자에 진입했습니다. 79.472초에 `UserRepositoryImpl.getUserData → UserLocalDataSource.getUserInfo`가 실행됐고, 93.083초에 로그인 액티비티가 생성됐습니다. 저장소 전체를 처음 조회할 때 생성하더라도 현재의 생성자 계약에서는 로그인 화면 이전에 키 관리자가 필요합니다. 시간은 프로파일링 오버헤드를 포함합니다.
+- **남은 조건.** 실제 키 연산까지 생성을 미루려면 키 관리자 내부 또는 키를 사용하는 두 클래스에서 키 획득 시점을 바꿀 수 있어야 합니다. 이 저장소에는 그 구현 소스가 없습니다. 현재 자료로는 실제 연산마다 원본 용도 제한을 검사하고 정책 실패를 두 호출부에서 어떻게 처리하는지 검증할 수 없어 지연 초기화를 실제 앱에 통합하지 않았습니다. 기존 API 24 합성 거절 경로에서 키 관리자가 호출되지 않았다는 관찰의 범위는 해당 제출 구간입니다.
+
+재현 시 `input_apk`에는 이 실험의 API 19 SQLCipher 기반 APK(`91ff79db…`)를 지정합니다. 추적 집계에는 기존 API 24 초기화·제출 파일을 각각 사용할 수 있습니다.
+
+```sh
+bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$morphe_jar" \
+    work/build-key-contract work/kitkat2143-key-contract.apk --dexposed-key-contract \
+    "$dexposed_aar" "$core_aar" "$savedstate_aar"
+python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py --key-consumers "$trace"
+```
+
 ### 같은 호환 모듈로 2.6부터 2.14.3까지 비교
 
 2026-12-09에 확보한 공식 배포 파일 10개를 순정 Android 4.4.2 ARMv7 에뮬레이터 두 대에 나눠 시험했습니다. 버전마다 기존 설치를 제거한 뒤 시험 APK 하나를 설치하고 MAIN/LAUNCHER로 시작했습니다. 10개 모두 원래 `SplashActivity`에서 시작했고 첫 기동 중 프로세스가 종료됐습니다. 로그인 액티비티 시작 0/10, 합성 자격 증명 제출 0회입니다. 2.9 배포 파일은 내부 버전이 2.8이고 코드도 220이지만 원본 해시가 달라 별도로 시험했습니다. 2.11.0.0과 2.14.1.0은 공식 주소를 다시 조회했을 때 HTTP 403이었습니다. [버전별 입력·시험 APK 해시와 결과](kitkat-startup-matrix.csv)

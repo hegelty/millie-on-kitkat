@@ -2,7 +2,7 @@
 set -euo pipefail
 usage() {
   echo "usage: build.sh INPUT_APK ANDROID_JAR BUILD_TOOLS MORPHE_JAR WORK_DIR OUTPUT_APK [LAUNCH_ACTIVITY_JAVA | MODE DEXPOSED_AAR [CORE_AAR SAVEDSTATE_AAR [SQLCIPHER_SO]]]" >&2
-  echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui, --dexposed-room, --dexposed-legacy" >&2
+  echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui, --dexposed-room, --dexposed-legacy, --dexposed-key-contract" >&2
   echo "--dexposed-legacy takes DEXPOSED_AAR for 2.6/2.7, plus SQLCIPHER_SO for 2.8/2.9." >&2
   echo "UI and Room modes require Core 1.13.0 and lifecycle-viewmodel-savedstate 2.8.1 AARs." >&2
   echo "Room mode: supply the verified API 19 SQLCIPHER_SO for 2.10, 2.12 or 2.13. For the 2.10 baseline omit it." >&2
@@ -11,7 +11,7 @@ usage() {
 case "${7:-}" in
   --dexposed-legacy) [[ $# == 8 || $# == 9 ]] || usage ;;
   --dexposed-room) [[ $# == 10 || $# == 11 ]] || usage ;;
-  --dexposed-ui) [[ $# == 10 ]] || usage ;;
+  --dexposed-ui|--dexposed-key-contract) [[ $# == 10 ]] || usage ;;
   --dexposed|--dexposed-startup|--dexposed-upper) [[ $# == 8 ]] || usage ;;
   *) (( $# == 6 || $# == 7 )) || usage ;;
 esac
@@ -73,7 +73,7 @@ if [ "$#" -ge 8 ]; then
   unzip -p "$aar" classes.jar > "$hook/bridge.jar"
   unzip -p "$aar" jni/armeabi/libdexposed.so > "$hook/libdexposed.so"
   use_ui_adapters=false
-  if [[ $7 == --dexposed-ui || $7 == --dexposed-room ]]; then use_ui_adapters=true; fi
+  if [[ $7 == --dexposed-ui || $7 == --dexposed-room || $7 == --dexposed-key-contract ]]; then use_ui_adapters=true; fi
   if [ "$7" != --dexposed ]; then
     javac --release 11 -cp "$morphe" -d "$work/host" "$src/AddLocaleProvider.java"
     java -cp "$morphe:$work/host" AddLocaleProvider "$work/original.xml" "$work/wrapper.xml" "$7"
@@ -87,6 +87,7 @@ if [ "$#" -ge 8 ]; then
   fi
   if [[ $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then sources+=("$src/membership/LegacyAppCompatProvider.java"); fi
   if [[ $use_ui_adapters == true ]]; then sources+=("$src/membership/UiCompatProvider.java" "$src/membership/KitKatNetworkWatcher.java"); fi
+  if [[ $7 == --dexposed-key-contract ]]; then sources+=("$src/membership/KeyContractProvider.java"); fi
   if [[ $7 == --dexposed-room ]]; then sources+=("$src/membership/RoomCompatProvider.java"); fi
   javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "$src/membership/LocaleHook.java" "${sources[@]}"
   jar cf "$hook/wrapper.jar" -C "$hook/classes" .
