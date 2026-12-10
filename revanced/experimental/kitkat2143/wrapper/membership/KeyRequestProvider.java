@@ -4,6 +4,7 @@ import android.content.Context;
 import android.util.Log;
 import com.taobao.android.dexposed.DexposedBridge;
 import com.taobao.android.dexposed.XC_MethodHook;
+import com.taobao.android.dexposed.XC_MethodReplacement;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.security.KeyStore;
@@ -24,6 +25,11 @@ public final class KeyRequestProvider extends UiCompatProvider {
         installed |= installIfPresent("KitKat default transport", () -> KitKatTransport.install(lookup));
         installed |= installIfPresent("Room tracker", () -> RoomCompatProvider.installTracker(lookup));
         installed |= installIfPresent("Glide resource loader", () -> KitKatGlideResources.install(lookup));
+        // In AppCompat 1.7.1 the helper's RippleDrawable veto only applies on API 21+.
+        // The calling ImageView still combines this result with its superclass's decision.
+        installed |= installIfPresent("AppCompat image rendering", () -> DexposedBridge.hookMethod(
+                lookup.loadClass("androidx.appcompat.widget.AppCompatImageHelper")
+                        .getDeclaredMethod("hasOverlappingRendering"), XC_MethodReplacement.returnConstant(true)));
         installed |= installIfPresent("key request contract", () -> observe(context, lookup));
         return installed;
     }

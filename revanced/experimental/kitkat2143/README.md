@@ -427,6 +427,21 @@ python3 keystore/summarize_trace.py --session --agent-calls "$trace"
 
 Glide 적용본 SHA-256은 `f97f5ab5c73bf7d44b041440d4d71297aa2654682ebf8535aafbde68798cbb16`입니다. 서명 항목을 제외하면 KitKat 기준 APK에서 달라진 기존 파일은 매니페스트 하나이고, 추가 파일은 프로바이더 DEX, 어댑터 DEX, ARMv7 Dexposed 라이브러리입니다. API 24 원본 대비 진단판은 매니페스트 변경과 진단 DEX 추가뿐입니다. 두 시험본의 서명을 각각 대상 API에서 검증했습니다. API 24 진단판 SHA-256은 `2b8a47d9f827c536bb972c95931a395648e0fc0a35b9a32e36f3d8113c4989d1`입니다. API 19의 Room 적용본은 `ac6929a8c0e76d003433b38756d5de88076be15be19aaabddbe08f70e943a350`입니다.
 
+### 2.14.3 로그인 화면 종료 비교
+
+`9afaec0`의 Glide 적용본(SHA-256 `f97f5ab5c73bf7d44b041440d4d71297aa2654682ebf8535aafbde68798cbb16`)과 공식 API 24 원본을 비로그인 전용 ARMv7 AVD에 각각 신규 설치했습니다. 원래 MAIN/LAUNCHER 시작 전부터 읽을 수 있는 logcat 버퍼 전체를 로컬 파일에 연속 수집했습니다. API 19는 main·system·events·radio, API 24는 여기에 crash·kernel이 포함됩니다. 기동 전후 `dmesg`와 `/proc/meminfo`도 수집했습니다. 아래 시간 차이는 같은 기기의 같은 PID에 속한 이벤트 기준입니다. 원시 로그는 로컬 시험 디렉터리에만 보관했습니다.
+
+| 빈 AVD, 앱 PID | 원래 런처에서 확인한 순서 |
+|---|---|
+| API 19, 이전과 같은 GPU off, Glide 적용본, 1338 | NCG가 가상 머신 감지 예외를 출력했습니다. 원래 로그인 폼의 세 컨트롤을 확인했습니다. 시스템의 `Displayed LoginActivity`에서 1.050초 뒤 앱의 백그라운드 스레드(TID 1465)가 자기 PID에 SIGKILL을 보냈습니다. |
+| API 19, GPU swiftshader, 같은 APK, 1315 | NCG 메시지 이후 메인 스레드에서 `AppCompatImageHelper.hasOverlappingRendering → NoClassDefFoundError: RippleDrawable`가 발생했습니다. 시스템의 `FATAL EXCEPTION: main`과 `am_crash`가 일치합니다. 2.710초 뒤 다른 앱 스레드에서 자기 PID에 SIGKILL을 보냈습니다. |
+| API 19, GPU swiftshader, AppCompat 수정본, 1734 | 같은 서명으로 다시 빌드해 신규 설치했습니다. RippleDrawable 크래시가 사라졌고 시스템이 원래 로그인 화면을 표시했습니다. NCG 가상 머신 감지 메시지로부터 7.410초, 로그인 표시로부터 1.880초 뒤 TID 1855에서 자기 PID에 SIGKILL을 보냈습니다. |
+| API 24, GPU swiftshader, 공식 서명 원본, 1449 | NCG SDK 초기화 기록이 있었고 위 가상 머신 감지 메시지는 관찰되지 않았습니다. 같은 프로세스의 로그인 폼을 60초 이상 관찰한 뒤 합성 요청을 1회 제출했습니다. 앱의 비밀번호 확인 토스트와 앱 UID의 TCP 송신 6,533바이트·수신 6,548바이트 증가를 확인했습니다. |
+
+2.14.3.0에 포함된 AppCompat 1.7.1 소스는 API 21 미만에서 이미지 헬퍼의 `hasOverlappingRendering()`이 true를 반환합니다. KitKat 실험판에서 이 분기를 복원했습니다. 상위 ImageView가 수행하는 superclass 판정은 원래대로 실행됩니다. 이 변경만 적용한 시험 APK의 SHA-256은 `3eff3df3c84988517b75e8e41a1868209100a8da974a825c9c2c23739a2cc79e`입니다. [AndroidX 1.7.1 소스 JAR](https://dl.google.com/dl/android/maven2/androidx/appcompat/appcompat/1.7.1/appcompat-1.7.1-sources.jar)
+
+GPU off 실행과 AppCompat 수정 실행은 모두 로그인 표시 후 종료됐습니다. 해당 PID의 미처리 Java 예외, `am_crash`, ANR, 네이티브 크래시 신호 또는 커널 저메모리 종료 기록은 발견되지 않았습니다. 두 실행의 종료 후 MemFree는 각각 296,724와 298,052 KiB였습니다. 백그라운드 스레드에서 SIGKILL을 보낸 사실과, 그 전에 NCG가 가상 머신을 감지했다는 사실은 각각 확인했습니다. 감지 예외를 받은 코드가 종료를 요청했다는 직접적인 호출 관계는 로그에 없습니다. API와 앱 서명도 달라 두 플랫폼의 차이를 하나의 원인으로 돌릴 수 없습니다. KitKat에서는 로그인 양식 유지 기준을 충족하지 못해 합성 제출 0건입니다.
+
 ### 같은 호환 모듈로 2.6부터 2.14.3까지 비교
 
 2026-12-09에 확보한 공식 배포 파일 10개를 순정 Android 4.4.2 ARMv7 에뮬레이터 두 대에 나눠 시험했습니다. 버전마다 기존 설치를 제거한 뒤 시험 APK 하나를 설치하고 MAIN/LAUNCHER로 시작했습니다. 10개 모두 원래 `SplashActivity`에서 시작했고 첫 기동 중 프로세스가 종료됐습니다. 로그인 액티비티 시작 0/10, 합성 자격 증명 제출 0회입니다. 2.9 배포 파일은 내부 버전이 2.8이고 코드도 220이지만 원본 해시가 달라 별도로 시험했습니다. 2.11.0.0과 2.14.1.0은 공식 주소를 다시 조회했을 때 HTTP 403이었습니다. [버전별 입력·시험 APK 해시와 결과](kitkat-startup-matrix.csv)
