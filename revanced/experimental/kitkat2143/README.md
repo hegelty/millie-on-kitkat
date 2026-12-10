@@ -21,6 +21,20 @@ python3 revanced/experimental/kitkat2143/verify_preview.py "$original" "$output"
 
 번들을 다시 만들려면 [네이티브 빌드 절차](native/README.md)로 `work/sqlcipher19`를 생성한 후 `python3 revanced/experimental/kitkat2143/build_preview.py work/sqlcipher19`를 실행합니다. 두 번의 독립 빌드에서 위 번들 체크섬을 확인했습니다.
 
+### 자체 시험 키로 2.14.3 진단 APK 빌드
+
+위 CLI 출력 파일을 이 문서의 2.14.3 래퍼 빌드에 사용할 때는 다음과 같이 설정합니다. `original`은 공식 APK, `output`은 바로 위 패치 명령의 결과입니다. 이전 시험 APK(`91ff79db…`)도 기존 명령으로 사용할 수 있습니다.
+
+```sh
+export MILLIE_2143_ORIGINAL_APK="$original"
+input_apk="$output"
+kitkat_baseline="$output"
+```
+
+래퍼는 공식 원본의 전체 SHA-256을 확인한 뒤 입력 APK의 비서명 항목 1,359개를 검사합니다. 매니페스트와 ARMv7 SQLCipher에는 API 19용 기대 해시를 사용하고, 나머지는 공식 원본과 대조합니다. 이어서 API 19 서명 검증을 통과해야 컴파일을 시작합니다. 이 검사는 빌드 호스트에서 실행됩니다.
+
+2026-12-10에 소스와 고정된 네이티브 입력으로 다시 만든 ReVanced 번들은 기존 번들과 바이트가 일치했습니다. 공식 APK에 이 번들을 적용하고 새 키로 서명한 입력과 기존 입력으로 각각 `--dexposed-key-request`를 빌드했습니다. 서로 다른 인증서로 서명한 최종 APK 두 개 및 앞서 기기에서 시험한 합성 ID 진단 APK(`eb57a943…`)의 비서명 항목 **1,362개가 모두 바이트 단위로 일치**했습니다. 새 결과의 최소 API는 19, 버전 코드는 232, 런처는 원래 `SplashActivity`였습니다. 서명이 없는 입력, 추가 항목이 있는 입력, AndroidX 버전 파일 한 개를 바꾸고 유효하게 서명한 입력은 각각 거절됐습니다. 이번 검증은 빌드 재현성까지이며 로그인 화면의 60초 유지와 실제 계정 사용은 미검증입니다.
+
 ### 최종 패치 결과의 기기 시험
 
 CLI가 서명한 시험 APK의 SHA-256은 `91ff79db47300926c8e6c3777e24912d38c655f449867a4963941f5f22899400`입니다. 다른 키로 서명하면 결과 APK의 해시는 달라집니다.
@@ -280,7 +294,7 @@ python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py "$work/star
 - **로그인 전 호출.** 12월 9일에 확보한 공식 API 24 초기화 추적을 다시 집계했습니다. 추적 시작 후 54.525초에 키 관리자 생성자에 진입했고, 62.596초에 로컬 데이터 소스, 62.600초에 저장소의 생성자에 진입했습니다. 79.472초에 `UserRepositoryImpl.getUserData → UserLocalDataSource.getUserInfo`가 실행됐고, 93.083초에 로그인 액티비티가 생성됐습니다. 저장소 전체를 처음 조회할 때 생성하더라도 현재의 생성자 계약에서는 로그인 화면 이전에 키 관리자가 필요합니다. 시간은 프로파일링 오버헤드를 포함합니다.
 - **남은 조건.** 실제 키 연산까지 생성을 미루려면 키 관리자 내부 또는 키를 사용하는 두 클래스에서 키 획득 시점을 바꿀 수 있어야 합니다. 이 저장소에는 그 구현 소스가 없습니다. 현재 자료로는 실제 연산마다 원본 용도 제한을 검사하고 정책 실패를 두 호출부에서 어떻게 처리하는지 검증할 수 없어 지연 초기화를 실제 앱에 통합하지 않았습니다. 기존 API 24 합성 거절 경로에서 키 관리자가 호출되지 않았다는 관찰의 범위는 해당 제출 구간입니다.
 
-재현 시 `input_apk`에는 이 실험의 API 19 SQLCipher 기반 APK(`91ff79db…`)를 지정합니다. 추적 집계에는 기존 API 24 초기화·제출 파일을 각각 사용할 수 있습니다.
+재현 시 `input_apk`에는 [자체 시험 키로 빌드한 API 19 입력](#자체-시험-키로-2143-진단-apk-빌드)이나 기존 시험 입력(`91ff79db…`)을 지정합니다. 추적 집계에는 기존 API 24 초기화·제출 파일을 각각 사용할 수 있습니다.
 
 ```sh
 bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$morphe_jar" \

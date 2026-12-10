@@ -7,6 +7,7 @@ usage() {
   echo "--dexposed-legacy takes DEXPOSED_AAR for 2.6/2.7, plus SQLCIPHER_SO for 2.8/2.9." >&2
   echo "UI and Room modes require Core 1.13.0 and lifecycle-viewmodel-savedstate 2.8.1 AARs." >&2
   echo "Room mode: supply the verified API 19 SQLCIPHER_SO for 2.10, 2.12 or 2.13. For the 2.10 baseline omit it." >&2
+  echo "For a locally signed 2.14.3 API 19 input, set MILLIE_2143_ORIGINAL_APK to the official APK." >&2
   exit 2
 }
 case "${7:-}" in
@@ -63,8 +64,13 @@ if [[ ${7:-} == --dexposed-legacy || ${7:-} == --dexposed-room ]]; then
   fi
 elif [[ ${7:-} == --policy-reference || ${7:-} == --agent-reference ]]; then
   echo "df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6  $apk" | sha256sum -c -
+elif [[ -n ${MILLIE_2143_ORIGINAL_APK:-} ]]; then
+  python3 "$src/../verify_preview.py" "$MILLIE_2143_ORIGINAL_APK" "$apk" --apksigner "$tools/apksigner"
 else
-  echo "91ff79db47300926c8e6c3777e24912d38c655f449867a4963941f5f22899400  $apk" | sha256sum -c -
+  echo "91ff79db47300926c8e6c3777e24912d38c655f449867a4963941f5f22899400  $apk" | sha256sum -c - || {
+    echo "Set MILLIE_2143_ORIGINAL_APK to verify a locally built API 19 input against the official APK." >&2
+    exit 2
+  }
 fi
 echo "21f8c7a3f92a809d1d0f1927e6cd132eb3c0b5cc044341f55a3892ae90254628  $morphe" | sha256sum -c -
 mkdir -p "$work"/{host,android,dex}
