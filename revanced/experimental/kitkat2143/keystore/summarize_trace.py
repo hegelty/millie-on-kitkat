@@ -27,6 +27,18 @@ CONSUMERS_2143 = {
     "kr.co.millie.eink.core.data.datasource.UserLocalDataSource": {"<init>", "getUserInfo"},
     "kr.co.millie.eink.core.data.repository.user.UserRepositoryImpl": {"<init>", "getUserData", "login"},
 }
+USER_STORAGE_TYPES = {
+    "kr.co.millie.eink.core.database.UserStorage",
+    "kr.co.millie.eink.core.database.dao.UserInfoDao",
+    "kr.co.millie.eink.core.database.dao.UserInfoDao_Impl",
+    "kr.co.millie.eink.core.database.entity.UserInfoEntity",
+}
+# Include driver calls only while the current thread is inside the user storage/DAO.
+SQL_READ_METHODS = {
+    "androidx.room.driver.SupportSQLiteConnection": {"prepare"},
+    "android.database.sqlite.SQLiteConnection": {"nativePrepareStatement", "executeForCursorWindow"},
+    "net.zetetic.database.sqlcipher.SQLiteConnection": {"nativePrepareStatement", "executeForCursorWindow"},
+}
 SESSION_ACTIVITIES = {
     "kr.co.millie.eink.bookshelf.BookshelfActivity",
     "kr.co.millie.eink.epub.EPubViewActivity",
@@ -35,11 +47,14 @@ AGENT_OPERATIONS = {agent + "." + op for agent in AGENTS for op in ("encrypt", "
 EVENT = struct.Struct("<HIII")  # thread, method ID and action, CPU time, wall time
 
 
-def summarize(path, include_consumers=False, include_policy=False, include_session=False, agent_calls=False):
+def summarize(path, include_consumers=False, include_policy=False, include_session=False, agent_calls=False,
+              user_storage=False):
     with path.open("rb") as trace:
         selected = {}
         method_names = {}
         operation_ids = set()
+        storage_ids = set()
+        sql_reads = {}
         section = None
         metadata = {}
         for line in trace:
@@ -55,10 +70,16 @@ def summarize(path, include_consumers=False, include_policy=False, include_sessi
                     method_names[mid] = owner + "." + method
                 if agent_calls and owner in AGENTS and method in ("encrypt", "decrypt"):
                     operation_ids.add(mid)
+                if user_storage and owner.partition("$")[0] in USER_STORAGE_TYPES:
+                    storage_ids.add(mid)
+                if user_storage and method in SQL_READ_METHODS.get(owner, ()):
+                    sql_reads[mid] = owner + "." + method
                 if (owner.partition("$")[0] in AGENTS
                         or (include_policy and owner == "android.security.keystore.KeyGenParameterSpec$Builder")
                         or (include_session and owner in SESSION_ACTIVITIES and method in {"onCreate", "onResume"})
                         or method in WATCH.get(owner, ())
+                        or (user_storage and (owner.partition("$")[0] in USER_STORAGE_TYPES
+                                              or owner.partition("$")[0] in CONSUMERS_2143))
                         or (include_consumers and method in CONSUMERS_2143.get(owner, ()))
                         or (owner.startswith("kr.co.millie.") and method == "getUserInfoUseCase")
                         or (owner.endswith(".HiltViewModelFactory") and method == "create")):
@@ -86,8 +107,9 @@ def summarize(path, include_consumers=False, include_policy=False, include_sessi
         mid, action = encoded & ~3, encoded & 3
         stack = stacks[tid]
         if action == 0:
-            if mid in selected or (agent_calls and stack and stack[-1] in operation_ids):
-                name = selected[mid] if mid in selected else method_names[mid]
+            driver_read = mid in sql_reads and any(p in storage_ids for p in stack)
+            if mid in selected or driver_read or (agent_calls and stack and stack[-1] in operation_ids):
+                name = selected.get(mid) or sql_reads.get(mid) or method_names[mid]
                 parents = tuple(selected[p] for p in stack if p in selected)
                 if (include_session and name in AGENT_OPERATIONS
                         and stack and stack[-1] not in selected):
@@ -122,5 +144,7 @@ if __name__ == "__main__":
                         help="include bookshelf/reader lifecycle and the immediate caller of agent encrypt/decrypt")
     parser.add_argument("--agent-calls", action="store_true",
                         help="include methods called directly by agent encrypt/decrypt (names only)")
+    parser.add_argument("--user-storage", action="store_true",
+                        help="include user repository, local data source, Room storage, DAO and entity method names")
     args = parser.parse_args()
-    summarize(args.trace, args.key_consumers, args.key_policy, args.session, args.agent_calls)
+    summarize(args.trace, args.key_consumers, args.key_policy, args.session, args.agent_calls, args.user_storage)

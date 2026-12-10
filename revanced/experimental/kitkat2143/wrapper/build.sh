@@ -95,7 +95,7 @@ if [ "$#" -ge 8 ]; then
   if [[ $7 == --dexposed-key-request ]]; then
     sources+=("$src/membership/KeyRequestProvider.java" "$src/membership/KitKatDecorContent.java"
               "$src/membership/KeyFailureActivity.java" "$src/membership/KitKatTransport.java"
-              "$src/membership/KitKatGlideResources.java")
+              "$src/membership/KitKatGlideResources.java" "$src/keyrequest/UserIdStorageProbe.java")
   fi
   if [[ $7 == --dexposed-room || $7 == --dexposed-key-request ]]; then sources+=("$src/membership/RoomCompatProvider.java"); fi
   javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "$src/membership/LocaleHook.java" "${sources[@]}"
@@ -124,7 +124,7 @@ else
   if [[ $activity == --policy-reference ]]; then activity="$src/platformprobe/reference/LaunchActivity.java"; fi
   if [[ $activity == --agent-reference ]]; then
     ref=$(mktemp -d "$work/reference.XXXXXXXX")
-    javac --release 8 -cp "$platform" -d "$ref/classes" "$src/keyrequest/reference/"*.java
+    javac --release 8 -cp "$platform" -d "$ref/classes" "$src/keyrequest/reference/"*.java "$src/keyrequest/UserIdStorageProbe.java"
     jar cf "$ref/activity.jar" -C "$ref/classes" .
     activity_input="$ref/activity.jar"
   else

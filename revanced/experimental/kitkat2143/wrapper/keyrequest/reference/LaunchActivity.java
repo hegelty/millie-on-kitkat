@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TreeSet;
 
 /** Diagnostic launcher for a fresh API 24 reference install with synthetic data only. */
 public final class LaunchActivity extends Activity {
@@ -25,6 +26,11 @@ public final class LaunchActivity extends Activity {
             try {
                 if (getIntent().getBooleanExtra("transportReference", false)) {
                     NetworkTransportReference.measure(this);
+                } else if (getIntent().getBooleanExtra("storageDeclarations", false)) {
+                    describeStorage();
+                } else if (getIntent().getBooleanExtra("syntheticStorage", false)) {
+                    Class<?> type = Class.forName("kr.co.millie.core.crypto.KeyStoreAgent", false, getClassLoader());
+                    UserIdStorageProbe.start(this, type.getConstructor(Context.class).newInstance(this));
                 } else {
                     run();
                 }
@@ -82,6 +88,30 @@ public final class LaunchActivity extends Activity {
             if (lower.contains("userid") || lower.contains("encrypt") || lower.contains("decrypt")) {
                 Log.i(TAG, "declaration " + name + "." + method.getName() + " argc=" + method.getParameterTypes().length);
             }
+        }
+    }
+
+    /** Declarations only. Do not instantiate the repository or open its user database. */
+    private void describeStorage() throws ClassNotFoundException {
+        String core = "kr.co.millie.eink.core.";
+        for (String name : new String[]{"data.repository.user.UserRepositoryImpl",
+                "data.datasource.UserLocalDataSource", "database.UserStorage",
+                "database.dao.UserInfoDao", "database.entity.UserInfoEntity"}) {
+            Class<?> type = Class.forName(core + name, false, getClassLoader());
+            Set<String> signatures = new TreeSet<>();
+            for (Method method : type.getDeclaredMethods()) {
+                String lower = method.getName().toLowerCase(Locale.ROOT);
+                if (!(lower.contains("user") || lower.contains("insert") || lower.contains("save")
+                        || lower.contains("update") || lower.contains("encrypt") || lower.contains("decrypt"))) continue;
+                StringBuilder signature = new StringBuilder(type.getSimpleName()).append('.')
+                        .append(method.getName()).append('(');
+                for (Class<?> parameter : method.getParameterTypes()) {
+                    if (signature.charAt(signature.length() - 1) != '(') signature.append(',');
+                    signature.append(parameter.getSimpleName());
+                }
+                signatures.add(signature.append(") -> ").append(method.getReturnType().getSimpleName()).toString());
+            }
+            for (String signature : signatures) Log.i(TAG, "storage declaration " + signature);
         }
     }
 }

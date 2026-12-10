@@ -442,6 +442,42 @@ Glide 적용본 SHA-256은 `f97f5ab5c73bf7d44b041440d4d71297aa2654682ebf8535aafb
 
 GPU off 실행과 AppCompat 수정 실행은 모두 로그인 표시 후 종료됐습니다. 해당 PID의 미처리 Java 예외, `am_crash`, ANR, 네이티브 크래시 신호 또는 커널 저메모리 종료 기록은 발견되지 않았습니다. 두 실행의 종료 후 MemFree는 각각 296,724와 298,052 KiB였습니다. 백그라운드 스레드에서 SIGKILL을 보낸 사실과, 그 전에 NCG가 가상 머신을 감지했다는 사실은 각각 확인했습니다. 감지 예외를 받은 코드가 종료를 요청했다는 직접적인 호출 관계는 로그에 없습니다. API와 앱 서명도 달라 두 플랫폼의 차이를 하나의 원인으로 돌릴 수 없습니다. KitKat에서는 로그인 양식 유지 기준을 충족하지 못해 합성 제출 0건입니다.
 
+### 2.14.3 사용자 ID 저장 경계
+
+**공식 앱의 읽기 경로.** 기존 API 24 공식 서명 앱의 비로그인 기동 추적(4,944,364개 레코드)을 `--user-storage`로 다시 분석했습니다. `UserRepositoryImpl.getUserData → UserLocalDataSource.getUserInfo → UserStorage.getUserInfoSuspend → UserInfoDao_Impl.getUserInfoSuspend`가 이어졌습니다. DAO의 조회 람다가 실행된 스레드에서 Room의 SQL 준비와 플랫폼 `android.database.sqlite.SQLiteConnection.executeForCursorWindow`도 확인했습니다. 앞선 로그인 세션에서는 저장소의 `decryptUserId`가 원래 키 관리자에 복호화를 요청했습니다.
+
+**쓰기 경로에서 확인한 범위.** 별도 API 24 진단판에서 `UserRepositoryImpl.saveUserData(UserInfoDto, Continuation)`, `UserLocalDataSource.saveUserInfo(UserInfoDto, Continuation)`, `UserStorage.saveUserInfo(UserInfoEntity, Continuation)`, DAO의 `insert`와 `insertSuspend` 선언을 확인했습니다. 기존 합성 로그인 거절 추적(1,030,367개 레코드)에는 로그인 호출이 있고 이 쓰기 메서드와 에이전트 암복호화 호출은 0회였습니다. 메서드 선언만으로 성공한 로그인에서의 호출 순서나 암호화 실패 시 상위 코드의 쓰기 차단 여부까지 확정할 수 없습니다.
+
+**실제 에이전트와 DAO로 수행한 합성 시험.** 빈 시험 AVD에서 앱에 포함된 `UserInfoDatabase`를 고정된 별도 DB 이름으로 열었습니다. 일반 계정 저장소와 분리된 이 DB에 원래 에이전트가 반환한 값을 넣은 합성 엔티티 한 건을 원래 DAO로 저장했습니다. 앱을 강제 종료하고 같은 진단 액티비티에서 DAO로 다시 읽었습니다. API 19에서는 순정 공급자가 요청을 거절하고 해당 별칭에 키가 없다는 기존 관찰 조건을 충족해야 실행됩니다. 비밀번호, 계정 토큰, 도서 데이터는 입력하지 않았습니다.
+
+| 동작 | API 24 원래 에이전트 | API 19 키 초기화 실패 |
+|---|---|---|
+| 신규 DB에 기록 후 DAO 조회 | PID 2364. 합성 ID와 다른 암호문을 저장하고 원래 ID로 복호화 | PID 2086. 암호화의 반환값이 합성 ID와 같았고 DAO에서 동일한 원문을 읽음 |
+| 프로세스 재시작 후 DAO 조회 | PID 2498. 기존 행의 암호문이 같은 합성 ID로 복호화됨 | PID 2235. 기존 행에서 같은 합성 ID를 읽음. 유효한 키로 복호화된 사례는 0건 |
+
+파일 검사 기능만 추가한 같은 서명의 진단판으로 기존 시험 DB를 다시 열고 닫은 뒤, 고정 합성 ID의 ASCII 바이트열을 해당 DB와 존재하는 WAL에서만 검색했습니다. **API 19(PID 2460)에서는 DB 본파일에 합성 ID 원문 바이트가 있었습니다.** API 24(PID 2640)에서는 기존 암호문이 다시 복호화됐고 DB 본파일에 해당 바이트열은 없었습니다. 두 경우 모두 닫은 뒤 WAL 파일이 없었습니다. 파일 검사 APK SHA-256은 API 19 `0c1be4d83e2461ba108b672e6198fdc07a15fe64a35235a67fb103ba59271a28`, API 24 `f5a2f1d8f145d79592c61e1da309cddf66d5424976d543a850fcb68166a654d0`입니다.
+
+따라서 키 관리자와 DAO 자체는 키 생성 실패 시 사용자 ID가 평문으로 보존되는 것을 막지 못합니다. 이 시험에서는 원래 DTO 저장 메서드를 호출하는 실제 계정 로그인 경로를 실행하지 않았습니다. 정상 로그인 성공 시 상위 저장 코드가 실패 반환값을 검사하는지는 미확인입니다. 실계정 ID를 읽거나 저장한 관찰로 해석해서는 안 됩니다.
+
+원본의 RSA 2048/F4 개인 키는 복호화 전용이며 허용 패딩은 PKCS1Padding, 다이제스트는 SHA-256·SHA-512입니다. 구형 사양으로 만든 키에 같은 UID가 서명할 수 있다는 기존 결과를 유지합니다. 키의 직접 소비자로 확인한 코드는 사용자 저장소의 ID 복호화 메서드입니다. Room DAO에서는 사용자 레코드의 저장·조회를 확인했습니다. 기존의 같은 EPUB 재열기·복귀에서 에이전트 호출 0회였고, 최초 다운로드·다른 콘텐츠·네이티브 DRM의 키 소비 여부는 여전히 미확인입니다. NCG의 기동 중 예외와 사용자 ID용 키 사이의 호출 증거도 발견하지 못했습니다.
+
+진단은 앞 절의 빌드 모드와 전용 빈 AVD를 사용합니다. 각 기기에서 첫 실행 후 `adb -s "$serial" logcat -d -s MillieIdStorage:I`로 `reopen=false`와 파일 검사 완료를 확인한 뒤 강제 종료합니다. 같은 데이터로 재시작해 결과를 비교합니다. `reopen=true`인 경우에만 영속성 결과로 집계합니다.
+
+```sh
+# API 19 / --dexposed-key-request
+adb -s "$api19" shell am start -n kr.co.millie.eink/me.hegelty.kitkatwrapper.KeyFailureActivity --ez syntheticStorage true
+adb -s "$api19" shell am force-stop kr.co.millie.eink
+adb -s "$api19" shell am start -n kr.co.millie.eink/me.hegelty.kitkatwrapper.KeyFailureActivity --ez syntheticStorage true
+
+# API 24 / --agent-reference
+adb -s "$api24" shell am start -n kr.co.millie.eink/me.hegelty.kitkatwrapper.LaunchActivity --ez syntheticStorage true
+adb -s "$api24" shell am force-stop kr.co.millie.eink
+adb -s "$api24" shell am start -n kr.co.millie.eink/me.hegelty.kitkatwrapper.LaunchActivity --ez syntheticStorage true
+python3 keystore/summarize_trace.py --user-storage --session "$trace"
+```
+
+쓰기·재조회에 사용한 APK SHA-256은 API 19 `db6e465952ed59685a19d64328d49e2492cb3d80b535d1f939e655b5ec0b2500`, API 24 `d45279fe8bb5b03872b83145e8d7cb98391b139057cda4ae2a0287550865b4f8`입니다.
+
 ### 같은 호환 모듈로 2.6부터 2.14.3까지 비교
 
 2026-12-09에 확보한 공식 배포 파일 10개를 순정 Android 4.4.2 ARMv7 에뮬레이터 두 대에 나눠 시험했습니다. 버전마다 기존 설치를 제거한 뒤 시험 APK 하나를 설치하고 MAIN/LAUNCHER로 시작했습니다. 10개 모두 원래 `SplashActivity`에서 시작했고 첫 기동 중 프로세스가 종료됐습니다. 로그인 액티비티 시작 0/10, 합성 자격 증명 제출 0회입니다. 2.9 배포 파일은 내부 버전이 2.8이고 코드도 220이지만 원본 해시가 달라 별도로 시험했습니다. 2.11.0.0과 2.14.1.0은 공식 주소를 다시 조회했을 때 HTTP 403이었습니다. [버전별 입력·시험 APK 해시와 결과](kitkat-startup-matrix.csv)

@@ -21,6 +21,9 @@ public final class KeyFailureActivity extends Activity {
                 Class<?> key = Class.forName("kr.co.millie.core.crypto.KeyStoreAgent", false, getClassLoader());
                 Object agent = key.getConstructor(Context.class).newInstance(this);
                 if (!KeyRequestProvider.refusedMissingEntry) throw new IllegalStateException("Expected provider refusal");
+                if (getIntent().getBooleanExtra("syntheticStorage", false)) {
+                    UserIdStorageProbe.start(this, agent);
+                }
                 measure(key.getMethod("encrypt", String.class), agent, "fixture-account-id-2143");
                 measure(key.getMethod("decrypt", String.class), agent, "AA==");
                 Log.i("MillieKeyFailure", "entry count unchanged=" + (store.size() == before));
