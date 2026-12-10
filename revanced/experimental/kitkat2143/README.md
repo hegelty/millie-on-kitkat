@@ -289,6 +289,19 @@ bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$morphe_jar
 python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py --key-consumers "$trace"
 ```
 
+### 2.14.3 키 관리자 내부의 초기화 계약
+
+2026-12-10에 `--dexposed-key-contract`로 빌드한 진단 APK(SHA-256 `64e85c11d9e40be3bf222e6acafac964e802a8d92e97a6b3697e5c2b43140b77`)를 빈 Android 4.4.2 ARMv7 에뮬레이터에 설치하고 원래 런처로 시작했습니다. PID 1220에서 앱이 정의한 두 타입의 선언을 리플렉션으로 조회했습니다. 수집 범위는 선언 타입·수식어·호출 형태이며 필드 값, 키, 연산 인수와 반환 데이터는 읽지 않았습니다. [진단 코드](wrapper/membership/KeyContractProvider.java)
+
+| 실제 선언 | 순정 API 19에서 관찰한 형태 |
+|---|---|
+| `KeyStoreAgent` 생성자 | 공개 `(Context)` 1개 |
+| `KeyStoreAgent` 메서드 | 공개 final `encrypt(String): String`, `decrypt(String): String`. 정적 합성 메서드 2개는 각각 boolean 또는 `KeyStore.Entry`를 받아 void를 반환 |
+| `KeyStoreAgent` 필드 | 8개 모두 정적. final 필드는 String 3개, int 2개, Companion 1개. 나머지는 private boolean 1개와 private `KeyStore.Entry` 1개 |
+| Companion | private 무인자 생성자 및 공개 `(DefaultConstructorMarker)` 생성자. 공개 final `init(Context): void` 1개. 선언 필드 0개 |
+
+기존 API 24 최초 실행·재시작 추적에서 모두 Companion 초기화 중 상태 갱신 호출, 키 저장소 항목 조회, 항목 전달 호출이 순서대로 나타났습니다. 호출 인수와 반환값을 수집하지 않아 상태 값의 의미, 항목 조회가 실패했을 때의 상태, 동시에 접근하는 호출자가 그 상태를 어떻게 해석하는지는 이 순서만으로 확정할 수 없습니다. API 19에서 이 진단 APK의 첫 Hilt 실패는 다시 `Companion.init(KeyStoreAgent.kt:50)`의 `NoClassDefFoundError`였습니다. 실제 앱의 초기화와 암호 연산 동작은 이 시험에서 변경하지 않았습니다.
+
 ### 같은 호환 모듈로 2.6부터 2.14.3까지 비교
 
 2026-12-09에 확보한 공식 배포 파일 10개를 순정 Android 4.4.2 ARMv7 에뮬레이터 두 대에 나눠 시험했습니다. 버전마다 기존 설치를 제거한 뒤 시험 APK 하나를 설치하고 MAIN/LAUNCHER로 시작했습니다. 10개 모두 원래 `SplashActivity`에서 시작했고 첫 기동 중 프로세스가 종료됐습니다. 로그인 액티비티 시작 0/10, 합성 자격 증명 제출 0회입니다. 2.9 배포 파일은 내부 버전이 2.8이고 코드도 220이지만 원본 해시가 달라 별도로 시험했습니다. 2.11.0.0과 2.14.1.0은 공식 주소를 다시 조회했을 때 HTTP 403이었습니다. [버전별 입력·시험 APK 해시와 결과](kitkat-startup-matrix.csv)
