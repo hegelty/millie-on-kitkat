@@ -27,12 +27,18 @@ CONSUMERS_2143 = {
     "kr.co.millie.eink.core.data.datasource.UserLocalDataSource": {"<init>", "getUserInfo"},
     "kr.co.millie.eink.core.data.repository.user.UserRepositoryImpl": {"<init>", "getUserData", "login"},
 }
+SESSION_ACTIVITIES = {
+    "kr.co.millie.eink.bookshelf.BookshelfActivity",
+    "kr.co.millie.eink.epub.EPubViewActivity",
+}
+AGENT_OPERATIONS = {agent + "." + op for agent in AGENTS for op in ("encrypt", "decrypt")}
 EVENT = struct.Struct("<HIII")  # thread, method ID and action, CPU time, wall time
 
 
-def summarize(path, include_consumers=False, include_policy=False):
+def summarize(path, include_consumers=False, include_policy=False, include_session=False):
     with path.open("rb") as trace:
         selected = {}
+        method_names = {}
         section = None
         metadata = {}
         for line in trace:
@@ -44,8 +50,11 @@ def summarize(path, include_consumers=False, include_policy=False):
             elif section == "*methods":
                 number, owner, method = line.split("\t")[:3]
                 mid = int(number, 16)
+                if include_session:
+                    method_names[mid] = owner + "." + method
                 if (owner.partition("$")[0] in AGENTS
                         or (include_policy and owner == "android.security.keystore.KeyGenParameterSpec$Builder")
+                        or (include_session and owner in SESSION_ACTIVITIES and method in {"onCreate", "onResume"})
                         or method in WATCH.get(owner, ())
                         or (include_consumers and method in CONSUMERS_2143.get(owner, ()))
                         or (owner.startswith("kr.co.millie.") and method == "getUserInfoUseCase")
@@ -76,6 +85,9 @@ def summarize(path, include_consumers=False, include_policy=False):
         if action == 0:
             if mid in selected:
                 parents = tuple(selected[p] for p in stack if p in selected)
+                if (include_session and selected[mid] in AGENT_OPERATIONS
+                        and stack and stack[-1] not in selected):
+                    parents += (method_names[stack[-1]],)
                 key = selected[mid], parents
                 counts[key] += 1
                 first[key] = min(wall_us, first.get(key, wall_us))
@@ -102,5 +114,7 @@ if __name__ == "__main__":
                         help="include 2.14.3 repository and local data source calls")
     parser.add_argument("--key-policy", action="store_true",
                         help="include spec builder calls and their observed ancestors (no values)")
+    parser.add_argument("--session", action="store_true",
+                        help="include bookshelf/reader lifecycle and the immediate caller of agent encrypt/decrypt")
     args = parser.parse_args()
-    summarize(args.trace, args.key_consumers, args.key_policy)
+    summarize(args.trace, args.key_consumers, args.key_policy, args.session)

@@ -269,7 +269,7 @@ python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py "$work/star
 | 지연 초기화 | 생성자가 성공했고 별칭이 없었습니다. 첫 암호화와 복호화 모두 거절했습니다. 별도로 생성한 기존 RSA 키가 있어도 거절했습니다. | 생성 후 별칭이 없었습니다. 빈 저장소에서 복호화를 거절했고 첫 공개키 암호화 때 키가 생겼습니다. 합성 평문 3바이트를 복원했습니다. |
 | 실패 처리 | 시스템 정책 검사에서 연산 전에 거절했습니다. | 정책을 만족하는 키로도 패딩이 잘못된 합성 암호문을 거절했습니다. 같은 객체로 키 삭제 후 복호화를 요청하자 재생성 없이 실패했습니다. 같은 별칭에 용도가 더 넓은 구형 RSA 키를 넣자 암호화·복호화 모두 거절했습니다. |
 
-재현 명령은 `bash revanced/experimental/kitkat2143/keystore/control/run.sh SERIAL`입니다. 각 API의 전용 에뮬레이터를 지정합니다. 지연 초기화 결과는 이 대조 앱에서만 확인했습니다. 원본 2.14.3.0에서 성공한 로그인 이후의 호출은 이용 권한이 확인된 시험 세션이 없어 미측정입니다. 기존 합성 거절 추적은 로그인 성공 이후에 대한 근거로 사용하지 않았습니다. [검증 코드](keystore/control/LazyKeyProbe.java)
+재현 명령은 `bash revanced/experimental/kitkat2143/keystore/control/run.sh SERIAL`입니다. 각 API의 전용 에뮬레이터를 지정합니다. 지연 초기화 결과는 이 대조 앱에서만 확인했습니다. 원본의 로그인 이후 호출은 별도로 [로그인 세션 추적](#2143-로그인-세션의-키-사용)에서 측정했습니다. [검증 코드](keystore/control/LazyKeyProbe.java)
 
 ### 2.14.3 실제 앱에서 지연 초기화를 적용할 위치
 
@@ -357,7 +357,7 @@ API 24 빌더의 기본값에는 무작위 암호화 요구와 미지정 attesta
 
 **호환성 판단.** 앱 코드에 생성자와 세 setter를 구현해 요청값을 보관하는 것은 가능합니다. 래퍼에만 둔 타입은 이번 로더 구성에서 원래 에이전트에 보이지 않았습니다. 타입 가시성을 해결하더라도 API 19의 `KeyPairGeneratorSpec`으로 표현할 수 있는 RSA 파라미터와 원본 개인 키의 복호화 전용·패딩·다이제스트 제약은 범위가 다릅니다. 이전 API 19 대조에서는 같은 키로 서명까지 성공했습니다. 앱 안의 공급자가 요청을 번역해도 순정 키 저장소에 그 제약을 설정할 인터페이스가 없어 해당 요청을 거절해야 합니다. 이 조건에서 기존 초기화와 정책을 모두 보존하는 실앱 통합은 확인되지 않았습니다. [KitKat 빌더](https://developer.android.com/reference/android/security/KeyPairGeneratorSpec.Builder) · [Android Keymaster 버전별 기능](https://source.android.com/docs/security/features/keystore#history)
 
-기존 거절 요청으로 확인한 범위는 로그인 전 초기화와 실패 응답까지입니다. 아래의 서재 기동 시험에서도 키 연산을 추적하지 않아 로그인 이후 키의 실제 사용처는 미측정입니다.
+기존 거절 요청으로 확인한 범위는 로그인 전 초기화와 실패 응답까지입니다. 아래의 서재 기동 시험은 WebView 복구를 확인했으며, 후속 [로그인 세션 추적](#2143-로그인-세션의-키-사용)에서 키 관리자 호출을 측정했습니다.
 
 **공식 API 24 앱의 서재 기동.** ARMv7 AVD에서 로그인 버튼을 누른 뒤 앱이 두 번 종료됐습니다. 두 크래시 모두 Chromium의 `gpu_info_collector_android.cc(193)`에서 EGL 초기화에 실패했고, 네이티브 스택에 `webview.apk`와 `SIGABRT`가 기록됐습니다. 당시 AVD는 `-gpu off`였고 게스트의 `ro.kernel.qemu.gles` 값은 0이었습니다.
 
@@ -371,6 +371,27 @@ bash revanced/experimental/kitkat2143/wrapper/build.sh "$original2143" "$android
 ```
 
 API 24 진단판은 빈 시험 AVD에 설치하고 진단 런처를 한 번 실행합니다. `MilliePolicyRef` 태그에는 키 정책만 출력합니다. 로그인 이후 관찰은 별도로 공식 서명 원본에서 진행합니다.
+
+### 2.14.3 로그인 세션의 키 사용
+
+2026-12-10에 순정 API 24 ARMv7 AVD의 공식 서명 APK에서 로그인된 앱을 관찰했습니다. 사용자 ID 복호화는 서재를 여는 과정에서 실제로 실행됐습니다. 앱 데이터와 기존 AndroidKeyStore 항목을 유지하고 표준 ART 메서드 추적으로 같은 스레드의 호출 관계를 확인했습니다. 세 파일 모두 듀얼 클록, 버퍼 초과 없음, 레코드 수 검사를 통과했습니다. 시간은 각 추적 시작 기준이며 프로파일러 부하가 포함됩니다.
+
+| 구간 | 화면 및 추적 범위 | 키 관리자와 암호 연산 |
+|---|---|---|
+| 사용 중이던 EPUB 화면으로 복귀 | 홈으로 나간 뒤 원래 런처로 기존 태스크를 다시 전경에 표시. PID 1243, 23.96초, 899,699개 레코드. `EPubViewActivity.onResume` 1회 | 에이전트 메서드 0회, 관찰 대상 Java `Cipher` 메서드 0회 |
+| 로그인 상태로 프로세스 재기동 | 원래 런처에서 서재까지. PID 1742, 190.07초, 7,649,478개 레코드. `BookshelfActivity.onCreate` 129.18초 | 기존 키 항목 조회 1회, 키쌍 생성 0회. `KeyStoreAgent.decrypt` 1회, `encrypt` 0회 |
+| 서재에서 같은 EPUB 다시 열기 | 같은 PID 1742, 127.35초, 3,468,411개 레코드. `EPubViewActivity.onCreate`와 `onResume` 각각 1회 | 에이전트 메서드 0회, 관찰 대상 Java `Cipher` 메서드 0회 |
+
+재기동 추적에서 Hilt가 키 관리자를 생성했고, 55.53초에 Companion 초기화 중 `KeyStore.getEntry`가 호출됐습니다. 이후 79.53초에 `UserRepositoryImpl.decryptUserId → KeyStoreAgent.decrypt`가 직접 이어졌습니다. 이 호출 안에서 79.83초에 `Cipher.init`이 오버로드 사이에 위임했고, 80.83초에 `Cipher.doFinal`에 한 번 진입해 정상 복귀했습니다. 에이전트의 `decrypt`와 저장소의 `decryptUserId`도 각각 정상 복귀했습니다. 같은 추적에 나온 다른 `Cipher.doFinal` 두 건은 에이전트 호출 밖에 있었습니다.
+
+따라서 키 준비를 첫 사용까지 지연해도, 로그인된 앱이 서재에 도달하려면 실제 사용자 ID 복호화를 처리해야 합니다. 위 두 EPUB 구간은 이미 이용 중이던 같은 책에서 관찰한 결과입니다. 최초 다운로드, 다른 콘텐츠, 네이티브 DRM 내부 동작 및 로그인 자격 증명 제출 시점의 키 사용은 이 실험 범위 밖입니다. 기록에는 메서드명·시각·횟수만 사용했습니다. 계정 식별자, 인수·반환값, 별칭, 키, 책 제목과 본문은 수집하지 않았습니다.
+
+```sh
+python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py \
+    --key-consumers --session "$trace"
+```
+
+`--session`은 서재·EPUB 액티비티의 생성과 복귀, 에이전트 암복호화 메서드를 직접 호출한 관리 코드 메서드를 표시합니다. 복귀와 책 열기는 `am profile start`로 동작 직전부터 기록했고, 프로세스 재기동은 원래 런처의 `--start-profiler`를 사용했습니다. `am profile stop` 후 파일 쓰기가 끝난 다음 분석했습니다.
 
 ### 같은 호환 모듈로 2.6부터 2.14.3까지 비교
 
