@@ -289,6 +289,33 @@ python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py "$work/star
 
 작업 공간의 Java·Kotlin 소스와 로컬 Git 이력, GitHub 기본 브랜치 코드 검색에서 2.12·2.13의 `kr.co.millie.eink.common`과 2.14.3의 `kr.co.millie.core.crypto`에 속한 키 관리자를 조사했습니다. 이 범위에서 복호화를 호출하는 밀리 소스는 찾지 못했습니다. 키의 용도를 판단하려면 호출부에서 암호문을 어디서 읽고 복호화 결과를 어디에 전달하는지 확인해야 합니다.
 
+### AppCompat 1.4.1의 2.6~2.9 신규 설치
+
+2026-12-10에 공식 배포 파일 네 개에 `--dexposed-legacy`를 적용해 각각 순정 Android 4.4.2 ARMv7에 단독 신규 설치했습니다. 원래 MAIN/LAUNCHER인 `SplashActivity`에서 drawable, ViewCompat 인셋, AppCompat decor 인셋 훅을 각각 등록했습니다. 네 프로세스 모두 ViewCompat의 API 19 분기를 실행했고 AppCompat 창에 FitWindows 콜백을 등록했습니다.
+
+네 버전의 다음 첫 종료 원인은 `UserViewModel$Companion$Factory$1.create(UserViewModel.kt:217) → KeyStoreAgent.<init> → KeyStoreAgent$Companion.init(KeyStoreAgent.kt:50)` 경로의 `NoClassDefFoundError: android.security.keystore.KeyGenParameterSpec$Builder`였습니다. 원래 로그인 화면 도달 및 합성 요청 제출은 모두 0회였습니다.
+
+| 공식 파일 버전 | 앱 PID | 설치한 단일 APK SHA-256 |
+|---|---:|---|
+| 2.6.0.0 | 1256 | `b345fdac4806dcfd9d32eba117cc8170c66b0a5e9f27ef5def143184fb8c9791` |
+| 2.7.0.0 | 1551 | `2cf0c01daaf605775c4cd5f852ad2037400e3babeb770135d0063fb1adcc70f7` |
+| 2.8.0.0 | 1268 | `ab18499e111d9cbc002185765c518ddde081c048eb5b43c4274a9d7fc04ebeb7` |
+| 2.9.0.0 | 1571 | `26f24a13633c49579cd80a4a4e5b44d080230718d775cef1fb15e235dea7ce4e` |
+
+별도 2.6 진단 실행(PID 1842, APK SHA-256 `84f4f887b7bd3a1fd3bb8a3846a6c29078ce53d4eb7e41403b7dfaa5499424a3`)에서는 같은 등록 함수로 신형 로케일 메서드와 네트워크 감시기를 먼저 조회했습니다. 각각 `NoSuchMethodException`과 `ClassNotFoundException`이 발생한 뒤에도 세 UI 훅이 모두 설치됐고 FitWindows 콜백 등록까지 실행됐습니다.
+
+2.9 배포 파일의 내부 버전은 2.8.0.0입니다. 빌더는 공식 입력 파일의 해시로 둘을 구분합니다. 2.8·2.9에는 이전 대조와 동일한 API 19 SQLCipher를 사용했습니다. 2.6·2.7은 원본 SQLCipher를 사용했습니다. 이 프로필은 내장 AndroidX Core 1.8.0과 AppCompat 1.4.1의 클래스에 등록하며 별도의 AndroidX 어댑터 DEX를 넣지 않습니다.
+
+```sh
+for version in 2.6.0.0 2.7.0.0 2.8.0.0 2.9.0.0; do
+    sql=()
+    case "$version" in 2.8.0.0|2.9.0.0) sql+=("$sqlcipher_so");; esac
+    bash "$wrapper/build.sh" "$originals/millie-app-$version.apk" \
+        "$android_jar" "$build_tools" "$morphe_jar" "work/build-$version" \
+        "work/kitkat-legacy-$version.apk" --dexposed-legacy "$dexposed_aar" "${sql[@]}"
+done
+```
+
 ### 2.10·2.12·2.13의 Room 수정 후 신규 설치
 
 `--dexposed-room`은 공식 2.10.0.0·2.12.0.0·2.13.0.0 APK에 적용하는 실험 모드입니다. API 19에서 Room 2.7.2의 `TriggerBasedInvalidationTracker.configureConnection`에 전달된 SupportSQLite 연결만 다룹니다. 해당 DB에서 `PRAGMA query_only`가 열을 반환하면 Room의 원래 처리를 사용합니다. 열이 없으면 이 메서드가 준비하는 해당 조회에 한해 `SupportSQLiteDatabase.isReadOnly()`의 값을 한 행으로 돌려줍니다. 이후 임시 테이블과 변경 감시 초기화는 원래 Room 코드가 수행합니다. [구현](wrapper/membership/RoomCompatProvider.java)

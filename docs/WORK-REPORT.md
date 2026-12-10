@@ -60,6 +60,8 @@ CI는 공개 Manager 피드에서 번들을 받고 밀리 공식 URL에서 원�
 | 2.10·2.12·2.13·2.14.0·2.14.2 | 최소 API를 내린 시험본 모두 AppCompat의 `Locale.toLanguageTag()` 호출에서 종료됐다. 원본 라이브러리 해시가 일치하는 후보에는 API 19용 SQLCipher도 적용했다. |
 | 2.14.3.0 | 패키지 `kr.co.millie.eink`, 코드 232, 최소 API 23, 대상 API 31이다. 원본과 KitKat 시험본의 결과는 아래와 같다. |
 
+**2.6~2.9의 AppCompat 1.4.1 후속 시험.** 버전별 단일 APK를 순정 KitKat에 각각 새로 설치했다. 네 버전 모두 drawable 및 인셋 경로를 통과했고, 로그인 전에 사용자 ViewModel이 키 관리자를 생성하며 API 23 빌더 누락으로 종료됐다. [버전별 APK 해시와 재현 방법](../revanced/experimental/kitkat2143/README.md#appcompat-141의-2629-신규-설치)
+
 **2.10·2.12·2.13의 후속 시험.** Room 2.7.2가 KitKat에서 지원하지 않는 `PRAGMA query_only`를 읽을 때 실제 DB의 읽기 전용 여부를 전달했다. 세 버전 모두 순정 API 19 신규 설치 후 원래 런처에서 변경 감시기 초기화를 통과했다. 2.10은 SQLCipher의 `sigfillset` 누락으로 종료됐고, 2.12·2.13은 키 저장소의 API 23 빌더에서 종료됐다. 로그인 제출은 0회였다. [기기별 결과와 빌드 방법](../revanced/experimental/kitkat2143/README.md#210212213의-room-수정-후-신규-설치)
 
 **API 19 키 저장소 대조.** 순정 KitKat의 독립 시험 앱에서 AndroidKeyStore에 RSA 2048비트 키를 생성했다. 앱을 강제 종료한 뒤에도 같은 키로 이전 합성 암호문을 복호화했다. 새 에뮬레이터에서 반복한 결과도 같았고, 다른 개인키로 16회 시도했을 때 모두 복호화 예외가 발생했다. 같은 개인키로 서명은 가능했다. API 24에서 관찰한 밀리 키는 시스템이 복호화 용도로 제한한다. 이 차이 때문에 API 19 키 생성 구현의 실제 앱 통합은 보류했다. [시험 코드와 실측 결과](../revanced/experimental/kitkat2143/README.md#독립-앱의-api-19-rsa-키-대조)

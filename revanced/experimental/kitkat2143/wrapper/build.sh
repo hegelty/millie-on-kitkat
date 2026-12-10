@@ -2,12 +2,14 @@
 set -euo pipefail
 usage() {
   echo "usage: build.sh INPUT_APK ANDROID_JAR BUILD_TOOLS MORPHE_JAR WORK_DIR OUTPUT_APK [LAUNCH_ACTIVITY_JAVA | MODE DEXPOSED_AAR [CORE_AAR SAVEDSTATE_AAR [SQLCIPHER_SO]]]" >&2
-  echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui, --dexposed-room" >&2
+  echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui, --dexposed-room, --dexposed-legacy" >&2
+  echo "--dexposed-legacy takes DEXPOSED_AAR for 2.6/2.7, plus SQLCIPHER_SO for 2.8/2.9." >&2
   echo "UI and Room modes require Core 1.13.0 and lifecycle-viewmodel-savedstate 2.8.1 AARs." >&2
   echo "Room mode: supply the verified API 19 SQLCIPHER_SO for 2.10, 2.12 or 2.13. For the 2.10 baseline omit it." >&2
   exit 2
 }
 case "${7:-}" in
+  --dexposed-legacy) [[ $# == 8 || $# == 9 ]] || usage ;;
   --dexposed-room) [[ $# == 10 || $# == 11 ]] || usage ;;
   --dexposed-ui) [[ $# == 10 ]] || usage ;;
   --dexposed|--dexposed-startup|--dexposed-upper) [[ $# == 8 ]] || usage ;;
@@ -25,24 +27,37 @@ if [ "$dest" = "$apk" ]; then
   echo "Choose a separate APK output path" >&2
   exit 2
 fi
-if [[ ${7:-} == --dexposed-room ]]; then
+sqlcipher=
+if [[ ${7:-} == --dexposed-legacy || ${7:-} == --dexposed-room ]]; then
   profile=$(python3 "$src/../../../compatibility.py" "$apk") || { echo "Unknown official APK" >&2; exit 2; }
   release=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["release"])' <<< "$profile")
-  case "$release" in
-    2.10.0.0) ;; # Also allow the Room-only baseline.
-    2.12.0.0|2.13.0.0) [[ $# == 11 ]] || usage ;;
-    *) echo "Expected official 2.10, 2.12 or 2.13 APK" >&2; exit 2 ;;
-  esac
-  if [[ $# == 11 ]]; then
-    sqlcipher=$(realpath "${11}")
-    digest=$(sha256sum "$sqlcipher")
-    case "$release:${digest%% *}" in
-      *:76899bc06cbc4e57b282cf3ade340b9f6fa6809db6e97312992711518db3954f) ;;
-      2.10.0.0:09f9a7925c1b515b701b6a2e02d0574171a2e4a426c709c7d05573c89fb2536d) ;;
-      2.10.0.0:3015da4cff7e0075096ed86ce09b11143a66c17f41b19a352de558ab9ea51c93) ;;
-      2.10.0.0:0a17acdbf85c6814d66b1029eb2c387415020235dfcd679d21c6269a3d91fdfa) ;;
-      *) echo "Unrecognized SQLCipher build for $release" >&2; exit 2 ;;
+  if [[ $7 == --dexposed-legacy ]]; then
+    case "$release" in
+      2.6.0.0|2.7.0.0) [[ $# == 8 ]] || usage ;;
+      2.8.0.0|2.9.0.0)
+        [[ $# == 9 ]] || usage
+        sqlcipher=$(realpath "$9")
+        echo "76899bc06cbc4e57b282cf3ade340b9f6fa6809db6e97312992711518db3954f  $sqlcipher" | sha256sum -c -
+        ;;
+      *) usage ;;
     esac
+  else
+    case "$release" in
+      2.10.0.0) ;; # Also allow the Room-only baseline.
+      2.12.0.0|2.13.0.0) [[ $# == 11 ]] || usage ;;
+      *) echo "Expected official 2.10, 2.12 or 2.13 APK" >&2; exit 2 ;;
+    esac
+    if [[ $# == 11 ]]; then
+      sqlcipher=$(realpath "${11}")
+      digest=$(sha256sum "$sqlcipher")
+      case "$release:${digest%% *}" in
+        *:76899bc06cbc4e57b282cf3ade340b9f6fa6809db6e97312992711518db3954f) ;;
+        2.10.0.0:09f9a7925c1b515b701b6a2e02d0574171a2e4a426c709c7d05573c89fb2536d) ;;
+        2.10.0.0:3015da4cff7e0075096ed86ce09b11143a66c17f41b19a352de558ab9ea51c93) ;;
+        2.10.0.0:0a17acdbf85c6814d66b1029eb2c387415020235dfcd679d21c6269a3d91fdfa) ;;
+        *) echo "Unrecognized SQLCipher build for $release" >&2; exit 2 ;;
+      esac
+    fi
   fi
 else
   echo "91ff79db47300926c8e6c3777e24912d38c655f449867a4963941f5f22899400  $apk" | sha256sum -c -
@@ -63,13 +78,14 @@ if [ "$#" -ge 8 ]; then
     javac --release 11 -cp "$morphe" -d "$work/host" "$src/AddLocaleProvider.java"
     java -cp "$morphe:$work/host" AddLocaleProvider "$work/original.xml" "$work/wrapper.xml" "$7"
     sources=("$src/membership/LocaleProvider.java")
-    if [[ $7 == --dexposed-upper || $use_ui_adapters == true ]]; then
+    if [[ $7 == --dexposed-upper || $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then
       sources+=("$src/membership/UpperLocaleProvider.java")
     fi
   else
     java -cp "$morphe:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml" me.hegelty.kitkatwrapper.DexposedLaunchActivity
     sources=("$src/membership/LaunchActivity.java" "$src/membership/DexposedLaunchActivity.java")
   fi
+  if [[ $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then sources+=("$src/membership/LegacyAppCompatProvider.java"); fi
   if [[ $use_ui_adapters == true ]]; then sources+=("$src/membership/UiCompatProvider.java" "$src/membership/KitKatNetworkWatcher.java"); fi
   if [[ $7 == --dexposed-room ]]; then sources+=("$src/membership/RoomCompatProvider.java"); fi
   javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "$src/membership/LocaleHook.java" "${sources[@]}"
@@ -87,7 +103,6 @@ if [ "$#" -ge 8 ]; then
     mkdir "$hook/adapters"
     "$tools/d8" --min-api 19 --lib "$platform" --classpath "$hook/core.jar" --classpath "$hook/savedstate.jar" --output "$hook/adapters" "$hook/adapters.jar"
     additions+=("$hook/adapters/classes.dex")
-    if [[ $# == 11 ]]; then additions+=("$sqlcipher"); fi
   fi
 else
   java -cp "$morphe:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml"
@@ -95,6 +110,7 @@ else
   "$tools/d8" --min-api 19 --lib "$platform" --output "$work/dex" "$work/android/me/hegelty/kitkatwrapper/LaunchActivity.class"
   additions=()
 fi
+if [[ -n ${sqlcipher:-} ]]; then additions+=(--sqlcipher "$sqlcipher"); fi
 python3 "$src/repack.py" "$apk" "$work/unsigned.apk" "$work/wrapper.xml" "$work/dex/classes.dex" "${additions[@]}"
 "$tools/zipalign" -f 4 "$work/unsigned.apk" "$work/aligned.apk"
 if [ ! -f "$work/debug.p12" ]; then

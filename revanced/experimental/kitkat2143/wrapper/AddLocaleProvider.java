@@ -17,8 +17,9 @@ public final class AddLocaleProvider {
         ResXmlElement provider = application.newElement("provider");
         String providerName = "--dexposed-upper".equals(args[2]) ? "UpperLocaleProvider" : "LocaleProvider";
         if ("--dexposed-ui".equals(args[2])) providerName = "UiCompatProvider";
-        if ("--dexposed-room".equals(args[2])) {
-            providerName = "RoomCompatProvider";
+        if ("--dexposed-room".equals(args[2])) providerName = "RoomCompatProvider";
+        if ("--dexposed-legacy".equals(args[2])) providerName = "LegacyAppCompatProvider";
+        if ("--dexposed-room".equals(args[2]) || "--dexposed-legacy".equals(args[2])) {
             manifest.getManifestElement().getElement("uses-sdk")
                     .searchAttributeByResourceId(0x0101020c).setData(19);
         }

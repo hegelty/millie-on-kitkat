@@ -4,7 +4,14 @@ import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-source, dest, manifest, dex, *additions = map(Path, sys.argv[1:])
+args = sys.argv[1:]
+sqlcipher = None
+if len(args) >= 2 and args[-2] == "--sqlcipher":
+    sqlcipher = Path(args[-1])
+    args = args[:-2]
+source, dest, manifest, dex, *additions = map(Path, args)
+if len(additions) == 3:  # Original positional interface.
+    sqlcipher = additions.pop()
 signature = re.compile(r"META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))", re.I)
 with ZipFile(source) as src, ZipFile(dest, "w") as out:
     if "classes2.dex" in src.namelist():
@@ -13,8 +20,8 @@ with ZipFile(source) as src, ZipFile(dest, "w") as out:
         if signature.fullmatch(entry.filename):
             continue
         data = manifest.read_bytes() if entry.filename == "AndroidManifest.xml" else src.read(entry)
-        if len(additions) == 3 and entry.filename == "lib/armeabi-v7a/libsqlcipher.so":
-            data = additions[2].read_bytes()
+        if sqlcipher is not None and entry.filename == "lib/armeabi-v7a/libsqlcipher.so":
+            data = sqlcipher.read_bytes()
         out.writestr(copy.copy(entry), data)
     entry = ZipInfo("classes2.dex")
     entry.compress_type = ZIP_DEFLATED

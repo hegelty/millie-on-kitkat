@@ -10,12 +10,38 @@ import java.util.Locale;
 
 /** Restores AppCompat's single-locale path on KitKat. */
 public class UpperLocaleProvider extends LocaleProvider {
-    @Override protected boolean install(Context context) throws ReflectiveOperationException {
-        ClassLoader loader = context.getClassLoader();
-        Class<?> delegate = Class.forName("androidx.appcompat.app.AppCompatDelegateImpl", false, loader);
-        if (delegate.getClassLoader() != loader.getParent() || !DexposedBridge.canDexposed(context)) {
+    protected interface Registration {
+        void install() throws ReflectiveOperationException;
+    }
+
+    protected final boolean installIfPresent(String name, Registration registration) {
+        try {
+            registration.install();
+            Log.i("MillieUiCompat", "Installed " + name);
+            return true;
+        } catch (ReflectiveOperationException | LinkageError e) {
+            Log.w("MillieUiCompat", "Unavailable " + name, e);
             return false;
         }
+    }
+
+    @Override protected final boolean install(Context context) {
+        ClassLoader loader = context.getClassLoader().getParent();
+        if (loader == null || !DexposedBridge.canDexposed(context)) return false;
+        return registerHooks(context, loader);
+    }
+
+    protected boolean registerHooks(Context context, ClassLoader loader) {
+        boolean locale = installIfPresent("AppCompat locales", () -> installLocales(loader));
+        return installDrawable(loader) || locale;
+    }
+
+    protected final boolean installDrawable(ClassLoader loader) {
+        return installIfPresent("ContextCompat drawable", () -> hookDrawable(loader));
+    }
+
+    private static void installLocales(ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> delegate = Class.forName("androidx.appcompat.app.AppCompatDelegateImpl", false, loader);
         Method read = delegate.getDeclaredMethod("getConfigurationLocales", Configuration.class);
         Class<?> list = read.getReturnType();
         if (!"androidx.core.os.LocaleListCompat".equals(list.getName())) {
@@ -32,8 +58,11 @@ public class UpperLocaleProvider extends LocaleProvider {
                 return result;
             }
         });
+    }
+
+    private static void hookDrawable(ClassLoader loader) throws ReflectiveOperationException {
         Class<?> api21 = Class.forName("androidx.core.content.ContextCompat$Api21Impl", false,
-                delegate.getClassLoader());
+                loader);
         Method drawable = api21.getDeclaredMethod("getDrawable", Context.class, int.class);
         drawable.setAccessible(true);
         DexposedBridge.hookMethod(drawable, new XC_MethodReplacement() {
@@ -43,6 +72,5 @@ public class UpperLocaleProvider extends LocaleProvider {
                 return target.getResources().getDrawable(id);
             }
         });
-        return true;
     }
 }
