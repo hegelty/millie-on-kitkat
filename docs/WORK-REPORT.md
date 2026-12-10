@@ -1,6 +1,6 @@
 # 밀리 e-ink의 KitKat 지원과 버전별 호환성 조사
 
-2026년 12월 9일 기준. **공식 지원 조합은 밀리 e-ink 2.4.0.0과 패치 번들 0.2.7이다.** 터치 수정을 기본으로 적용한 이 조합은 Android 4.4·5.1·6.0·7.0의 ARMv7 에뮬레이터에서 로그인 요청 시험을 통과했다. **2.14.3.0은 실험 단계다.** 순정 KitKat에 설치한 시험 APK에서 Dexposed로 실제 AndroidX 로케일 메서드를 교체했다. 원래 시작 화면의 인셋 처리를 복원하고 큰 아이콘이 있는 알림과 없는 알림을 검증했다. 네트워크 변경 감시기 등록도 통과했으며, 현재 확인한 첫 장애는 복호화 전용 RSA 키 생성에 필요한 API 23 키 저장소다. 같은 모듈을 적용한 2.6~2.14.3의 배포 파일 10개 모두 순정 KitKat에서 로그인 양식에 도달하지 못했다. [동일 모듈 기동 비교](../revanced/experimental/kitkat2143/README.md#같은-호환-모듈로-26부터-2143까지-비교) [정식 릴리스](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.2.7) · [공식 지원 버전 CI](https://github.com/hegelty/millie-on-kitkat/actions/runs/48234113625)
+2026년 12월 10일 기준. **공식 지원 조합은 밀리 e-ink 2.4.0.0과 패치 번들 0.2.7이다.** 이 조합은 Android 4.4·5.1·6.0·7.0 ARMv7에서 로그인 요청 시험을 통과했다. **2.14.3.0 실험판은 순정 KitKat에서 원래 로그인 양식을 표시했다.** 키 생성 요청은 순정 AndroidKeyStore에서 거절됐고, 원래 키 관리자는 키가 없을 때 합성 ID를 암호화하지 않고 그대로 돌려줬다. 로그인 화면에 진입한 뒤 앱에서 SIGKILL이 발생했고 원인은 미확정이다. API 19의 합성 로그인 거절, 보호된 사용자 ID 복원과 서재 진입은 미검증이다. [2.14.3 실제 키 관리자와 로그인 화면](../revanced/experimental/kitkat2143/README.md#2143-실제-키-관리자와-kitkat-로그인-화면) · [정식 릴리스](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.2.7) · [공식 지원 버전 CI](https://github.com/hegelty/millie-on-kitkat/actions/runs/48234113625)
 
 이번 조사의 목표는 순정 KitKat에서 사용자가 수정된 밀리 APK 하나만 설치하고 원래 앱을 실행하는 것이다. 성공 기준은 실제 계정 없이 로그인 양식을 열고, 시험용 자격 증명을 한 번 제출해 앱의 거절 응답과 통신을 관찰하는 것으로 정했다. 새 버전 후보와 호환성 기법은 로컬에서 시험하고 GitHub Actions에서는 공식 지원 버전의 **이미 배포된 패치**를 검사했다.
 

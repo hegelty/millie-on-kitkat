@@ -13,6 +13,10 @@ public final class RoomCompatProvider extends UiCompatProvider {
     private static final String QUERY_ONLY = "PRAGMA query_only";
 
     @Override protected void installVersionHooks(ClassLoader loader) throws ReflectiveOperationException {
+        installTracker(loader);
+    }
+
+    static void installTracker(ClassLoader loader) throws ReflectiveOperationException {
         Class<?> tracker = loader.loadClass("androidx.room.TriggerBasedInvalidationTracker");
         Class<?> connection = loader.loadClass("androidx.sqlite.SQLiteConnection");
         Class<?> support = loader.loadClass("androidx.room.driver.SupportSQLiteConnection");

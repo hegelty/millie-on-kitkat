@@ -10,6 +10,7 @@ import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.PublicKey;
 import java.security.interfaces.RSAPublicKey;
+import java.security.spec.RSAKeyGenParameterSpec;
 import java.util.Calendar;
 import javax.security.auth.x500.X500Principal;
 
@@ -27,6 +28,7 @@ final class KeyStoreCompat {
             end.add(Calendar.YEAR, 25);
             KeyPairGeneratorSpec spec = new KeyPairGeneratorSpec.Builder(context)
                     .setAlias(alias).setKeyType("RSA").setKeySize(2048)
+                    .setAlgorithmParameterSpec(new RSAKeyGenParameterSpec(2048, RSAKeyGenParameterSpec.F4))
                     .setSubject(new X500Principal("CN=KitKat synthetic fixture"))
                     .setSerialNumber(BigInteger.ONE)
                     .setStartDate(start.getTime()).setEndDate(end.getTime()).build();
@@ -41,8 +43,9 @@ final class KeyStoreCompat {
         KeyStore.PrivateKeyEntry pair = (KeyStore.PrivateKeyEntry) entry;
         PublicKey publicKey = pair.getCertificate().getPublicKey();
         if (!(publicKey instanceof RSAPublicKey) ||
-                ((RSAPublicKey) publicKey).getModulus().bitLength() != 2048) {
-            throw new GeneralSecurityException("Expected an RSA-2048 key");
+                ((RSAPublicKey) publicKey).getModulus().bitLength() != 2048 ||
+                !RSAKeyGenParameterSpec.F4.equals(((RSAPublicKey) publicKey).getPublicExponent())) {
+            throw new GeneralSecurityException("Expected an RSA-2048 key with exponent F4");
         }
         return new KeyPair(publicKey, pair.getPrivateKey());
     }

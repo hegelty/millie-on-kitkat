@@ -35,10 +35,11 @@ AGENT_OPERATIONS = {agent + "." + op for agent in AGENTS for op in ("encrypt", "
 EVENT = struct.Struct("<HIII")  # thread, method ID and action, CPU time, wall time
 
 
-def summarize(path, include_consumers=False, include_policy=False, include_session=False):
+def summarize(path, include_consumers=False, include_policy=False, include_session=False, agent_calls=False):
     with path.open("rb") as trace:
         selected = {}
         method_names = {}
+        operation_ids = set()
         section = None
         metadata = {}
         for line in trace:
@@ -50,8 +51,10 @@ def summarize(path, include_consumers=False, include_policy=False, include_sessi
             elif section == "*methods":
                 number, owner, method = line.split("\t")[:3]
                 mid = int(number, 16)
-                if include_session:
+                if include_session or agent_calls:
                     method_names[mid] = owner + "." + method
+                if agent_calls and owner in AGENTS and method in ("encrypt", "decrypt"):
+                    operation_ids.add(mid)
                 if (owner.partition("$")[0] in AGENTS
                         or (include_policy and owner == "android.security.keystore.KeyGenParameterSpec$Builder")
                         or (include_session and owner in SESSION_ACTIVITIES and method in {"onCreate", "onResume"})
@@ -83,12 +86,13 @@ def summarize(path, include_consumers=False, include_policy=False, include_sessi
         mid, action = encoded & ~3, encoded & 3
         stack = stacks[tid]
         if action == 0:
-            if mid in selected:
+            if mid in selected or (agent_calls and stack and stack[-1] in operation_ids):
+                name = selected[mid] if mid in selected else method_names[mid]
                 parents = tuple(selected[p] for p in stack if p in selected)
-                if (include_session and selected[mid] in AGENT_OPERATIONS
+                if (include_session and name in AGENT_OPERATIONS
                         and stack and stack[-1] not in selected):
                     parents += (method_names[stack[-1]],)
-                key = selected[mid], parents
+                key = name, parents
                 counts[key] += 1
                 first[key] = min(wall_us, first.get(key, wall_us))
             stack.append(mid)
@@ -116,5 +120,7 @@ if __name__ == "__main__":
                         help="include spec builder calls and their observed ancestors (no values)")
     parser.add_argument("--session", action="store_true",
                         help="include bookshelf/reader lifecycle and the immediate caller of agent encrypt/decrypt")
+    parser.add_argument("--agent-calls", action="store_true",
+                        help="include methods called directly by agent encrypt/decrypt (names only)")
     args = parser.parse_args()
-    summarize(args.trace, args.key_consumers, args.key_policy, args.session)
+    summarize(args.trace, args.key_consumers, args.key_policy, args.session, args.agent_calls)

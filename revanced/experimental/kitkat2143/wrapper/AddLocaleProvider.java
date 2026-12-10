@@ -19,6 +19,15 @@ public final class AddLocaleProvider {
         if ("--dexposed-ui".equals(args[2])) providerName = "UiCompatProvider";
         if ("--dexposed-room".equals(args[2])) providerName = "RoomCompatProvider";
         if ("--dexposed-key-contract".equals(args[2])) providerName = "KeyContractProvider";
+        if ("--dexposed-key-request".equals(args[2])) {
+            providerName = "KeyRequestProvider";
+            application.getOrCreateAndroidAttribute("testOnly", 0x01010272).setValueAsBoolean(true);
+            ResXmlElement probe = application.newElement("activity");
+            probe.getOrCreateAndroidAttribute("name", 0x01010003)
+                    .setDataAsString("me.hegelty.kitkatwrapper.KeyFailureActivity");
+            probe.getOrCreateAndroidAttribute("exported", 0x01010010).setValueAsBoolean(true);
+            probe.getOrCreateAndroidAttribute("permission", 0x01010006).setDataAsString("android.permission.DUMP");
+        }
         if ("--dexposed-legacy".equals(args[2])) providerName = "LegacyAppCompatProvider";
         if ("--dexposed-room".equals(args[2]) || "--dexposed-legacy".equals(args[2])) {
             manifest.getManifestElement().getElement("uses-sdk")

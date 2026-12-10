@@ -393,6 +393,40 @@ python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py \
 
 `--session`은 서재·EPUB 액티비티의 생성과 복귀, 에이전트 암복호화 메서드를 직접 호출한 관리 코드 메서드를 표시합니다. 복귀와 책 열기는 `am profile start`로 동작 직전부터 기록했고, 프로세스 재기동은 원래 런처의 `--start-profiler`를 사용했습니다. `am profile stop` 후 파일 쓰기가 끝난 다음 분석했습니다.
 
+### 2.14.3 실제 키 관리자와 KitKat 로그인 화면
+
+`96cc5ee` 이후에는 별도 RSA 앱을 다시 실행하는 대신 밀리 2.14.3.0의 실제 `KeyStoreAgent` 메서드를 측정했습니다. 아래 세 환경의 계정·앱 데이터·AndroidKeyStore는 각각 독립적입니다.
+
+| 환경 | 관찰한 결과 |
+|---|---|
+| API 24 공식 서명, 이용 권한이 있는 세션 | 앞 절의 프로세스 재기동에서 사용자 저장소가 서재 생성 전에 ID를 복호화했습니다. 같은 EPUB을 다시 열거나 읽기를 재개한 구간에서는 에이전트 호출이 0회였습니다. 실제 로그인 성공 직후 ID를 기록하는 호출자, 최초 다운로드와 다른 콘텐츠에서의 키 사용은 미확인입니다. |
+| API 24 별도 진단 서명, 빈 AVD | 원래 생성자와 암복호화 메서드를 호출했습니다. PID 3700에서 키 항목 1개가 추가됐고 합성 ID와 다른 비어 있지 않은 암호문이 원래 값으로 복호화됐습니다. 그 암호문만 저장하고 프로세스를 재시작했습니다. PID 3891에서 새 항목 0개, 같은 암호문 복호화 성공입니다. 잘못된 1바이트 암호문에는 원본이 입력 문자열을 그대로 반환했습니다. 앞선 진단 실행에서는 키 항목 증가가 없고 암호문이 입력과 달라야 한다는 검사에서 실패했습니다. 그 실행의 초기화 실패 원인은 확인하지 못했습니다. |
+| API 19 순정 Android 4.4.2 ARMv7, 신규 설치 | 원래 에이전트와 동일한 정의 로더에 빌더와 요청 타입을 로드했습니다. 원본이 RSA 2048, 공개 지수 F4(65537), 용도 2, SHA-256·SHA-512, PKCS1Padding을 요청했습니다. 순정 AndroidKeyStore는 `initialize`에서 `InvalidAlgorithmParameterException`을 던졌습니다. 해당 별칭은 비어 있었고 원본은 초기화 플래그에 false를 대입한 뒤 정상 복귀했습니다. 이 상태에서 실제 `encrypt`와 `decrypt`가 각각 합성 입력을 그대로 반환했습니다. 키 항목 수도 그대로였습니다. 실제 사용자 ID의 평문 저장 여부는 측정하지 않았습니다. |
+
+API 24의 합성 입력을 처리한 원본 `encrypt`는 키 항목에서 인증서와 공개 키를 얻어 `Cipher.init → doFinal`을 호출하고 Base64로 인코딩했습니다. `decrypt`는 개인 키 핸들을 얻어 Cipher를 초기화한 뒤 Base64 디코딩과 `doFinal`을 호출했습니다. 이 정상 왕복과 재시작 후의 복호화는 잘못된 입력에서도 정상 복귀할 수 있는 원본의 특성을 감안해 **값 일치**까지 검사했습니다. 두 ART 추적은 각각 1,893,888개와 1,333,977개 레코드로 버퍼 초과 없이 검증됐습니다. 로그에는 연산 결과의 일치 여부·메서드명·횟수만 남겼습니다.
+
+**KitKat 키 구현 검토.** 구형 `KeyPairGeneratorSpec`은 RSA 크기와 공개 지수를 받을 수 있고, KitKat 공급자는 지정한 지수를 실제 키 생성기로 전달합니다. 기존 독립 시험 코드에 F4를 명시하고 새 키와 재조회한 키 모두에서 모듈러스 길이와 지수를 검사하도록 했습니다. 이 변경은 컴파일로 검증했습니다. 앞선 독립 시험에서 확인한 AndroidKeyStore 영속성과 PKCS#1 v1.5 암복호화는 재측정하지 않았습니다. 연산에 같은 패딩을 사용하는 것과 OS가 그 키에 다른 패딩·서명·다이제스트를 금지하는 것은 별도 속성입니다. 같은 UID에서 구형 키로 서명이 가능하다는 기존 실측이 있습니다. 사용자 ID 외의 모든 소비자나 더 넓은 키 권한을 허용할 근거는 확인되지 않았습니다. 실앱 진단에서는 요청 전달과 원본의 실패 처리까지만 관찰했습니다. [KitKat RSA 공급자](https://android.googlesource.com/platform/frameworks/base/+/android-4.4.2_r1/keystore/java/android/security/AndroidKeyPairGenerator.java) · [구형 빌더](https://developer.android.com/reference/android/security/KeyPairGeneratorSpec.Builder)
+
+**원래 런처 기동.** API 19에서 각 수정본은 APK 하나로 설치했습니다. 처음에는 키 요청 뒤 KitKat의 `ActionBarOverlayLayout`이 중첩된 content 뷰를 직접 자식처럼 측정하다가 레이아웃 파라미터 캐스트에 실패했습니다. 실제 직접 자식을 측정하게 하자 다음 오류는 `ConnectivityManager.getActiveNetwork()` 누락이었습니다. API 24의 원래 네트워크 판정 메서드에 한정된 대조 입력을 전달해 기본망 없음·전송 유형 없음·VPN만 있으면 false, 셀룰러·Wi-Fi·블루투스·이더넷이면 true를 확인했습니다. KitKat에서는 연결된 기본망의 유형을 읽습니다. 다음으로 Room의 `PRAGMA query_only` 오류가 재현되어 기존 변경 감시 호환 코드를 같은 프로바이더에 등록했습니다. 신규 설치(PID 2642)와 프로세스 재시작(PID 2800)에서 모두 원래 `SplashActivity → LoginActivity`가 표시됐습니다. UI 계층에서 ID·비밀번호·제출 컨트롤도 확인했습니다. [KitKat 레이아웃 소스](https://android.googlesource.com/platform/frameworks/base/+/android-4.4.2_r1/core/java/com/android/internal/widget/ActionBarOverlayLayout.java)
+
+로그인 양식이 표시된 뒤 PID 2800과 3016 모두 Glide의 `DirectResourceLoader.buildLoadData`에서 `Resources.Theme.getResources()` 누락을 기록했고, 앱 프로세스가 자신에게 SIGKILL을 보냈습니다. 별도 시험본에는 Glide의 API 19 분기를 복원했습니다. 컨텍스트의 리소스를 쓰고 기존 테마·리소스 ID·캐시 키와 페처를 보존합니다. 이 APK의 첫 기동(PID 3457)은 125초 관찰 안에 로그인 화면이 확인되지 않았습니다. 재기동(PID 4065)은 같은 훅이 등록되고 로그인 액티비티가 전경에 온 뒤 다시 SIGKILL로 끝났습니다. 이 구간에서 같은 Glide 실행 예외는 기록되지 않았습니다. 모든 이미지가 로딩됐는지와 종료를 요청한 호출자는 미확인입니다. [Glide의 API 21 미만 분기](https://github.com/bumptech/glide/blob/v4.16.0/library/src/main/java/com/bumptech/glide/load/model/DirectResourceLoader.java#L51-L63)
+
+API 19의 합성 로그인 제출은 0건입니다. 거절 응답, 성공한 로그인 이후의 프로세스 재시작·사용자 ID 복호화·서재·도서 열기는 모두 미검증입니다. 폼의 세 컨트롤이 확인된 실행과 별칭 부재 시 암복호화 실패를 확인한 실행을 별도로 기록했습니다.
+
+**재현.** API 19 입력은 검증된 2.14.3 KitKat SQLCipher 기준 APK, API 24 입력은 공식 서명 원본입니다. API 24 진단판은 별도 빈 AVD를 사용합니다. `KeyFailureActivity`는 셸의 `DUMP` 권한을 요구하며 고정된 합성 입력만 사용하는 진단 경로입니다. 실제 계정이나 도서 데이터는 사용하지 않습니다.
+
+```sh
+wrapper/build.sh "$kitkat_baseline" "$android_jar" "$build_tools" "$morphe" "$work19" "$out19" \
+    --dexposed-key-request "$dexposed_aar" "$core_aar" "$savedstate_aar"
+adb -s "$api19" install -t "$out19"
+adb -s "$api19" shell am start -n kr.co.millie.eink/.SplashActivity
+adb -s "$api19" shell am start -n kr.co.millie.eink/me.hegelty.kitkatwrapper.KeyFailureActivity
+wrapper/build.sh "$official" "$android_jar" "$build_tools" "$morphe" "$work24" "$out24" --agent-reference
+python3 keystore/summarize_trace.py --session --agent-calls "$trace"
+```
+
+Glide 적용본 SHA-256은 `f97f5ab5c73bf7d44b041440d4d71297aa2654682ebf8535aafbde68798cbb16`입니다. 서명 항목을 제외하면 KitKat 기준 APK에서 달라진 기존 파일은 매니페스트 하나이고, 추가 파일은 프로바이더 DEX, 어댑터 DEX, ARMv7 Dexposed 라이브러리입니다. API 24 원본 대비 진단판은 매니페스트 변경과 진단 DEX 추가뿐입니다. 두 시험본의 서명을 각각 대상 API에서 검증했습니다. API 24 진단판 SHA-256은 `2b8a47d9f827c536bb972c95931a395648e0fc0a35b9a32e36f3d8113c4989d1`입니다. API 19의 Room 적용본은 `ac6929a8c0e76d003433b38756d5de88076be15be19aaabddbe08f70e943a350`입니다.
+
 ### 같은 호환 모듈로 2.6부터 2.14.3까지 비교
 
 2026-12-09에 확보한 공식 배포 파일 10개를 순정 Android 4.4.2 ARMv7 에뮬레이터 두 대에 나눠 시험했습니다. 버전마다 기존 설치를 제거한 뒤 시험 APK 하나를 설치하고 MAIN/LAUNCHER로 시작했습니다. 10개 모두 원래 `SplashActivity`에서 시작했고 첫 기동 중 프로세스가 종료됐습니다. 로그인 액티비티 시작 0/10, 합성 자격 증명 제출 0회입니다. 2.9 배포 파일은 내부 버전이 2.8이고 코드도 220이지만 원본 해시가 달라 별도로 시험했습니다. 2.11.0.0과 2.14.1.0은 공식 주소를 다시 조회했을 때 HTTP 403이었습니다. [버전별 입력·시험 APK 해시와 결과](kitkat-startup-matrix.csv)
