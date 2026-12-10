@@ -442,6 +442,20 @@ Glide 적용본 SHA-256은 `f97f5ab5c73bf7d44b041440d4d71297aa2654682ebf8535aafb
 
 GPU off 실행과 AppCompat 수정 실행은 모두 로그인 표시 후 종료됐습니다. 해당 PID의 미처리 Java 예외, `am_crash`, ANR, 네이티브 크래시 신호 또는 커널 저메모리 종료 기록은 발견되지 않았습니다. 두 실행의 종료 후 MemFree는 각각 296,724와 298,052 KiB였습니다. 백그라운드 스레드에서 SIGKILL을 보낸 사실과, 그 전에 NCG가 가상 머신을 감지했다는 사실은 각각 확인했습니다. 감지 예외를 받은 코드가 종료를 요청했다는 직접적인 호출 관계는 로그에 없습니다. API와 앱 서명도 달라 두 플랫폼의 차이를 하나의 원인으로 돌릴 수 없습니다. KitKat에서는 로그인 양식 유지 기준을 충족하지 못해 합성 제출 0건입니다.
 
+### API 24 공식 원본과 재서명판의 일반 기동
+
+`489d1b1` 후속 시험에서 같은 순정 API 24 ARMv7 AVD·swiftshader·네트워크에서 2.14.3.0 세 파일을 비교했습니다. 모두 계정이 없는 앱 데이터로 시작했습니다. 기존 진단판은 앱 데이터를 지웠고, 나머지 두 파일은 이전 설치를 제거하고 새로 설치했습니다. 진단판의 홈 아이콘은 진단 액티비티에 연결되어 있어 세 경우 모두 `am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n kr.co.millie.eink/.SplashActivity`로 원래 기동 경로를 선택했습니다. 진단 액티비티는 실행하지 않았습니다.
+
+| 설치 APK | 기동 결과 | 시작 PID의 NCG 가상 머신 감지 메시지 / 자기 SIGKILL |
+|---|---|---|
+| 진단용 재서명판, SHA-256 `f5a2f1d8f145d79592c61e1da309cddf66d5424976d543a850fcb68166a654d0` | PID 997. 로그인 액티비티 생성 후 같은 프로세스 TID 1068이 자기 PID로 신호를 보냈습니다. 안정된 폼은 관찰되지 않았습니다. | 0 / 1 |
+| 서명 단독 대조, SHA-256 `023d7768bfa4762280244994d873db566ba1002db914d9e0177e260d50ec3556` | PID 1521이 자기 SIGKILL로 끝난 뒤 PID 1666으로 바뀌었습니다. 뒤이어 수집된 시스템 버퍼에서 두 번째 프로세스도 로그인 액티비티 생성 후 자기 SIGKILL로 끝났습니다. | 0 / 1 |
+| 공식 원본, SHA-256 `df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6` | PID 1857. 원래 로그인 폼의 세 컨트롤과 같은 전경 PID를 60초 이상 확인했습니다. 기존 공식 원본 거절 시험 결과는 앞 절에 있습니다. | 0 / 0 |
+
+세 시작 PID에서 NCG SDK 초기화 로그가 있었습니다. 서명 단독 APK는 원본과 매니페스트·DEX·네이티브 라이브러리를 포함한 모든 비서명 ZIP 항목의 이름과 내용이 같았습니다. 두 재서명판의 인증서 SHA-256은 `17e48972ea37da88e01b787ee44b2c16f9393cafa0d3a240a9896fe0f8fc56da`, 공식 인증서는 `b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21`입니다. 진단판은 원본 대비 매니페스트가 다르고 진단 DEX가 추가됩니다.
+
+이 API 24 환경에서는 진단 코드 추가 없이 재서명만으로 종료 현상이 재현됐습니다. 관찰한 가상 머신 감지 메시지가 없어도 자기 SIGKILL이 발생했습니다. API 19에서 앞서 관찰한 NCG 메시지가 종료를 직접 요청했는지, 어떤 보호 구성요소가 신호를 보냈는지는 이 비교로 확정할 수 없습니다. 제조사 펌웨어에서는 같은 기기에서 신규 설치와 프로세스 재시작을 짝지어 비교합니다. [2.4와 2.14.3 실기기 시험 절차 및 기록표](physical-comparison.md)
+
 ### 2.14.3 사용자 ID 저장 경계
 
 **공식 앱의 읽기 경로.** 기존 API 24 공식 서명 앱의 비로그인 기동 추적(4,944,364개 레코드)을 `--user-storage`로 다시 분석했습니다. `UserRepositoryImpl.getUserData → UserLocalDataSource.getUserInfo → UserStorage.getUserInfoSuspend → UserInfoDao_Impl.getUserInfoSuspend`가 이어졌습니다. DAO의 조회 람다가 실행된 스레드에서 Room의 SQL 준비와 플랫폼 `android.database.sqlite.SQLiteConnection.executeForCursorWindow`도 확인했습니다. 앞선 로그인 세션에서는 저장소의 `decryptUserId`가 원래 키 관리자에 복호화를 요청했습니다.
