@@ -1,0 +1,1305 @@
+{
+  "date": "2026-12-10",
+  "guest": {
+    "ro.build.fingerprint": "Android/sdk_phone_armv7/generic:7.0/NYC/3245079:userdebug/test-keys",
+    "ro.build.version.sdk": "24",
+    "ro.product.cpu.abi": "armeabi-v7a",
+    "persist.sys.language": "",
+    "persist.sys.country": "",
+    "ro.product.locale": "en-US"
+  },
+  "graphics": "off",
+  "official_certificate_sha256": "b90307648414c39046db571ac9ec24c6187c9e2fc0128685051bbbc2bbde2f21",
+  "test_certificate_sha256": "65ae199a0cb226fa7d146126d35e517472c2e6ce3e131737e21385efaeae0fa5",
+  "support_2_4_apk_sha256": "d71f41f77d38b44609cba41cb8985353a5e4bd10a7db8d9c09148771c553fcb1",
+  "packages": [
+    {
+      "distribution": "2.1",
+      "package_version": "2.1.0.0",
+      "original_sha256": "d72c49fe63f98af3972054cee62e4a6c5edd92061e0aed159ec289da96673d8d",
+      "resigned_sha256": "95dd6427703ce485e419ed2280a132738d6be3530d0eba60735dbee90a5a21dc",
+      "non_signature_entries_compared": 1169,
+      "armv7_sha256": {
+        "libloader.so": "aeddbc1ef526afe3e3157b9f32c4d0c6bbf10a1a88fd9af74d70bd0253f80d30",
+        "libdiresu.so": "8b89085c9e6c0e16a108cf354673dd36889065d24b29f460d5e674bcba6206b2"
+      }
+    },
+    {
+      "distribution": "2.4",
+      "package_version": "2.4.0.0",
+      "original_sha256": "246ade5f8ba5942dff75e55d363378ac7ed73139311745c29d70cd9b62030e88",
+      "resigned_sha256": "d1efb24dc751ce2af2bc6f8202f00d99e1fbbd627f929c4e75f53c17dd48bf60",
+      "non_signature_entries_compared": 1145,
+      "armv7_sha256": {
+        "libNCG2_JNI.so": "de491d9b42efc7c15af0b72f0cb2360fb1c6371fef4d97b801c33abe90116ea0",
+        "libloader.so": "f75bf9d58ca3b366570eb148d4ce6a4165eb3d9df1b522a29854b6100cb68809",
+        "libdiresu.so": "8b89085c9e6c0e16a108cf354673dd36889065d24b29f460d5e674bcba6206b2"
+      }
+    },
+    {
+      "distribution": "2.5",
+      "package_version": "2.4.0.0",
+      "original_sha256": "e6b8585d0cbc53d69828efc3c39a8e22f6691456fa98fe1bbbfdd7a7e571e177",
+      "resigned_sha256": "19e6c7da2ee4745854187cdddb56ec15a62071f822bf6419ccd9ced56155393a",
+      "non_signature_entries_compared": 1173,
+      "armv7_sha256": {
+        "libNCG2_JNI.so": "de491d9b42efc7c15af0b72f0cb2360fb1c6371fef4d97b801c33abe90116ea0",
+        "libloader.so": "d06a680217e6ad1a378d0cb697c4cc9451fca59172bb0b1bd1530f407aa8ba3f"
+      }
+    },
+    {
+      "distribution": "2.6",
+      "package_version": "2.6.0.0",
+      "original_sha256": "e615502a5dd14bcbd29375086ba3b3bff9036242c08d2e616e26bbe196d57542",
+      "resigned_sha256": "190a397f6fed5adb7b29d2f873066f1b69d1491cae4bd37ece267f240246798f",
+      "non_signature_entries_compared": 1089,
+      "armv7_sha256": {
+        "libNCG2_JNI.so": "de491d9b42efc7c15af0b72f0cb2360fb1c6371fef4d97b801c33abe90116ea0",
+        "libloader.so": "63792e1182098e4f2289bb1df299f7fa1dd339e1a7c3a59730978fb4449a91e3"
+      }
+    },
+    {
+      "distribution": "2.10",
+      "package_version": "2.10.0.0",
+      "original_sha256": "bb39e9cc9f2d025fe469609194eeee45da585346fb0cb94d25c2815ff028235c",
+      "resigned_sha256": "96f2670ceecdc522f01aa9fd25cd9f6f827fc92c74cad6fb78eac7deee9d9ddd",
+      "non_signature_entries_compared": 1400,
+      "armv7_sha256": {
+        "libNCG2_JNI.so": "29dc08d27be912d401bd0f0b15bee8639dc541e67b9f06027c09d341cab79983",
+        "libloader.so": "5e4d1ae3ccce1d55b3bd14f09b5cef92cd7104d86d02b8027a15a7b36a001d87"
+      }
+    },
+    {
+      "distribution": "2.14.0",
+      "package_version": "2.14.0.0",
+      "original_sha256": "af6e5e98ae3675db4f0cc08ead6ba291ee6f3e44d758f9a5fc3c4f020968518d",
+      "resigned_sha256": "1127b354f9ae8fa3ddccd13f31f62e89bdbcd770ebca899422d25cbfc2741ef0",
+      "non_signature_entries_compared": 1359,
+      "armv7_sha256": {
+        "libNCG2_JNI.so": "c56a0ef127e058d72b1fb2a0c8d78ac23099009baab721e8a9e9da307139438f",
+        "libloader.so": "bde6e427726b9c625795c595d1a612d6afe45d6c325bc1aa45de3c8d24e8be8a"
+      }
+    },
+    {
+      "distribution": "2.14.3",
+      "package_version": "2.14.3.0",
+      "original_sha256": "df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6",
+      "resigned_sha256": "d1c39790c913ea006d54ffa615deaac911c777dffc840d8697a70e6718cae406",
+      "non_signature_entries_compared": 1359,
+      "armv7_sha256": {
+        "libNCG2_JNI.so": "c56a0ef127e058d72b1fb2a0c8d78ac23099009baab721e8a9e9da307139438f",
+        "libloader.so": "5ed6694c18c7008ce0a2eb0db3bc4a69af673384f8841f10a458e6f19231b0c9"
+      }
+    }
+  ],
+  "runs": [
+    {
+      "distribution": "2.1",
+      "apk": "original",
+      "seconds": 90.02,
+      "pids": [
+        1557
+      ],
+      "ui_samples": 14,
+      "screen_states": [
+        "login"
+      ],
+      "events": [
+        {
+          "time": "18:33:19.356",
+          "event": "am_proc_start",
+          "pid": 1557
+        },
+        {
+          "time": "18:33:25.247",
+          "event": "displayed",
+          "pid": 1557,
+          "activity": ".SplashActivity"
+        },
+        {
+          "time": "18:33:30.919",
+          "event": "displayed",
+          "pid": 1557,
+          "activity": ".user.LoginActivity"
+        }
+      ],
+      "ui_readable_samples": 14,
+      "visible_warning_labels": [],
+      "logcat_sha256": "47e51bf8a44f28cb5424ff41c6f52f43c75d80ae3bcb959ca93328078c35f3bf",
+      "ui_intervals": [
+        [
+          2.14,
+          15.61,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "1557",
+            "screen": [
+              "login"
+            ],
+            "form": true
+          }
+        ],
+        [
+          16.65,
+          87.07,
+          {
+            "activity": "kr.co.millie.eink/.user.LoginActivity",
+            "pid": "1557",
+            "screen": [
+              "login"
+            ],
+            "form": true
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.1",
+      "apk": "signed",
+      "seconds": 90.04,
+      "pids": [
+        2038,
+        2204,
+        2363
+      ],
+      "ui_samples": 11,
+      "screen_states": [
+        "login",
+        "other_screen"
+      ],
+      "events": [
+        {
+          "time": "18:35:47.205",
+          "event": "am_proc_start",
+          "pid": 2038
+        },
+        {
+          "time": "18:35:55.060",
+          "event": "displayed",
+          "pid": 2038,
+          "activity": ".user.LoginActivity"
+        },
+        {
+          "time": "18:36:16.872",
+          "event": "native_fatal",
+          "pid": 2038,
+          "tid": 2086,
+          "signal": 6
+        },
+        {
+          "time": "18:36:21.454",
+          "event": "am_crash"
+        },
+        {
+          "time": "18:36:22.735",
+          "event": "am_proc_start",
+          "pid": 2204
+        },
+        {
+          "time": "18:36:30.144",
+          "event": "displayed",
+          "pid": 2204,
+          "activity": ".user.LoginActivity"
+        },
+        {
+          "time": "18:36:50.522",
+          "event": "native_fatal",
+          "pid": 2204,
+          "tid": 2255,
+          "signal": 6
+        },
+        {
+          "time": "18:36:57.333",
+          "event": "am_crash"
+        },
+        {
+          "time": "18:36:57.511",
+          "event": "am_proc_died",
+          "pid": 2204
+        },
+        {
+          "time": "18:36:58.124",
+          "event": "am_proc_start",
+          "pid": 2363
+        },
+        {
+          "time": "18:37:06.280",
+          "event": "displayed",
+          "pid": 2363,
+          "activity": ".user.LoginActivity"
+        }
+      ],
+      "ui_readable_samples": 8,
+      "visible_warning_labels": [
+        "밀리의서재 E ink has stopped",
+        "Open app again"
+      ],
+      "logcat_sha256": "ddd9d1ab5aa07be661d862b4394fd45793d323be69802b0591af63bae798e3e5",
+      "ui_intervals": [
+        [
+          2.16,
+          12.85,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "2038",
+            "screen": [
+              "login"
+            ],
+            "form": true
+          }
+        ],
+        [
+          13.97,
+          29.06,
+          {
+            "activity": "kr.co.millie.eink/.user.LoginActivity",
+            "pid": "2038",
+            "screen": [
+              "login"
+            ],
+            "form": true
+          }
+        ],
+        [
+          30.08,
+          35.29,
+          {
+            "activity": "kr.co.millie.eink/.user.LoginActivity",
+            "pid": "2038"
+          }
+        ],
+        [
+          36.34,
+          36.34,
+          {
+            "pid": ""
+          }
+        ],
+        [
+          38.09,
+          46.81,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "2204",
+            "screen": [
+              "other_screen"
+            ],
+            "form": false
+          }
+        ],
+        [
+          47.95,
+          71.58,
+          {
+            "activity": "kr.co.millie.eink/.user.LoginActivity",
+            "pid": "2204",
+            "screen": [
+              "other_screen"
+            ],
+            "form": false
+          }
+        ],
+        [
+          72.72,
+          72.72,
+          {
+            "pid": ""
+          }
+        ],
+        [
+          74.47,
+          83.5,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "2363",
+            "screen": [
+              "other_screen"
+            ],
+            "form": false
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.4",
+      "apk": "original",
+      "seconds": 90.59,
+      "pids": [
+        3079
+      ],
+      "ui_samples": 13,
+      "screen_states": [
+        "login"
+      ],
+      "events": [
+        {
+          "time": "18:40:47.009",
+          "event": "am_proc_start",
+          "pid": 3079
+        },
+        {
+          "time": "18:41:41.082",
+          "event": "displayed",
+          "pid": 3079,
+          "activity": ".SplashActivity"
+        },
+        {
+          "time": "18:41:49.003",
+          "event": "displayed",
+          "pid": 3079,
+          "activity": ".user.LoginActivity"
+        }
+      ],
+      "ui_readable_samples": 6,
+      "visible_warning_labels": [],
+      "logcat_sha256": "2ede23d5e9ee738a90b2eb5c49c3c4b178b882e32faa34818f85ce096c8e9acc",
+      "ui_intervals": [
+        [
+          2.21,
+          63.98,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "3079"
+          }
+        ],
+        [
+          65.07,
+          88.53,
+          {
+            "activity": "kr.co.millie.eink/.user.LoginActivity",
+            "pid": "3079",
+            "screen": [
+              "login"
+            ],
+            "form": true
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.4",
+      "apk": "signed",
+      "seconds": 90.11,
+      "pids": [
+        3507
+      ],
+      "ui_samples": 34,
+      "screen_states": [],
+      "events": [
+        {
+          "time": "18:42:53.843",
+          "event": "am_proc_start",
+          "pid": 3507
+        },
+        {
+          "time": "18:43:29.079",
+          "event": "native_fatal",
+          "pid": 3507,
+          "tid": 3567,
+          "signal": 6
+        },
+        {
+          "time": "18:43:37.275",
+          "event": "am_crash"
+        },
+        {
+          "time": "18:43:37.891",
+          "event": "am_proc_died",
+          "pid": 3507
+        }
+      ],
+      "ui_readable_samples": 0,
+      "visible_warning_labels": [],
+      "logcat_sha256": "c54cd50e013a4ddb6c729fd71d343df4dea33b4ff14f7dff9f5fd6508734c002",
+      "ui_intervals": [
+        [
+          2.18,
+          44.27,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "3507"
+          }
+        ],
+        [
+          45.33,
+          87.81,
+          {
+            "activity": "com.android.launcher3/.Launcher",
+            "pid": ""
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.4",
+      "apk": "support",
+      "seconds": 90.07,
+      "pids": [
+        3913
+      ],
+      "ui_samples": 13,
+      "screen_states": [
+        "login"
+      ],
+      "events": [
+        {
+          "time": "18:45:01.865",
+          "event": "am_proc_start",
+          "pid": 3913
+        },
+        {
+          "time": "18:45:40.882",
+          "event": "displayed",
+          "pid": 3913,
+          "activity": ".SplashActivity"
+        },
+        {
+          "time": "18:45:47.488",
+          "event": "displayed",
+          "pid": 3913,
+          "activity": ".user.LoginActivity"
+        }
+      ],
+      "ui_readable_samples": 8,
+      "visible_warning_labels": [],
+      "logcat_sha256": "b810805c9b40945cc211d17918e68fc8b2596664eb2b35cc115fb9638b5e8d1e",
+      "ui_intervals": [
+        [
+          2.59,
+          45.57,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "3913"
+          }
+        ],
+        [
+          46.64,
+          87.03,
+          {
+            "activity": "kr.co.millie.eink/.user.LoginActivity",
+            "pid": "3913",
+            "screen": [
+              "login"
+            ],
+            "form": true
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.5",
+      "apk": "original",
+      "seconds": 90.06,
+      "pids": [
+        4406
+      ],
+      "ui_samples": 13,
+      "screen_states": [
+        "login"
+      ],
+      "events": [
+        {
+          "time": "18:47:11.719",
+          "event": "am_proc_start",
+          "pid": 4406
+        },
+        {
+          "time": "18:47:59.226",
+          "event": "displayed",
+          "pid": 4406,
+          "activity": ".SplashActivity"
+        },
+        {
+          "time": "18:48:05.281",
+          "event": "displayed",
+          "pid": 4406,
+          "activity": ".user.LoginActivity"
+        }
+      ],
+      "ui_readable_samples": 7,
+      "visible_warning_labels": [],
+      "logcat_sha256": "c0997aa32e6d934a6e053e77703f2b9e4edc02c466c214a621bfd748a21857d4",
+      "ui_intervals": [
+        [
+          2.27,
+          49.74,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "4406"
+          }
+        ],
+        [
+          50.77,
+          87.19,
+          {
+            "activity": "kr.co.millie.eink/.user.LoginActivity",
+            "pid": "4406",
+            "screen": [
+              "login"
+            ],
+            "form": true
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.5",
+      "apk": "signed",
+      "seconds": 90.08,
+      "pids": [
+        4888,
+        5055
+      ],
+      "ui_samples": 16,
+      "screen_states": [
+        "login"
+      ],
+      "events": [
+        {
+          "time": "18:49:21.771",
+          "event": "am_proc_start",
+          "pid": 4888
+        },
+        {
+          "time": "18:50:00.005",
+          "event": "signal",
+          "pid": 4888,
+          "tid": 4968,
+          "target_pid": 4888,
+          "signal": 9
+        },
+        {
+          "time": "18:50:00.174",
+          "event": "am_proc_died",
+          "pid": 4888
+        },
+        {
+          "time": "18:50:00.336",
+          "event": "am_proc_start",
+          "pid": 5055
+        },
+        {
+          "time": "18:50:27.254",
+          "event": "displayed",
+          "pid": 5055,
+          "activity": ".user.LoginActivity"
+        },
+        {
+          "time": "18:50:37.022",
+          "event": "signal",
+          "pid": 5055,
+          "tid": 5128,
+          "target_pid": 5055,
+          "signal": 9
+        },
+        {
+          "time": "18:50:39.687",
+          "event": "am_proc_died",
+          "pid": 5055
+        }
+      ],
+      "ui_readable_samples": 2,
+      "visible_warning_labels": [],
+      "logcat_sha256": "be3d7130bae52388ebfb409b814b961543f264186ae9e9e7202779f97949b8e2",
+      "ui_intervals": [
+        [
+          2.3,
+          46.09,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "4888"
+          }
+        ],
+        [
+          47.1,
+          66.29,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "5055"
+          }
+        ],
+        [
+          67.42,
+          77.53,
+          {
+            "activity": "kr.co.millie.eink/.user.LoginActivity",
+            "pid": "5055",
+            "screen": [
+              "login"
+            ],
+            "form": true
+          }
+        ],
+        [
+          78.58,
+          88.63,
+          {
+            "activity": "com.android.launcher3/.Launcher",
+            "pid": ""
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.6",
+      "apk": "original",
+      "seconds": 90.57,
+      "pids": [
+        5362
+      ],
+      "ui_samples": 14,
+      "screen_states": [
+        "login",
+        "other_screen"
+      ],
+      "events": [
+        {
+          "time": "18:51:46.100",
+          "event": "am_proc_start",
+          "pid": 5362
+        },
+        {
+          "time": "18:52:17.154",
+          "event": "displayed",
+          "pid": 5362,
+          "activity": ".SplashActivity"
+        },
+        {
+          "time": "18:52:24.647",
+          "event": "displayed",
+          "pid": 5362,
+          "activity": ".user.LoginActivity"
+        }
+      ],
+      "ui_readable_samples": 11,
+      "visible_warning_labels": [],
+      "logcat_sha256": "62b9179fb37b101f6075f4515094c14c27ca5cf4f875f8dc7f203605a8459e6b",
+      "ui_intervals": [
+        [
+          2.37,
+          26.1,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "5362"
+          }
+        ],
+        [
+          27.16,
+          40.89,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "5362",
+            "screen": [
+              "other_screen"
+            ],
+            "form": false
+          }
+        ],
+        [
+          41.97,
+          89.44,
+          {
+            "activity": "kr.co.millie.eink/.user.LoginActivity",
+            "pid": "5362",
+            "screen": [
+              "login"
+            ],
+            "form": true
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.6",
+      "apk": "signed",
+      "seconds": 90.12,
+      "pids": [
+        5843,
+        5996,
+        6161
+      ],
+      "ui_samples": 10,
+      "screen_states": [],
+      "events": [
+        {
+          "time": "18:54:11.054",
+          "event": "am_proc_start",
+          "pid": 5843
+        },
+        {
+          "time": "18:54:45.508",
+          "event": "signal",
+          "pid": 5843,
+          "tid": 5913,
+          "target_pid": 5843,
+          "signal": 9
+        },
+        {
+          "time": "18:54:45.538",
+          "event": "am_proc_died",
+          "pid": 5843
+        },
+        {
+          "time": "18:54:45.733",
+          "event": "am_proc_start",
+          "pid": 5996
+        },
+        {
+          "time": "18:55:19.376",
+          "event": "signal",
+          "pid": 5996,
+          "tid": 6072,
+          "target_pid": 5996,
+          "signal": 9
+        },
+        {
+          "time": "18:55:19.418",
+          "event": "am_proc_died",
+          "pid": 5996
+        },
+        {
+          "time": "18:55:19.489",
+          "event": "am_proc_start",
+          "pid": 6161
+        }
+      ],
+      "ui_readable_samples": 0,
+      "visible_warning_labels": [],
+      "logcat_sha256": "2ca04f63bafd6c0c0477d8e143b48314320b753207c5912144772eba46a2745b",
+      "ui_intervals": [
+        [
+          2.33,
+          41.15,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "5843"
+          }
+        ],
+        [
+          42.18,
+          71.96,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "5996"
+          }
+        ],
+        [
+          73.05,
+          81.13,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "6161"
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.10",
+      "apk": "original",
+      "seconds": 90.1,
+      "pids": [
+        6378
+      ],
+      "ui_samples": 14,
+      "screen_states": [
+        "other_screen"
+      ],
+      "events": [
+        {
+          "time": "18:56:52.841",
+          "event": "am_proc_start",
+          "pid": 6378
+        },
+        {
+          "time": "18:57:06.976",
+          "event": "ncg_version",
+          "pid": 6378,
+          "version": "2.18.0"
+        },
+        {
+          "time": "18:57:37.224",
+          "event": "displayed",
+          "pid": 6378,
+          "activity": ".SplashActivity"
+        }
+      ],
+      "ui_readable_samples": 9,
+      "visible_warning_labels": [
+        "업데이트 안내",
+        "새 버전이 있습니다. 업데이트를 하기 위해 스토어로 이동합니다.",
+        "다음에 하기",
+        "업데이트"
+      ],
+      "logcat_sha256": "76cb10fafd005627ce0fe06d92f9a6c81c644863df0e387fc6ee307ed1f2fb73",
+      "ui_intervals": [
+        [
+          2.2,
+          43.29,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "6378"
+          }
+        ],
+        [
+          44.3,
+          87.82,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "6378",
+            "screen": [
+              "other_screen"
+            ],
+            "form": false
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.10",
+      "apk": "signed",
+      "seconds": 90.02,
+      "pids": [
+        6886,
+        7052
+      ],
+      "ui_samples": 9,
+      "screen_states": [
+        "other_screen"
+      ],
+      "events": [
+        {
+          "time": "18:59:31.889",
+          "event": "am_proc_start",
+          "pid": 6886
+        },
+        {
+          "time": "18:59:49.808",
+          "event": "ncg_version",
+          "pid": 6886,
+          "version": "2.18.0"
+        },
+        {
+          "time": "19:00:12.627",
+          "event": "signal",
+          "pid": 6886,
+          "tid": 6964,
+          "target_pid": 6886,
+          "signal": 9
+        },
+        {
+          "time": "19:00:12.861",
+          "event": "am_proc_died",
+          "pid": 6886
+        },
+        {
+          "time": "19:00:12.959",
+          "event": "am_proc_start",
+          "pid": 7052
+        },
+        {
+          "time": "19:00:26.053",
+          "event": "ncg_version",
+          "pid": 7052,
+          "version": "2.18.0"
+        },
+        {
+          "time": "19:00:38.382",
+          "event": "displayed",
+          "pid": 7052,
+          "activity": ".SplashActivity"
+        },
+        {
+          "time": "19:00:53.173",
+          "event": "signal",
+          "pid": 7052,
+          "tid": 7127,
+          "target_pid": 7052,
+          "signal": 9
+        },
+        {
+          "time": "19:00:53.498",
+          "event": "am_proc_died",
+          "pid": 7052
+        }
+      ],
+      "ui_readable_samples": 2,
+      "visible_warning_labels": [
+        "업데이트 안내",
+        "새 버전이 있습니다. 업데이트를 하기 위해 스토어로 이동합니다.",
+        "다음에 하기",
+        "업데이트"
+      ],
+      "logcat_sha256": "bd7f07760b60e3020b26e149834aae5c149e9f25212ddf3ab694e3800edf682f",
+      "ui_intervals": [
+        [
+          2.33,
+          45.44,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "6886"
+          }
+        ],
+        [
+          46.52,
+          62.7,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "7052"
+          }
+        ],
+        [
+          63.84,
+          79.5,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "7052",
+            "screen": [
+              "other_screen"
+            ],
+            "form": false
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.14.0",
+      "apk": "original",
+      "seconds": 90.04,
+      "pids": [
+        7341
+      ],
+      "ui_samples": 13,
+      "screen_states": [
+        "other_screen"
+      ],
+      "events": [
+        {
+          "time": "19:01:55.294",
+          "event": "am_proc_start",
+          "pid": 7341
+        },
+        {
+          "time": "19:02:12.912",
+          "event": "ncg_version",
+          "pid": 7341,
+          "version": "2.17.0"
+        },
+        {
+          "time": "19:02:49.039",
+          "event": "displayed",
+          "pid": 7341,
+          "activity": ".SplashActivity"
+        }
+      ],
+      "ui_readable_samples": 7,
+      "visible_warning_labels": [
+        "업데이트 안내",
+        "새 버전이 있습니다. 업데이트를 하기 위해 스토어로 이동합니다.",
+        "다음에 하기",
+        "업데이트"
+      ],
+      "logcat_sha256": "734b2fe1f645be442fa55407bc35f350ad0d7b8c388674d8d7760b335bea1a4a",
+      "ui_intervals": [
+        [
+          2.1,
+          47.88,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "7341"
+          }
+        ],
+        [
+          48.95,
+          86.4,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "7341",
+            "screen": [
+              "other_screen"
+            ],
+            "form": false
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.14.0",
+      "apk": "signed",
+      "seconds": 90.0,
+      "pids": [
+        7830,
+        7990,
+        8083
+      ],
+      "ui_samples": 10,
+      "screen_states": [],
+      "events": [
+        {
+          "time": "19:04:20.687",
+          "event": "am_proc_start",
+          "pid": 7830
+        },
+        {
+          "time": "19:04:34.546",
+          "event": "ncg_version",
+          "pid": 7830,
+          "version": "2.17.0"
+        },
+        {
+          "time": "19:04:56.395",
+          "event": "signal",
+          "pid": 7830,
+          "tid": 7907,
+          "target_pid": 7830,
+          "signal": 9
+        },
+        {
+          "time": "19:04:56.440",
+          "event": "am_proc_died",
+          "pid": 7830
+        },
+        {
+          "time": "19:04:56.528",
+          "event": "am_proc_start",
+          "pid": 7990
+        },
+        {
+          "time": "19:05:19.554",
+          "event": "ncg_version",
+          "pid": 7990,
+          "version": "2.17.0"
+        },
+        {
+          "time": "19:05:19.775",
+          "event": "am_proc_died",
+          "pid": 7990
+        },
+        {
+          "time": "19:05:19.845",
+          "event": "am_proc_start",
+          "pid": 8083
+        },
+        {
+          "time": "19:05:32.280",
+          "event": "ncg_version",
+          "pid": 8083,
+          "version": "2.17.0"
+        }
+      ],
+      "ui_readable_samples": 0,
+      "visible_warning_labels": [],
+      "logcat_sha256": "1bde3123b5946d82c85d714be0a2d242595f685d43c27f61498d165cf96dad87",
+      "ui_intervals": [
+        [
+          2.35,
+          39.28,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "7830"
+          }
+        ],
+        [
+          40.4,
+          65.37,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "7990"
+          }
+        ],
+        [
+          66.38,
+          80.94,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "8083"
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.14.3",
+      "apk": "original",
+      "seconds": 90.14,
+      "pids": [
+        8332
+      ],
+      "ui_samples": 12,
+      "screen_states": [
+        "login"
+      ],
+      "events": [
+        {
+          "time": "19:06:48.881",
+          "event": "am_proc_start",
+          "pid": 8332
+        },
+        {
+          "time": "19:07:03.121",
+          "event": "ncg_version",
+          "pid": 8332,
+          "version": "2.17.0"
+        },
+        {
+          "time": "19:07:56.764",
+          "event": "displayed",
+          "pid": 8332,
+          "activity": ".SplashActivity"
+        },
+        {
+          "time": "19:08:03.047",
+          "event": "displayed",
+          "pid": 8332,
+          "activity": ".user.LoginActivity"
+        }
+      ],
+      "ui_readable_samples": 3,
+      "visible_warning_labels": [],
+      "logcat_sha256": "c8f38fb2cb00c8191a9837222ccbf8eb5a10fecad826fc9e964af1d31033b6d2",
+      "ui_intervals": [
+        [
+          2.01,
+          69.37,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "8332"
+          }
+        ],
+        [
+          70.47,
+          87.0,
+          {
+            "activity": "kr.co.millie.eink/.user.LoginActivity",
+            "pid": "8332",
+            "screen": [
+              "login"
+            ],
+            "form": true
+          }
+        ]
+      ]
+    },
+    {
+      "distribution": "2.14.3",
+      "apk": "signed",
+      "seconds": 90.44,
+      "pids": [
+        8796,
+        8951
+      ],
+      "ui_samples": 16,
+      "screen_states": [
+        "login"
+      ],
+      "events": [
+        {
+          "time": "19:09:17.621",
+          "event": "am_proc_start",
+          "pid": 8796
+        },
+        {
+          "time": "19:09:31.221",
+          "event": "ncg_version",
+          "pid": 8796,
+          "version": "2.17.0"
+        },
+        {
+          "time": "19:09:54.396",
+          "event": "signal",
+          "pid": 8796,
+          "tid": 8868,
+          "target_pid": 8796,
+          "signal": 9
+        },
+        {
+          "time": "19:09:54.466",
+          "event": "am_proc_died",
+          "pid": 8796
+        },
+        {
+          "time": "19:09:54.696",
+          "event": "am_proc_start",
+          "pid": 8951
+        },
+        {
+          "time": "19:10:10.794",
+          "event": "ncg_version",
+          "pid": 8951,
+          "version": "2.17.0"
+        },
+        {
+          "time": "19:10:24.710",
+          "event": "displayed",
+          "pid": 8951,
+          "activity": ".SplashActivity"
+        },
+        {
+          "time": "19:10:30.936",
+          "event": "displayed",
+          "pid": 8951,
+          "activity": ".user.LoginActivity"
+        },
+        {
+          "time": "19:10:37.000",
+          "event": "signal",
+          "pid": 8951,
+          "tid": 9031,
+          "target_pid": 8951,
+          "signal": 9
+        },
+        {
+          "time": "19:10:37.240",
+          "event": "am_proc_died",
+          "pid": 8951
+        }
+      ],
+      "ui_readable_samples": 1,
+      "visible_warning_labels": [],
+      "logcat_sha256": "517e9fb2b38571deaf289464e5682a879a30266d396e6c1321b5f60245919e6b",
+      "ui_intervals": [
+        [
+          2.05,
+          2.05,
+          {
+            "pid": "8796"
+          }
+        ],
+        [
+          4.1,
+          43.17,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "8796"
+          }
+        ],
+        [
+          44.25,
+          75.95,
+          {
+            "activity": "kr.co.millie.eink/.SplashActivity",
+            "pid": "8951"
+          }
+        ],
+        [
+          76.98,
+          80.72,
+          {
+            "activity": "kr.co.millie.eink/.user.LoginActivity",
+            "pid": "8951",
+            "screen": [
+              "login"
+            ],
+            "form": true
+          }
+        ],
+        [
+          81.73,
+          88.99,
+          {
+            "activity": "com.android.launcher3/.Launcher",
+            "pid": ""
+          }
+        ]
+      ]
+    }
+  ]
+}
