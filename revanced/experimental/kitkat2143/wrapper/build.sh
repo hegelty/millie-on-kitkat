@@ -8,6 +8,7 @@ usage() {
   echo "UI and Room modes require Core 1.13.0 and lifecycle-viewmodel-savedstate 2.8.1 AARs." >&2
   echo "Room mode: supply the verified API 19 SQLCIPHER_SO for 2.10, 2.12 or 2.13. For the 2.10 baseline omit it." >&2
   echo "For a locally signed 2.14.3 API 19 input, set MILLIE_2143_ORIGINAL_APK to the official APK." >&2
+  echo "Set MILLIE_CONSCRYPT_AAR to add the API 19 Conscrypt provider and native library." >&2
   exit 2
 }
 case "${7:-}" in
@@ -105,10 +106,19 @@ if [ "$#" -ge 8 ]; then
               "$src/keyrequest/KitKatIdCandidate.java" "$src/../keystore/control/KeyStoreCompat.java")
   fi
   if [[ $7 == --dexposed-room || $7 == --dexposed-key-request ]]; then sources+=("$src/membership/RoomCompatProvider.java"); fi
+  sources+=("$src/../../../runtime/TlsInstaller.java")
+  conscrypt_inputs=()
+  if [[ -n ${MILLIE_CONSCRYPT_AAR:-} ]]; then
+    conscrypt=$(realpath "$MILLIE_CONSCRYPT_AAR")
+    unzip -p "$conscrypt" classes.jar > "$hook/conscrypt.jar"
+    unzip -p "$conscrypt" jni/armeabi-v7a/libconscrypt_jni.so > "$hook/libconscrypt_jni.so"
+    conscrypt_inputs=("$hook/conscrypt.jar")
+  fi
   javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "$src/membership/LocaleHook.java" "${sources[@]}"
   jar cf "$hook/wrapper.jar" -C "$hook/classes" .
-  "$tools/d8" --min-api 19 --lib "$platform" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar"
-  additions=("$hook/libdexposed.so")
+  "$tools/d8" --min-api 19 --lib "$platform" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar" "${conscrypt_inputs[@]}"
+  additions=("--native" "$hook/libdexposed.so")
+  if [[ ${#conscrypt_inputs[@]} -gt 0 ]]; then additions+=("--native" "$hook/libconscrypt_jni.so"); fi
   if [[ $use_ui_adapters == true ]]; then
     core=$(realpath "$9")
     echo "1b96c8eb10c4b40283fdd6e9aa74ffff05fae4f15d54f61ba69d517fcd144695  $core" | sha256sum -c -
@@ -123,7 +133,8 @@ if [ "$#" -ge 8 ]; then
     fi
     mkdir "$hook/adapters"
     "$tools/d8" --min-api 19 --lib "$platform" --classpath "$hook/core.jar" --classpath "$hook/savedstate.jar" --output "$hook/adapters" "$hook/adapters.jar"
-    additions+=("$hook/adapters/classes.dex")
+    cp "$hook/adapters/classes.dex" "$hook/kitkat-androidx.dex"
+    additions+=("--asset" "$hook/kitkat-androidx.dex")
   fi
 else
   java -cp "$morphe:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml"

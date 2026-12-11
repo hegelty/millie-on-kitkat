@@ -1,7 +1,10 @@
 package me.hegelty.kitkatwrapper;
 
 import android.content.Context;
+import android.app.Activity;
+import android.os.Bundle;
 import android.util.Log;
+import android.view.View;
 import com.taobao.android.dexposed.DexposedBridge;
 import com.taobao.android.dexposed.XC_MethodReplacement;
 import dalvik.system.DexFile;
@@ -12,6 +15,7 @@ import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import com.taobao.android.dexposed.XC_MethodHook;
 
 public class UiCompatProvider extends UpperLocaleProvider {
     @Override protected boolean registerHooks(Context context, ClassLoader loader) {
@@ -22,8 +26,27 @@ public class UiCompatProvider extends UpperLocaleProvider {
                 "androidx.lifecycle.SavedStateHandle$SavingStateLiveData",
                 "androidx.lifecycle.SavedStateHandle$$ExternalSyntheticLambda0"));
         installed |= installIfPresent("NotificationCompat", () -> installNotification(context, loader));
+        installed |= installIfPresent("login guide", () -> installLoginGuide(loader));
         installed |= installIfPresent("version hooks", () -> installVersionHooks(loader));
         return installed;
+    }
+
+    private static void installLoginGuide(ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> activity = loader.loadClass("kr.co.millie.eink.user.LoginActivity");
+        Method onCreate = activity.getDeclaredMethod("onCreate", Bundle.class);
+        onCreate.setAccessible(true);
+        DexposedBridge.hookMethod(onCreate, new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                Activity screen = (Activity) param.thisObject;
+                int id = screen.getResources().getIdentifier(
+                        "button_login_guide", "id", "kr.co.millie.eink");
+                View guide = id == 0 ? null : screen.findViewById(id);
+                if (guide != null) {
+                    guide.setVisibility(View.GONE);
+                    Log.i("MillieUiCompat", "Login guide overlay hidden on API 19");
+                }
+            }
+        });
     }
 
     private static void installNotification(Context context, ClassLoader loader)

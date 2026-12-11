@@ -35,6 +35,47 @@ kitkat_baseline="$output"
 
 2026-12-10에 소스와 고정된 네이티브 입력으로 다시 만든 ReVanced 번들은 기존 번들과 바이트가 일치했습니다. 공식 APK에 이 번들을 적용하고 새 키로 서명한 입력과 기존 입력으로 각각 `--dexposed-key-request`를 빌드했습니다. 서로 다른 인증서로 서명한 최종 APK 두 개 및 앞서 기기에서 시험한 합성 ID 진단 APK(`eb57a943…`)의 비서명 항목 **1,362개가 모두 바이트 단위로 일치**했습니다. 새 결과의 최소 API는 19, 버전 코드는 232, 런처는 원래 `SplashActivity`였습니다. 서명이 없는 입력, 추가 항목이 있는 입력, AndroidX 버전 파일 한 개를 바꾸고 유효하게 서명한 입력은 각각 거절됐습니다. 이번 검증은 빌드 재현성까지이며 로그인 화면의 60초 유지와 실제 계정 사용은 미검증입니다.
 
+### 0.2.7 방식의 m7a 재서명 검사 수정과 KitKat 합성 로그인
+
+2026-12-11에 0.2.7의 재서명 대응과 같은 방향을 2.14.3.0의 `assets/m7a`에 적용했습니다. 원본 m7a는 AES 컨테이너 안의 ARMv7 ELF이며 SHA-256은 `703e9ee2cef92b595b9327aefa8f222c19e2bf171a4b9dcd53d220e3987644e0`입니다. 두 호출 지점의 원래 명령과 목적은 다음과 같습니다.
+
+| 오프셋 | 원래 명령 | 실험 수정 | 목적 |
+|---|---|---|---|
+| `0x2bca56` | `00f0b9f8` (`bl 0x2bcbcc`) | `012000bf` (`movs r0,#1` + `nop`) | 재서명 검사 결과를 성공 쪽으로 고정 |
+| `0xbfcc4` | `aad000eb` (`bl 0xf3f74`) | `0000a0e1` (`nop`) | 감지 뒤 실행되는 헬퍼 호출을 생략 |
+
+`wrapper/m7a_compat.py`가 원본 m7a의 해시와 두 원래 명령을 확인한 뒤 수정합니다. 결과 m7a SHA-256은 `93369dc8ed94c4f90dc9f32678ba3f69fec58e5cff8b6eb4e3fcb0118645d1cb`입니다. 2.4의 `agconfig` 갱신과 달리 2.14.3의 `agconfig`에는 `141` 항목이 없어, 이 실험은 m7a 외의 자산을 바꾸지 않았습니다.
+
+KitKat의 로그인 화면에서는 `button_login_guide` 이미지가 로그인 버튼 중앙을 덮어 중앙 탭이 이용 안내로 이동했습니다. 이 호환 레이어는 API 19의 원래 `LoginActivity.onCreate` 뒤에 이 오버레이를 `GONE`으로 바꿔 로그인 버튼을 정상 입력 대상으로 복원합니다.
+
+빌드는 기존 API 19 실험 APK `91ff79db…`와 2.4용 Conscrypt 2.5.2 AAR를 사용합니다. `MILLIE_CONSCRYPT_AAR`를 지정하면 Conscrypt 클래스와 ARMv7 JNI를 wrapper DEX/APK에 넣고, 시작 프로바이더가 `Conscrypt`를 TLS 공급자로 등록합니다. 인증서 신뢰와 호스트 이름 검증은 그대로 둡니다.
+
+```sh
+MILLIE_CONSCRYPT_AAR=work/revanced/tools/conscrypt-android-2.5.2.aar \
+bash revanced/experimental/kitkat2143/wrapper/build.sh \
+  work/revanced/kitkat2143-experiment.apk \
+  /tmp/millie-ci-sdk/android-35/android.jar /tmp/millie-ci-sdk/android-15 \
+  /tmp/millie-morphe-inspect/desktop.jar work/build-final work/base.apk \
+  --dexposed-key-request /tmp/dexposed-support19-glHxZNyb/dexposed.aar \
+  /tmp/millie-language-compare/core.aar /tmp/millie-insets-notif-dsp5Q16D/savedstate.aar
+python3 revanced/experimental/kitkat2143/wrapper/m7a_compat.py \
+  work/build-final/base.apk work/build-final/unsigned.apk
+$ANDROID_HOME/build-tools/35.0.0/apksigner sign \
+  --ks work/build-final/debug.p12 --ks-pass pass:android \
+  --v4-signing-enabled false -o work/build-final/signed.apk work/build-final/unsigned.apk
+```
+
+이번 기기 시험에 설치한 최종 KitKat APK의 SHA-256은 `64072ebb7e87f88a41aba2bdcf277ac7628658933d74be8b2fe3360788c3c291`입니다. 서명이나 ZIP 재포장 방식에 따라 전체 APK 해시는 달라질 수 있습니다. API 24에서는 두 m7a 수정만 적용한 APK가 원래 로그인 양식을 같은 PID로 90초 이상 유지했고 자기 종료 신호가 없었습니다. 순정 Android 4.4.2/API 19 ARMv7에서는 최종 후보를 새로 설치해 다음을 확인했습니다.
+
+| 항목 | 관찰 결과 |
+|---|---|
+| 앱 시작과 TLS | PID 3416이 시작됐고 `MillieTls: TLS engine ready: Conscrypt insertedAt=1`이 기록됐습니다. |
+| 로그인 화면 | 원래 `LoginActivity`의 아이디·비밀번호 입력란과 로그인 버튼을 읽었고, 같은 PID로 **63.6초** 유지됐습니다. |
+| 합성 제출 | 예약 도메인 `compat-test@example.invalid`와 시험 비밀번호를 1회 제출했습니다. 앱의 `비밀번호를 확인해주세요` 안내가 나타났고 앱 UID TCP 송신 +5,813바이트·수신 +7,959바이트가 증가했습니다. |
+| 종료 신호 | 63.6초 관찰과 제출 뒤에도 PID 3416이 살아 있었고 `Sending signal … SIG: 9`, `am_proc_died`, 치명적 예외는 발견되지 않았습니다. |
+
+이 결과는 합성 자격 증명의 서버 거절까지 확인한 것이다. 이용 권한이 있는 실제 계정 로그인, 세션 복원, 서재 진입, EPUB 다운로드·열기와 페이지 이동은 아직 검증하지 않았다. 보호 기능을 제거하는 상용 배포가 아니며, 0.2.7 공식 지원판은 변경하지 않는다. [m7a 패치 소스](wrapper/m7a_compat.py) · [빌드 입력 검증](../wrapper/build.sh) · [KitKat 테스트 절차](physical-comparison.md)
+
 ### 최종 패치 결과의 기기 시험
 
 CLI가 서명한 시험 APK의 SHA-256은 `91ff79db47300926c8e6c3777e24912d38c655f449867a4963941f5f22899400`입니다. 다른 키로 서명하면 결과 APK의 해시는 달라집니다.

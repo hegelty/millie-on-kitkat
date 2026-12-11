@@ -4,14 +4,36 @@ import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+
 args = sys.argv[1:]
 sqlcipher = None
-if len(args) >= 2 and args[-2] == "--sqlcipher":
-    sqlcipher = Path(args[-1])
-    args = args[:-2]
-source, dest, manifest, dex, *additions = map(Path, args)
-if len(additions) == 3:  # Original positional interface.
-    sqlcipher = additions.pop()
+native_entries = []
+asset_entries = []
+plain = []
+index = 0
+while index < len(args):
+    flag = args[index]
+    if flag in ("--native", "--asset", "--sqlcipher"):
+        path = Path(args[index + 1])
+        if flag == "--native":
+            native_entries.append((path.name, path))
+        elif flag == "--asset":
+            asset_entries.append((path.name, path))
+        else:
+            sqlcipher = path
+        index += 2
+    else:
+        plain.append(args[index])
+        index += 1
+
+source, dest, manifest, dex, *positional = map(Path, plain)
+if positional:
+    native_entries.append(("libdexposed.so", positional[0]))
+if len(positional) >= 2:
+    asset_entries.append(("kitkat-androidx.dex", positional[1]))
+if len(positional) >= 3:
+    sqlcipher = positional[2]
+
 signature = re.compile(r"META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))", re.I)
 with ZipFile(source) as src, ZipFile(dest, "w") as out:
     if "classes2.dex" in src.namelist():
@@ -26,13 +48,13 @@ with ZipFile(source) as src, ZipFile(dest, "w") as out:
     entry = ZipInfo("classes2.dex")
     entry.compress_type = ZIP_DEFLATED
     out.writestr(entry, dex.read_bytes())
-    if additions:
-        lib = "lib/armeabi-v7a/libdexposed.so"
-        if lib in src.namelist():
-            raise ValueError(f"native entry already present: {lib}")
-        out.writestr(ZipInfo(lib), additions[0].read_bytes(), ZIP_DEFLATED)
-    if len(additions) >= 2:
-        asset = "assets/kitkat-androidx.dex"
-        if asset in src.namelist():
-            raise ValueError(f"AndroidX adapter already present: {asset}")
-        out.writestr(ZipInfo(asset), additions[1].read_bytes(), ZIP_DEFLATED)
+    for name, path in native_entries:
+        target = "lib/armeabi-v7a/" + name
+        if target in src.namelist():
+            raise ValueError(f"native entry already present: {target}")
+        out.writestr(ZipInfo(target), path.read_bytes(), ZIP_DEFLATED)
+    for name, path in asset_entries:
+        target = "assets/" + name
+        if target in src.namelist():
+            raise ValueError(f"asset entry already present: {target}")
+        out.writestr(ZipInfo(target), path.read_bytes(), ZIP_DEFLATED)

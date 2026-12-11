@@ -7,12 +7,14 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
+import me.crema.millietls.TlsInstaller;
 
 /** Installs process-local compatibility code during ordinary application startup. */
 public class LocaleProvider extends ContentProvider {
     @Override public boolean onCreate() {
         if (Build.VERSION.SDK_INT != 19) return true;
         Context context = getContext();
+        TlsInstaller.install();
         try {
             Log.i("MillieLocaleHook", "startupInstalled=" + install(context));
         } catch (ReflectiveOperationException | LinkageError e) {
