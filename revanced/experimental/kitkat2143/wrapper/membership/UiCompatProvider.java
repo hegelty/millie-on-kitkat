@@ -38,12 +38,13 @@ public class UiCompatProvider extends UpperLocaleProvider {
         DexposedBridge.hookMethod(onCreate, new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 Activity screen = (Activity) param.thisObject;
-                int id = screen.getResources().getIdentifier(
-                        "button_login_guide", "id", "kr.co.millie.eink");
-                View guide = id == 0 ? null : screen.findViewById(id);
-                if (guide != null) {
-                    guide.setVisibility(View.GONE);
-                    Log.i("MillieUiCompat", "Login guide overlay hidden on API 19");
+                for (String name : new String[]{"button_login_guide", "image_login_bottom"}) {
+                    int id = screen.getResources().getIdentifier(name, "id", "kr.co.millie.eink");
+                    View overlay = id == 0 ? null : screen.findViewById(id);
+                    if (overlay != null) {
+                        overlay.setVisibility(View.GONE);
+                        Log.i("MillieUiCompat", "Login overlay hidden: " + name);
+                    }
                 }
             }
         });

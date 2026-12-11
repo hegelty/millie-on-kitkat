@@ -76,6 +76,12 @@ $ANDROID_HOME/build-tools/35.0.0/apksigner sign \
 
 이 결과는 합성 자격 증명의 서버 거절까지 확인한 것이다. 이용 권한이 있는 실제 계정 로그인, 세션 복원, 서재 진입, EPUB 다운로드·열기와 페이지 이동은 아직 검증하지 않았다. 보호 기능을 제거하는 상용 배포가 아니며, 0.2.7 공식 지원판은 변경하지 않는다. [m7a 패치 소스](wrapper/m7a_compat.py) · [빌드 입력 검증](../wrapper/build.sh) · [KitKat 테스트 절차](physical-comparison.md)
 
+#### 실제 계정 로그인 시도와 API 19 KeyStore
+
+실제 시험 계정을 사용한 로그인 요청에서 KitKat의 <code>AndroidKeyStore</code>가 앱의 <code>KeyGenParameterSpec</code>을 <code>InvalidAlgorithmParameterException</code>으로 거절하는 것을 확인했습니다. 시험용 APK에 한해 승인된 <code>KeyPairGeneratorSpec</code> 변환을 <code>KeyRequestProvider</code>에 연결했습니다. 변환 뒤 로그는 <code>translated AndroidKeyStore request to KeyPairGeneratorSpec</code>, <code>flag assignment=true</code>, <code>entry assignment present=true</code>를 기록했고 키 초기화가 완료됐습니다. 이 변환은 RSA 2048/F4 키를 기존 AndroidKeyStore에 저장하지만 API 19에서는 원본의 복호화 전용 용도, 다이제스트, 패딩 제한을 시스템 수준에서 강제할 수 없습니다. 같은 UID의 코드가 키를 서명에 사용할 수 있으며, 이 차이는 시험용 APK에만 적용했습니다.
+
+로그인 화면에서는 <code>image_login_bottom</code>이 비밀번호 입력란 중앙을 덮어 비밀번호가 입력되지 않는 문제도 확인해 <code>button_login_guide</code>와 함께 API 19에서 숨겼습니다. 실제 로그인 요청은 서버까지 전송됐지만, 제공된 이메일 형식 아이디와 그 앞부분의 영문 아이디 모두 서버에서 ‘아이디(영문 아이디 또는 휴대폰번호) 또는 비밀번호를 확인해주세요’로 거절됐습니다. 따라서 실제 계정 로그인 성공, 세션 복원, 서재·EPUB 검증은 **미완료**입니다. E-ink에 등록된 정확한 영문 아이디 또는 휴대폰번호가 필요합니다. 계정 값은 문서에 기록하지 않았습니다.
+
 ### 최종 패치 결과의 기기 시험
 
 CLI가 서명한 시험 APK의 SHA-256은 `91ff79db47300926c8e6c3777e24912d38c655f449867a4963941f5f22899400`입니다. 다른 키로 서명하면 결과 APK의 해시는 달라집니다.

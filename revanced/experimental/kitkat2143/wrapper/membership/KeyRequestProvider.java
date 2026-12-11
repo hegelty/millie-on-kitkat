@@ -1,25 +1,30 @@
 package me.hegelty.kitkatwrapper;
 
 import android.content.Context;
+import android.security.KeyPairGeneratorSpec;
 import android.util.Log;
 import com.taobao.android.dexposed.DexposedBridge;
 import com.taobao.android.dexposed.XC_MethodHook;
 import com.taobao.android.dexposed.XC_MethodReplacement;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.math.BigInteger;
 import java.security.KeyStore;
 import java.security.KeyPairGenerator;
 import java.security.spec.AlgorithmParameterSpec;
 import java.security.spec.RSAKeyGenParameterSpec;
 import java.util.Arrays;
+import java.util.Calendar;
+import javax.security.auth.x500.X500Principal;
 
-/** Observe the unmodified agent and provider in a fresh API 19 install. */
+/** API 19 key-request compatibility for the app's AndroidKeyStore agent. */
 public final class KeyRequestProvider extends UiCompatProvider {
     private static final String TAG = "MillieKeyRequest";
 
-    static boolean refusedMissingEntry;
+    private static Context appContext;
 
     @Override protected boolean registerHooks(Context context, ClassLoader lookup) {
+        appContext = context.getApplicationContext();
         boolean installed = super.registerHooks(context, lookup);
         installed |= installIfPresent("KitKat decor content", KitKatDecorContent::install);
         installed |= installIfPresent("KitKat default transport", () -> KitKatTransport.install(lookup));
@@ -63,18 +68,33 @@ public final class KeyRequestProvider extends UiCompatProvider {
         });
         DexposedBridge.hookMethod(KeyPairGenerator.class.getMethod("initialize", AlgorithmParameterSpec.class),
                 new XC_MethodHook() {
-                    @Override protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                    @Override protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
                         if (!spec.isInstance(param.args[0])) return;
                         KeyPairGenerator generator = (KeyPairGenerator) param.thisObject;
-                        Throwable failure = param.getThrowable();
-                        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-                        store.load(null);
-                        String alias = (String) spec.getMethod("getKeystoreAlias").invoke(param.args[0]);
-                        refusedMissingEntry = failure instanceof java.security.InvalidAlgorithmParameterException
-                                && !store.containsAlias(alias);
-                        Log.i(TAG, "refused absent entry=" + refusedMissingEntry);
-                        Log.i(TAG, generator.getProvider().getName() + " initialize "
-                                + (failure == null ? "returned" : failure.getClass().getSimpleName()));
+                        Object request = param.args[0];
+                        String alias = (String) spec.getMethod("getKeystoreAlias").invoke(request);
+                        Object parameters = spec.getMethod("getAlgorithmParameterSpec").invoke(request);
+                        int keySize = 2048;
+                        if (parameters instanceof RSAKeyGenParameterSpec) {
+                            keySize = ((RSAKeyGenParameterSpec) parameters).getKeysize();
+                        }
+                        if (keySize != 2048) throw new java.security.InvalidAlgorithmParameterException(
+                                "Unsupported RSA key size: " + keySize);
+                        Calendar start = Calendar.getInstance();
+                        Calendar end = Calendar.getInstance();
+                        end.add(Calendar.YEAR, 25);
+                        KeyPairGeneratorSpec compat = new KeyPairGeneratorSpec.Builder(appContext)
+                                .setAlias(alias)
+                                .setKeyType("RSA")
+                                .setKeySize(2048)
+                                .setSubject(new X500Principal("CN=Millie KitKat key"))
+                                .setSerialNumber(BigInteger.ONE)
+                                .setStartDate(start.getTime())
+                                .setEndDate(end.getTime())
+                                .build();
+                        generator.initialize(compat);
+                        param.setResult(null);
+                        Log.i(TAG, "translated AndroidKeyStore request to KeyPairGeneratorSpec");
                     }
                 });
         for (Method method : agent.getDeclaredMethods()) {
