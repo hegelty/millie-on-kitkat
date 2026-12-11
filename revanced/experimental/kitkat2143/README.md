@@ -80,7 +80,7 @@ $ANDROID_HOME/build-tools/35.0.0/apksigner sign \
 
 실제 시험 계정을 사용한 로그인 요청에서 KitKat의 <code>AndroidKeyStore</code>가 앱의 <code>KeyGenParameterSpec</code>을 <code>InvalidAlgorithmParameterException</code>으로 거절하는 것을 확인했습니다. 시험용 APK에 한해 승인된 <code>KeyPairGeneratorSpec</code> 변환을 <code>KeyRequestProvider</code>에 연결했습니다. 변환 뒤 로그는 <code>translated AndroidKeyStore request to KeyPairGeneratorSpec</code>, <code>flag assignment=true</code>, <code>entry assignment present=true</code>를 기록했고 키 초기화가 완료됐습니다. 이 변환은 RSA 2048/F4 키를 기존 AndroidKeyStore에 저장하지만 API 19에서는 원본의 복호화 전용 용도, 다이제스트, 패딩 제한을 시스템 수준에서 강제할 수 없습니다. 같은 UID의 코드가 키를 서명에 사용할 수 있으며, 이 차이는 시험용 APK에만 적용했습니다.
 
-로그인 화면에서는 <code>image_login_bottom</code>이 비밀번호 입력란 중앙을 덮어 비밀번호가 입력되지 않는 문제도 확인해 <code>button_login_guide</code>와 함께 API 19에서 숨겼습니다. 실제 로그인 요청은 서버까지 전송됐지만, 제공된 이메일 형식 아이디와 그 앞부분의 영문 아이디 모두 서버에서 ‘아이디(영문 아이디 또는 휴대폰번호) 또는 비밀번호를 확인해주세요’로 거절됐습니다. 따라서 실제 계정 로그인 성공, 세션 복원, 서재·EPUB 검증은 **미완료**입니다. E-ink에 등록된 정확한 영문 아이디 또는 휴대폰번호가 필요합니다. 계정 값은 문서에 기록하지 않았습니다.
+로그인 화면에서는 <code>image_login_bottom</code>이 비밀번호 입력란 중앙을 덮어 비밀번호가 입력되지 않는 문제도 확인해 <code>button_login_guide</code>와 함께 API 19에서 숨겼습니다. 실제 로그인 요청은 서버까지 전송됐지만, 제공된 이메일 형식 아이디와 사용자가 확인한 영문 아이디 모두 서버에서 ‘아이디(영문 아이디 또는 휴대폰번호) 또는 비밀번호를 확인해주세요’로 거절됐습니다. 비밀번호에 포함된 <code>*</code>가 셸 확장으로 바뀌지 않도록 인용한 재시도에서도 같은 응답이었습니다. 따라서 실제 계정 로그인 성공, 세션 복원, 서재·EPUB 검증은 **미완료**입니다. E-ink에 등록된 정확한 아이디와 그 계정의 비밀번호가 필요합니다. 계정 값은 문서에 기록하지 않았습니다.
 
 ### 최종 패치 결과의 기기 시험
 
