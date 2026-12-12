@@ -5,7 +5,7 @@ ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3에서 각각 시험했다. 대상은 
 | 입력 | 패치 이름 | 범위 |
 | --- | --- | --- |
 | 공식 원본 2.14.3.0 | `Millie KitKat reader experiment` | 최소 API 19, VM 안전 모드, ARMv7 SQLCipher, Conscrypt, Dexposed 기반 UI·AndroidX·Room·한글·표지·EPUB 호환 코드, 뷰어와 드로어블 |
-| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | `7567d4a`의 `pagecount` 시험판으로 갱신. 보조 DEX와 외부 EPUB 스크립트만 변경 |
+| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 로컬 글꼴을 준비하는 `fonts` 시험판으로 갱신. 보조 DEX와 외부 EPUB 스크립트만 변경 |
 
 **공식 원본용 패치는 API 19에서 로그인 전에 종료된다.** 원래 런처, 기본 DEX, 보호 자산, 인증·DRM과 키 정책을 보존한다. API 19에 없는 키 생성 API를 대체하지 않는다. 키 요청·키 실패 진단, 로그인 양식·세션 쿠키 훅도 포함하지 않는다. 기존 시험판용 업데이트는 그 시험판의 환경과 제약을 그대로 물려받는다. 어느 번들로도 공식 원본에서 기존 계정 시험판을 만들 수 없다.
 
@@ -41,8 +41,8 @@ python3 "$dir/bundles/build_bundles.py" --stock "$original" "$viewer" \
 
 ```bash
 columns=work/revanced/millie-2.14.3.0-carta-g-columns.apk
-pagecount=work/revanced/millie-2.14.3.0-carta-g-pagecount.apk
-python3 "$dir/bundles/build_bundles.py" "$columns" "$pagecount" \
+fonts=work/revanced/millie-2.14.3.0-carta-g-fonts.apk
+python3 "$dir/bundles/build_bundles.py" "$columns" "$fonts" \
   --morphe "$desktop" --android-tools "$tools"
 ```
 
@@ -62,7 +62,7 @@ expected="$viewer"
 # name='Millie KitKat EPUB update'
 # stem=millie-eink-2.14.3-epub-update
 # input="$columns"
-# expected="$pagecount"
+# expected="$fonts"
 ```
 
 두 CLI에서 패치는 기본 비활성이며 다른 패치와 함께 사용하지 않는다. ReVanced CLI 6은 원시 DEX를 그대로 써도 컴퓨터의 코어 수에 따라 중복 DEX를 생성할 수 있다. [ReVanced 어댑터](ReVanced.kt)는 원본·보조 DEX를 준비한 뒤 다시 컴파일할 중복 클래스 목록을 비운다. CLI의 `-b`는 RVP의 배포자 서명과 빌드 출처 검증을 생략하므로 여기서 직접 빌드한 로컬 번들에만 사용한다. CLI가 패치 실패 후에도 APK를 저장할 수 있으므로 성공 로그와 전체 내용 비교를 모두 확인한다.
@@ -95,13 +95,13 @@ python3 "$dir/compare_signing_payload.py" "$expected" "$out/$stem-mpp.apk"
 
 * 두 입력과 두 형식의 네 조합에서 서명 항목을 제외한 1,363개 파일이 각 목표 APK와 일치했다. API 19 서명, 4바이트 ZIP 정렬, 같은 패치의 재적용 거부를 검사했다. 패키징 시험에는 AVD, 실제 계정이나 도서가 필요하지 않다. 기기 실행, 로그인, 열람 성능이나 모바일 Manager 적용은 이 시험에서 측정하지 않았다.
 * 패치 실행 시 기본 DEX의 SHA-256을 공식 원본에 고정한다. [변경분 판독기](Delta.kt)는 원본과 결과의 길이 및 SHA-256을 모두 확인한다. 출력 APK의 전체 항목은 [독립 비교기](../compare_signing_payload.py)로 다시 검사한다.
-* 다음 EPUB 시험판으로 갱신할 때는 검토한 두 APK의 SHA-256을 [빌더](build_bundles.py)의 `COLUMNS`와 `PAGECOUNT`에 순서대로 고정하고, 새 두 경로 및 별도 `--out`으로 다시 실행한다. 두 허용 파일 중 하나만 바뀐 경우도 지원한다. 공식 원본용은 새 UI 전용 빌드의 변경 항목을 검토하고 [목표 해시](stock.py)의 해당 항목만 갱신한다.
+* 다음 EPUB 시험판으로 갱신할 때는 검토한 두 APK의 SHA-256을 [빌더](build_bundles.py)의 `COLUMNS`와 `TARGET`에 순서대로 고정하고, 새 두 경로 및 별도 `--out`으로 다시 실행한다. 두 허용 파일 중 하나만 바뀐 경우도 지원한다. 공식 원본용은 새 UI 전용 빌드의 변경 항목을 검토하고 [목표 해시](stock.py)의 해당 항목만 갱신한다.
 
-### `7567d4a` 기준 로컬 산출물
+### 글꼴 사전 준비를 포함한 로컬 산출물
 
 | 파일 | SHA-256 |
 | --- | --- |
-| `millie-eink-2.14.3-reader-experiment.rvp` | `b723d2fb32c285dfeaf2572d49fef40de2eceff4ecea86e9903b6ad93e073075` |
-| `millie-eink-2.14.3-reader-experiment.mpp` | `eda9d3e6ac10ad8c870452134835c172219926011bf6c410dc9582507f1bd3e8` |
-| `millie-eink-2.14.3-epub-update.rvp` | `cd19df10e7994544bfdb57630069a4f038663360fca608539f952d734ed26a9f` |
-| `millie-eink-2.14.3-epub-update.mpp` | `656ec24fdba85a7271735453ce2dc0cf7f53afcb5fe6da889b264dafd4fbb750` |
+| `millie-eink-2.14.3-reader-experiment.rvp` | `d96146eb2a4b28edd133b0beba5c6bd9a8e6b2d1a38e50465957e12d91de2761` |
+| `millie-eink-2.14.3-reader-experiment.mpp` | `a820c0fd85c6f8e54d30adaf929a66ece65455ea87a30e541c7685d5b889acaf` |
+| `millie-eink-2.14.3-epub-update.rvp` | `7359492637e20541c8d9900cf0cdb432fd6f34f7db910edd7159fb63a4b493bc` |
+| `millie-eink-2.14.3-epub-update.mpp` | `e16d77c2a44e32f7157ddce08f9931e3b39a7f229d761488b54746a2bc22909c` |

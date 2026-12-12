@@ -1,6 +1,6 @@
 // A saved, fixed-width spine can prepare more chapters while waiting for
 // images. The reader still owns visibility, order and progress.
-module.exports = function savedSpine(viewer, items, opening, waitForImage) {
+module.exports = function savedSpine(viewer, items, opening, waitForImage, warmFonts) {
   const locations = viewer.locations;
   const layout = viewer.layout;
   const width = layout.width;
@@ -202,8 +202,14 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
       return fn().then(value => { undo(); return value; }, err => { undo(); throw err; });
     } catch (err) { undo(); throw err; }
   }
-  function rendered(last) {
+  function rendered(last, item) {
     if (!plan) return;
+    // Leave the opening render alone. Start once the initial read-ahead
+    // has reached the third position in the reader's verified order.
+    if (warmFonts && !last && valid() && positions[item.index] >= 2) {
+      warmFonts(viewer, doc);
+      warmFonts = null;
+    }
     if (last || !valid()) {
       const start = Date.now();
       flush();

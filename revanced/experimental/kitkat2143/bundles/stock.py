@@ -12,7 +12,7 @@ STEM = "millie-eink-2.14.3-reader-experiment"
 DELTAS = {"AndroidManifest.xml": "manifest", "assets/epubViewer/dist/app_eink.js": "viewer"}
 EXPECTED = {
     "AndroidManifest.xml": "69a5aa3051d9f573431fffeccea97ad8221b8a213554fe7790d34caf1c324536",
-    "assets/epubViewer/dist/app_eink.js": "1aedac07bfbe311d91c9b654b68ba0103f7189d4822a7fdc1931362f26428391",
+    "assets/epubViewer/dist/app_eink.js": "7ee291de6250a6153d9465e8a85043fe8134944e6bd6c4dfea856637c5156ede",
     "assets/kitkat-androidx.dex": "a49817e5877d695fc10df043a413fbd65c33cb68f4aebac36916f0093b801b86",
     "classes2.dex": "0ff1d78d3126047bfeb0eb02ee66e323513f1d7daa7b1f61dcd2841f57724389",
     "lib/armeabi-v7a/libconscrypt_jni.so": "ea54515c67cd123fd33d398c036849de9a57e0c148052348e828aed6381d72d0",

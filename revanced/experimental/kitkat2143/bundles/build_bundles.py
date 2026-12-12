@@ -22,7 +22,7 @@ PATCH = "Millie KitKat EPUB update"
 STEM = "millie-eink-2.14.3-epub-update"
 ENTRIES = {"classes2.dex": "runtime", "assets/epubViewer/dist/app_eink.js": "viewer"}
 COLUMNS = "bd7eb54d8563eea3460aba4fa4289d40d5f9e3f9c27f972c630b697b1e3809f0"
-PAGECOUNT = "e8fa6a3cf8268e0043fdeddd517e17d1b1061c5243a8dca6cd3e2718e7a47087"
+TARGET = "69645de6b923b19c507db9eeabe4cbf5fa1fc4f4f9eafba163ff2c8650d37feb"
 
 
 def check_file(path, expected):
@@ -67,7 +67,7 @@ def make_delta(before, after, block=4):
 
 def updates(base, target):
     check_file(base, COLUMNS)
-    check_file(target, PAGECOUNT)
+    check_file(target, TARGET)
     with ZipFile(base) as a, ZipFile(target) as b:
         names = payload(a)
         if len(names) != 1363 or names != payload(b):
@@ -160,7 +160,7 @@ def test_bundle(bundle, desktop, base, target, title, tools):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path, help="Local columns APK or, with --stock, the official APK")
-    parser.add_argument("target", type=Path, help="Local pagecount APK or, with --stock, the UI-only build")
+    parser.add_argument("target", type=Path, help="Local fonts APK or, with --stock, the UI-only build")
     parser.add_argument("--stock", action="store_true", help="Build the standalone reader profile for the official APK")
     parser.add_argument("--out", type=Path, default=WORK / "epub-bundle")
     parser.add_argument("--morphe", type=Path, help="Also build MPP using the Morphe Desktop 2.6.3 JAR")

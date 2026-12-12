@@ -1,6 +1,6 @@
 // Inlined before the viewer's own async spine initialization. The inline
 // library calls this only at the known Promise.all(chapter._init()) site.
-module.exports = function scheduleChapters(viewer, savedSpine, waitForImage) {
+module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, warmFonts) {
   let complete, saved;
   let ready = true;
   let quietUntil = 0;
@@ -56,7 +56,7 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage) {
       rule.selectorText = selector;
       return false;
     };
-    saved = savedSpine && savedSpine(viewer, items, index, waitForImage);
+    saved = savedSpine && savedSpine(viewer, items, index, waitForImage, warmFonts);
     const starts = [];
     let rendered = 0;
     let failed = false;
@@ -125,7 +125,7 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage) {
           return run();
         }).then(value => {
           rendered++;
-          if (saved) saved.rendered(rendered === items.length);
+          if (saved) saved.rendered(rendered === items.length, item);
           reset();
           return value;
         }, err => {

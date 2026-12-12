@@ -40,6 +40,19 @@ class LayoutTests(unittest.TestCase):
             measure(device, (1, 2), 30)
         self.assertEqual(device.shell.call_count, 2)
 
+    def test_optional_gc_counts_only_reported_pauses_in_this_open(self):
+        alloc = b"D/dalvikvm(  123): GC_FOR_ALLOC freed <1K, 12% free 124K/140K, paused 83ms, total 84ms"
+        concurrent = b"D/dalvikvm(123): GC_CONCURRENT freed 1K, 12% free 124K/140K, paused 9ms+14ms, total 505ms"
+        lines = [alloc, self.marker, alloc.replace(b"123", b"456"), concurrent, alloc,
+                 alloc.replace(b"FOR_ALLOC", b"EXPLICIT"), concurrent.split(b", paused")[0],
+                 self.chapters, self.layout, alloc]
+        old = result(lines, b"opened", "123")
+        self.assertNotIn("gc_pause_ms", old)
+        self.assertEqual(result(lines, b"opened", "123", collect_gc=True),
+                         dict(old, gc_alloc=1, gc_concurrent=1, gc_pause_ms=106))
+        with self.assertRaises(RuntimeError):
+            result([self.marker, alloc, concurrent], b"opened", "123", collect_gc=True)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,16 +35,26 @@ def lines(stream, deadline):
     raise RuntimeError("Timed out waiting for EPUB layout")
 
 
-def result(entries, marker, pid):
+def result(entries, marker, pid, *, collect_gc=False):
     # The same process may have opened several books. Do not clear the device
     # log or report a stale load, an incomplete spine or a different process.
     current = re.compile(rb"^./(?:chromium|MillieUiCompat|AndroidRuntime) *\( *" + pid.encode() + rb"\):")
+    collection = re.compile(rb"^D/dalvikvm *\( *" + pid.encode() +
+                            rb"\): GC_(FOR_ALLOC|CONCURRENT) freed .*?, paused (\d+)ms(?:\+(\d+)ms)?, total \d+ms\b")
+    gc = dict(gc_alloc=0, gc_concurrent=0, gc_pause_ms=0) if collect_gc else {}
     started = False
     chapters = None
     batch = {}
     for line in entries:
         if not started:
             started = line.startswith(b"I/EpubBench") and line.rstrip().endswith(b": " + marker)
+            continue
+        if collect_gc and line.startswith(b"D/dalvikvm"):
+            pause = collection.match(line)
+            if pause:
+                gc["gc_alloc" if pause[1] == b"FOR_ALLOC" else "gc_concurrent"] += 1
+                # Concurrent work overlaps rendering. Count the two stops, never the full GC.
+                gc["gc_pause_ms"] += int(pause[2]) + int(pause[3] or 0)
             continue
         if not current.match(line):
             continue
@@ -66,11 +76,11 @@ def result(entries, marker, pid):
             if chapters is None or first > elapsed:
                 raise RuntimeError("Missing chapter count or inconsistent times")
             return dict(chapters=chapters, scoped_rules=rules, viewer_started_ms=first,
-                        layout_ms=elapsed, reports=reports, bridge_ms=bridge, **batch)
+                        layout_ms=elapsed, reports=reports, bridge_ms=bridge, **batch, **gc)
     raise RuntimeError("Missing layout record")
 
 
-def measure(device, tap, timeout):
+def measure(device, tap, timeout, *, collect_gc=False):
     pid = process_id(device)
     if not pid:
         raise RuntimeError("App is not running")
@@ -79,13 +89,15 @@ def measure(device, tap, timeout):
     device.shell("log", "-p", "i", "-t", "EpubBench", marker)
     # Read one filtered stream. Repeated full logcat dumps compete with the
     # viewer for the single emulated core. Never save raw records or screens.
-    command = device.command + ["shell", "logcat -v brief EpubBench:I chromium:I "
-                               "MillieUiCompat:I AndroidRuntime:E '*:S'"]
+    tags = "EpubBench:I chromium:I MillieUiCompat:I AndroidRuntime:E"
+    if collect_gc:
+        tags += " dalvikvm:D"
+    command = device.command + ["shell", f"logcat -v brief {tags} '*:S'"]
     with subprocess.Popen(command, stdout=subprocess.PIPE, bufsize=0) as proc:
         try:
             start = time.monotonic()
             device.shell("input", "tap", *map(str, tap))
-            metrics = result(lines(proc.stdout, start + timeout), marker.encode(), pid)
+            metrics = result(lines(proc.stdout, start + timeout), marker.encode(), pid, collect_gc=collect_gc)
             metrics["tap_to_log_ms"] = round((time.monotonic() - start) * 1000)
         finally:
             proc.terminate()
@@ -101,5 +113,6 @@ if __name__ == "__main__":
     parser.add_argument("--serial", required=True)
     parser.add_argument("--tap", required=True, type=int, nargs=2, metavar=("X", "Y"))
     parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--gc", action="store_true", help="Count logged Dalvik allocation and concurrent GC pauses from the open marker through layout")
     args = parser.parse_args()
-    print(json.dumps(measure(Device(args.adb, args.serial), args.tap, args.timeout)))
+    print(json.dumps(measure(Device(args.adb, args.serial), args.tap, args.timeout, collect_gc=args.gc)))

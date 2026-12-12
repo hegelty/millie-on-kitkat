@@ -4,7 +4,7 @@ const schedule = require("./epub-chapters.cjs");
 const savedSpine = require("./epub-saved.cjs");
 const waitForImage = require("./epub-images.cjs");
 
-function fixture() {
+function fixture(warmFonts) {
   const events = {};
   const fetched = [], placed = [];
   const enqueue = task => setTimeout(task, 1);
@@ -29,7 +29,7 @@ function fixture() {
     on(name, fn) { (events[name] ||= new Set()).add(fn); },
     off(name, fn) { events[name].delete(fn); }
   };
-  const finish = schedule(viewer, savedSpine, waitForImage);
+  const finish = schedule(viewer, savedSpine, waitForImage, warmFonts);
   function render(i) { return items[i]._render(viewer.layout); }
   return {viewer, events, items, fetched, placed, enqueue, finish, render};
 }
@@ -54,6 +54,22 @@ test("all saved chapters complete once and are visible before load, including re
   assert.equal(viewer.kitkatPlan, undefined);
   assert.ok(items.every(i => i.queue.enqueue === enqueue));
   assert.ok(Object.values(events).every(set => !set.size));
+});
+
+test("warm fonts once after the initial render, only on a valid saved plan", async () => {
+  for (const mode of ["valid", "invalid", "settings"]) {
+    const calls = [];
+    const {viewer, items, render, finish} = fixture((v, doc) => calls.push(v.epubDocument === doc));
+    await viewer.kitkatPrepareSpine();
+    await render(0);
+    if (mode === "invalid") items[3].width = 0;
+    viewer.kitkatPlan(items);
+    if (mode === "settings") viewer.isSettingMode = true;
+    assert.deepEqual(calls, []);
+    for (let i = 1; i < items.length; i++) await render(i);
+    assert.equal(finish(), true);
+    assert.deepEqual(calls, mode === "valid" ? [true] : []);
+  }
 });
 
 test("an invalid width or order uses the original serial renderer", async () => {
