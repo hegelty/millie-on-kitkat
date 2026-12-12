@@ -38,16 +38,30 @@ const guarded = adaptBridge(original)
   document.title = "kitkat-epub-load-ready";
 `);
 const {code} = babel.transformSync(guarded, {
-  sourceType: "script", babelrc: false, configFile: false, compact: false,
+  sourceType: "script", babelrc: false, configFile: false, compact: true, comments: false,
   presets: [[require("@babel/preset-env"), {targets: {chrome: "30"}, modules: false}]]
 });
-const polyfills = ["core-js-bundle/minified.js", "fast-text-encoding", "whatwg-fetch"]
+// Include stable ES and web-platform fixes for the KitKat (Chrome 30)
+// engine. The reader also loads an inline library, so do not infer the
+// required APIs from the outer script alone.
+const modules = require("core-js-compat")({
+  targets: "chrome 30", filter: /^(es|web)\./
+}).list;
+const compat = require("esbuild").buildSync({
+  stdin: {
+    contents: modules.map(name => "require(" +
+      JSON.stringify(require.resolve("core-js/modules/" + name)) + ");").join("\n"),
+    resolveDir: __dirname
+  },
+  target: "es5", platform: "browser", bundle: true, minify: true, write: false
+}).outputFiles[0].text;
+const polyfills = ["fast-text-encoding", "whatwg-fetch"]
   .map(name => fs.readFileSync(require.resolve(name), "utf8"));
 // Capture WebView's serializer before installing polyfills. Leave the global
 // JSON API and all other calls (including annotations) unchanged.
 const result = [
   "(function(kitkatBridgeJSON){",
-  ...polyfills, code,
+  compat, ...polyfills, code,
   "}).call(this, (" + bookSerializer.toString() + ")(JSON.stringify));"
 ].join("\n;\n");
 acorn.parse(result, {ecmaVersion: 5});

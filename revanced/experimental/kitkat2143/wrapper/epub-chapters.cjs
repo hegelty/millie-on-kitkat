@@ -5,8 +5,8 @@ module.exports = function scheduleChapters(viewer) {
   let ready = true;
   let quietUntil = 0;
   const gestures = ["touchstart", "touchend", "relocate"];
-  const quietMs = 1800;
-  const maxDelayMs = 3000;
+  const quietMs = 2600;
+  const maxDelayMs = 4200;
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
   viewer.kitkatPrepareSpine = function () {
@@ -36,7 +36,7 @@ module.exports = function scheduleChapters(viewer) {
       quietUntil = Date.now() + quietMs;
     }
     function yieldToInput(i, deadline) {
-      if (!viewer.locations || Math.abs(i - viewer.locations.index) <= 1) return;
+      if (!complete || viewer.isDestroy || !viewer.locations || Math.abs(i - viewer.locations.index) <= 1) return;
       const remaining = Math.min(quietUntil, deadline) - Date.now();
       if (remaining > 0) return delay(remaining).then(() => yieldToInput(i, deadline));
     }
@@ -59,6 +59,33 @@ module.exports = function scheduleChapters(viewer) {
     let rendered = 0;
     let failed = false;
     const restore = [];
+    // _render awaits _appendContents before measuring column widths.
+    // An input event can arrive during the asynchronous DOM/image work.
+    // Share the same chapter deadline and preserve the original result.
+    function yieldBeforeMeasure(item, i, deadline) {
+      const append = item._appendContents;
+      if (typeof append !== "function") return;
+      const own = Object.prototype.hasOwnProperty.call(item, "_appendContents");
+      function undo() {
+        if (item._appendContents !== wrapper) return;
+        if (own) item._appendContents = append;
+        else delete item._appendContents;
+      }
+      function wrapper() {
+        undo();
+        return append.apply(this, arguments).then(value => {
+          if (viewer.isDestroy || !complete) throw new Error("Viewer closed");
+          const wait = yieldToInput(i, deadline);
+          if (!wait) return value;
+          return wait.then(() => {
+            if (viewer.isDestroy || !complete) throw new Error("Viewer closed");
+            return value;
+          });
+        });
+      }
+      item._appendContents = wrapper;
+      restore.push(undo);
+    }
     complete = () => {
       delete viewer.kitkatScope;
       for (const reset of restore) reset();
@@ -83,12 +110,13 @@ module.exports = function scheduleChapters(viewer) {
         const deadline = Date.now() + maxDelayMs;
         // Give the WebView an input turn between distant chapters. Never
         // delay the opening chapter or its immediate neighbours.
-        const start = init ? Promise.resolve() : delay(120);
+        const start = init ? Promise.resolve() : delay(50);
         pending = start.then(() => yieldToInput(i, deadline)).then(() => {
           if (viewer.isDestroy || !complete) throw new Error("Viewer closed");
           return init || item._init();
         }).then(() => yieldToInput(i, deadline)).then(() => {
           if (viewer.isDestroy || !complete) throw new Error("Viewer closed");
+          if (!init) yieldBeforeMeasure(item, i, deadline);
           return original.call(item, layout);
         }).then(value => {
           rendered++;

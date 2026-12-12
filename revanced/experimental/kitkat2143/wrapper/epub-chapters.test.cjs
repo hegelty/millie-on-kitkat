@@ -131,8 +131,71 @@ test("pause distant work during input, keep nearby chapters ready and bound cont
   assert.equal(now, 0);
   assert.equal(finish.interacting(), true);
   await items[7]._render(viewer.layout);
-  assert.equal(now, 3000);
+  assert.equal(now, 4200);
   assert.deepEqual(fetched, [3,4,5,7]);
   finish();
   assert.equal(finish.interacting(), false);
+});
+
+test("yield between DOM insertion and measurement using the original deadline", async () => {
+  const {viewer, events, items} = fixture();
+  const vm = require("node:vm");
+  let now = 0;
+  const delays = [];
+  const setup = vm.runInNewContext("(" + schedule.toString() + ")", {
+    Date: {now: () => now}, setTimeout(fn, ms) {
+      delays.push(ms);
+      now += ms;
+      fn();
+    }
+  });
+  const target = items[8];
+  const value = {};
+  const append = async function (layout) {
+    assert.equal(this, target);
+    assert.equal(layout, viewer.layout);
+    assert.equal(target._appendContents, append);
+    now += 2000;
+    events.touchend();
+    return value;
+  };
+  Object.setPrototypeOf(target, {_appendContents: append});
+  target._render = async function (layout) {
+    assert.equal(await this._appendContents(layout), value);
+    assert.equal(now, 4200);
+  };
+  const finish = setup(viewer);
+  await viewer.kitkatPrepareSpine();
+  await target._render(viewer.layout);
+  assert.deepEqual(delays, [50, 2150]);
+  assert.equal(Object.hasOwn(target, "_appendContents"), false);
+  assert.equal(finish(), false);
+});
+
+test("preserve append errors and cancel measurement when the viewer closes", async () => {
+  for (const close of [true, false]) {
+    const {viewer, events, items} = fixture();
+    const target = items[8];
+    const append = target._appendContents = async () => {
+      if (!close) throw new Error("append failed");
+      events.touchstart();
+    };
+    let measured = false;
+    target._render = async function () {
+      await this._appendContents();
+      measured = true;
+    };
+    const setup = require("node:vm").runInNewContext("(" + schedule.toString() + ")", {
+      setTimeout(fn, ms) {
+        if (ms > 50) viewer.isDestroy = true;
+        fn();
+      }
+    });
+    const finish = setup(viewer);
+    await viewer.kitkatPrepareSpine();
+    await assert.rejects(target._render(viewer.layout), close ? /Viewer closed/ : /append failed/);
+    assert.equal(measured, false);
+    assert.equal(target._appendContents, append);
+    assert.equal(finish(), false);
+  }
 });
