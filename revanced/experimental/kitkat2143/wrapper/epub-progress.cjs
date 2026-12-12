@@ -1,12 +1,13 @@
 // Inlined into _initEvent by epub-es5.cjs. Each progress callback sends the
 // full TOC and metadata across the synchronous KitKat JavaScript bridge.
-module.exports = function bindPagination(app) {
+module.exports = function bindPagination(app, finishChapters) {
   const viewer = app.viewer;
   const start = Date.now();
   let started;
   let reports = 0;
   let bridgeTime = 0;
   let loading = true;
+  let failed = false;
   let pending = 0;
   let first = true;
   let lastLocation, lastBook;
@@ -34,6 +35,14 @@ module.exports = function bindPagination(app) {
   });
   viewer.on("load", function () {
     if (app.viewer !== viewer) return;
+    if (!loading) return;
+    if (finishChapters && !finishChapters()) {
+      failed = true;
+      loading = false;
+      lastLocation = lastBook = undefined;
+      document.title = "kitkat-epub-load-failed";
+      return;
+    }
     loading = false;
     lastLocation = lastBook = undefined;
     // A failed container load can also emit "load" from finally.
@@ -51,10 +60,13 @@ module.exports = function bindPagination(app) {
     if (app.viewer !== viewer) return;
     // Report the first chapter immediately, then approximately six updates
     // per book. Short books and progress after initial layout are unchanged.
+    if (failed) return;
     if (!loading) return app.onProgress();
     const count = viewer.spine && viewer.spine.length;
     const stride = count > 0 ? Math.ceil(count / 6) : 1;
-    if (!first && ++pending < stride) return;
+    // A real page turn has its own location notification. Keep the latest
+    // background report pending until input settles or load flushes it.
+    if (!first && (++pending < stride || (finishChapters && finishChapters.interacting()))) return;
     first = false;
     pending = 0;
     report();

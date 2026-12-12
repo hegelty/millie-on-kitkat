@@ -8,6 +8,32 @@ public final class EpubLayoutBatchTest {
             String original = prefix + formula + ",next()";
             String result = EpubLayoutBatch.rewrite(original);
             if (!result.equals(original.replace(",5)", ",1)"))) throw new AssertionError(id);
+            String container = id + "._initContainer(e)}),t.next=4,";
+            String init = "Promise.all(this.spine.map(function(" + id + "){return " + id + "._init()}))";
+            String staged = EpubLayoutBatch.rewrite(container + init + ";" + original);
+            String expected = container + "(this.kitkatPrepareSpine&&this.kitkatPrepareSpine()||"
+                    + init + ");" + result;
+            if (!staged.equals(expected) || EpubLayoutBatch.rewrite(staged) != staged) {
+                throw new AssertionError("invalid spine transformation");
+            }
+            String css = "key:\"_scopedLinks\",value:function(){var a=b.ownerNode.dataset.title;"
+                    + "if(a){var c=rules;for(var i in c){var r=c[i],s=r.style;}}}";
+            String call = "if(this.kitkatScope&&this.kitkatScope(r,a))continue;";
+            String combined = EpubLayoutBatch.rewrite(css + container + init + ";" + original);
+            if (!combined.equals(css.replace("s=r.style;", "s=r.style;" + call) + expected)) {
+                throw new AssertionError("CSS optimization outside the rule loop");
+            }
+            for (String other : new String[]{css + css, css.replace("_scopedLinks", "other")}) {
+                if (!EpubLayoutBatch.rewrite(other + container + init + ";" + original).equals(other + expected)) {
+                    throw new AssertionError("ambiguous CSS loop changed");
+                }
+            }
+            for (String prefixOnly : new String[]{init, container + init + init,
+                    container + init.replace("._init()", "._init(1)")}) {
+                if (!EpubLayoutBatch.rewrite(prefixOnly + original).equals(prefixOnly + result)) {
+                    throw new AssertionError("unrecognized initialization changed");
+                }
+            }
             for (String other : new String[] {
                     formula, original + original, original.replace("spine", "other"),
                     original.replace("/10", "/11"), original.replace(id + ".length", "z.length"),

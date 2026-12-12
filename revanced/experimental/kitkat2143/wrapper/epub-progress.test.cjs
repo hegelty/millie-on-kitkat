@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const bindPagination = require("./epub-progress.cjs");
 
-function fixture(length) {
+function fixture(length, finish) {
   const events = {};
   const calls = [];
   const viewer = {
@@ -18,7 +18,7 @@ function fixture(length) {
     },
     onLoad() { calls.push("load"); }
   };
-  bindPagination(app);
+  bindPagination(app, finish);
   function progress(index) {
     viewer.locations.index = index;
     events.progress();
@@ -82,4 +82,40 @@ test("a changed book or position is forwarded even if the other argument is unch
   f.progress(2);
   f.load();
   assert.deepEqual(f.calls, [1, 1, 2, 2, "load"]);
+});
+
+test("background progress yields to turns, but the final and subsequent updates still arrive", () => {
+  let busy = true;
+  const finish = () => true;
+  finish.interacting = () => busy;
+  const f = fixture(6, finish);
+  f.progress(1);
+  f.progress(2);
+  f.progress(3);
+  assert.deepEqual(f.calls, [1]);
+  busy = false;
+  f.progress(4);
+  busy = true;
+  f.progress(5);
+  f.load();
+  f.progress(6);
+  assert.deepEqual(f.calls, [1, 4, 5, "load", 6]);
+});
+
+test("incomplete chapters block the load and any late progress callbacks", () => {
+  const finish = () => false;
+  finish.interacting = () => false;
+  const f = fixture(43, finish);
+  global.document = {};
+  try {
+    f.progress(1);
+    f.progress(2);
+    f.load();
+    f.progress(3);
+    f.load();
+    assert.deepEqual(f.calls, [1]);
+    assert.equal(document.title, "kitkat-epub-load-failed");
+  } finally {
+    delete global.document;
+  }
 });

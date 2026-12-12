@@ -1,0 +1,138 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const schedule = require("./epub-chapters.cjs");
+
+function fixture() {
+  const fetched = [], rendered = [], events = {};
+  const items = Array.from({length: 9}, (_, i) => ({
+    DOM: {html: {}},
+    async _init() {
+      assert.equal(this, items[i]);
+      fetched.push(i);
+      this.xml = {};
+    },
+    async _render(layout) {
+      assert.equal(layout, viewer.layout);
+      assert.ok(this.xml);
+      delete this.xml;
+      rendered.push(i);
+      return i;
+    }
+  }));
+  const viewer = {
+    options: {href: "pos"}, layout: {isPageMode: true},
+    epubCfi: {isCfiStr: () => true, parse: () => ({chapterIndex: 4})},
+    spine: {items, get: index => items[index]},
+    locations: {index: 4},
+    on(name, callback) { events[name] = callback; },
+    off(name, callback) { if (events[name] === callback) delete events[name]; }
+  };
+  return {viewer, items, fetched, rendered, events};
+}
+
+test("open at the saved chapter, defer distant requests and restore each renderer", async () => {
+  const {viewer, items, fetched, rendered} = fixture();
+  const originals = items.map(item => item._render);
+  const finish = schedule(viewer);
+  await viewer.kitkatPrepareSpine();
+  assert.deepEqual(fetched, [3, 4, 5]);
+  const run = i => items[i]._render(viewer.layout);
+  const a = run(4);
+  assert.equal(run(4), a);
+  assert.equal(await a, 4);
+  for (const i of [5, 6, 7, 8, 3, 2, 1, 0]) await run(i);
+  assert.equal(finish(), true);
+  assert.deepEqual(fetched.sort(), items.map((_, i) => i));
+  assert.deepEqual(rendered, [4,5,6,7,8,3,2,1,0]);
+  assert.deepEqual(items.map(item => item._render), originals);
+  assert.equal(viewer.kitkatPrepareSpine, undefined);
+});
+
+test("leave preloaded, archived, fixed, short and unrecognized readers alone", () => {
+  for (const change of [
+    f => f.viewer.options.preload = true, f => f.viewer.archive = {},
+    f => f.viewer.layout.isFixed = true, f => f.viewer.layout.isPageMode = false,
+    f => f.items.length = 2, f => f.items[1].DOM = null,
+    f => f.viewer.spine.get = () => null
+  ]) {
+    const f = fixture();
+    change(f);
+    const finish = schedule(f.viewer);
+    assert.equal(f.viewer.kitkatPrepareSpine(), null);
+    assert.deepEqual(f.fetched, []);
+    assert.equal(finish(), true);
+  }
+});
+
+test("an early load, failed request, failed render or destroyed viewer never completes the book", async () => {
+  for (const failure of ["incomplete", "_init", "_render", "destroy"]) {
+    const {viewer, items} = fixture();
+    if (failure.startsWith("_")) items[8][failure] = () => Promise.reject(new Error("test"));
+    const finish = schedule(viewer);
+    await viewer.kitkatPrepareSpine();
+    if (failure === "destroy") viewer.isDestroy = true;
+    if (failure !== "incomplete") await assert.rejects(items[8]._render(viewer.layout));
+    assert.equal(finish(), false);
+  }
+});
+
+test("last page and new book only prepare the two chapters at the relevant edge", async () => {
+  for (const href of ["lastpage", ""]) {
+    const {viewer, fetched, events} = fixture();
+    viewer.options.href = href;
+    const finish = schedule(viewer);
+    await viewer.kitkatPrepareSpine();
+    assert.deepEqual(fetched, href ? [7, 8] : [0, 1]);
+    finish();
+    for (const name of ["touchstart", "touchend", "relocate"]) assert.equal(events[name], undefined);
+  }
+});
+
+test("CSS fast path handles ordinary selectors and falls back for unsupported rules", async () => {
+  const {viewer} = fixture();
+  const finish = schedule(viewer);
+  await viewer.kitkatPrepareSpine();
+  for (const selectorText of ["body", "html", ".book > p", "p:first-child"]) {
+    const rule = {type: 1, selectorText};
+    assert.ok(viewer.kitkatScope(rule, "one"));
+    const suffix = ["body", "html"].includes(selectorText) ? "" : " " + selectorText;
+    assert.equal(rule.selectorText, ".epub-scope-one" + suffix);
+    assert.equal(viewer.kitkatScope(rule, "one"), false);
+  }
+  for (const rule of [
+    {type: 5}, {type: 1, selectorText: "p, pre"},
+    {type: 1, selectorText: '[role="dialog"]'},
+    {type: 1, selectorText: "p", originalSelectorText: "pre"},
+    {type: 1, get selectorText() { return "p"; }, set selectorText(_) {}}
+  ]) {
+    const before = rule.selectorText;
+    assert.equal(viewer.kitkatScope(rule, "one"), false);
+    assert.equal(rule.selectorText, before);
+  }
+  finish();
+  assert.equal(viewer.kitkatScope, undefined);
+});
+
+test("pause distant work during input, keep nearby chapters ready and bound continuous deferral", async () => {
+  const {viewer, events, items, fetched} = fixture();
+  const vm = require("node:vm");
+  let now = 0;
+  const setup = vm.runInNewContext("(" + schedule.toString() + ")", {
+    Date: {now: () => now}, setTimeout(fn, ms) {
+      now += ms;
+      events.touchstart();
+      fn();
+    }
+  });
+  const finish = setup(viewer);
+  await viewer.kitkatPrepareSpine();
+  events.touchstart();
+  await items[4]._render(viewer.layout);
+  assert.equal(now, 0);
+  assert.equal(finish.interacting(), true);
+  await items[7]._render(viewer.layout);
+  assert.equal(now, 3000);
+  assert.deepEqual(fetched, [3,4,5,7]);
+  finish();
+  assert.equal(finish.interacting(), false);
+});

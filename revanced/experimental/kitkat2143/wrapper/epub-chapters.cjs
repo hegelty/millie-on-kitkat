@@ -1,0 +1,124 @@
+// Inlined before the viewer's own async spine initialization. The inline
+// library calls this only at the known Promise.all(chapter._init()) site.
+module.exports = function scheduleChapters(viewer) {
+  let complete;
+  let ready = true;
+  let quietUntil = 0;
+  const gestures = ["touchstart", "touchend", "relocate"];
+  const quietMs = 1800;
+  const maxDelayMs = 3000;
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  viewer.kitkatPrepareSpine = function () {
+    if (complete || typeof viewer.off !== "function" || viewer.isDestroy) return null;
+    const spine = viewer.spine;
+    const items = spine && spine.items;
+    const options = viewer.options;
+    if (!Array.isArray(items) || items.length < 6 || !options || options.preload ||
+        viewer.archive || !viewer.layout || !viewer.layout.isPageMode || viewer.layout.isFixed ||
+        !items.every(item => item && typeof item._init === "function" && typeof item._render === "function" &&
+          !item.ready && !item.load && item.DOM && item.DOM.html && Object.isExtensible(item))) return null;
+
+    let index = 0;
+    const href = options.href;
+    if (href) {
+      try {
+        const cfi = viewer.epubCfi;
+        const target = href === "lastpage" ? items[items.length - 1] :
+          spine.get(cfi.isCfiStr(href) ? cfi.parse(href).chapterIndex : href);
+        index = items.indexOf(target);
+      } catch (_) { return null; }
+      if (index < 0) return null;
+    }
+    // Do not start another expensive parse or layout while handling input.
+    // Keep the visible area responsive and bound the delay even on repeated taps.
+    function interaction() {
+      quietUntil = Date.now() + quietMs;
+    }
+    function yieldToInput(i, deadline) {
+      if (!viewer.locations || Math.abs(i - viewer.locations.index) <= 1) return;
+      const remaining = Math.min(quietUntil, deadline) - Date.now();
+      if (remaining > 0) return delay(remaining).then(() => yieldToInput(i, deadline));
+    }
+
+    // Only skip the library's rebuilding of a rule when the CSSOM reports
+    // the exact expected selector. Leave lists, special cases and fonts alone.
+    let fast = 0;
+    viewer.kitkatScope = function (rule, name) {
+      if (rule.type !== 1 || rule.originalSelectorText) return false;
+      const selector = rule.selectorText;
+      if (!selector || selector.indexOf(",") !== -1 || selector.indexOf('[role="dialog"]') !== -1) return false;
+      const prefix = ".epub-scope-" + name;
+      if (selector.indexOf(prefix) !== -1) return false;
+      const next = selector === "html" || selector === "body" ? prefix : prefix + " " + selector;
+      rule.selectorText = next;
+      if (rule.selectorText === next) { fast++; return true; }
+      rule.selectorText = selector;
+      return false;
+    };
+    let rendered = 0;
+    let failed = false;
+    const restore = [];
+    complete = () => {
+      delete viewer.kitkatScope;
+      for (const reset of restore) reset();
+      for (const name of gestures) viewer.off(name, interaction);
+      console.info("KitKat EPUB chapters " + [items.length, rendered, fast].join(" "));
+      return !failed && rendered === items.length;
+    };
+    const initial = [];
+    items.forEach((item, i) => {
+      const original = item._render;
+      const own = Object.prototype.hasOwnProperty.call(item, "_render");
+      let pending;
+      let init;
+      if (Math.abs(i - index) <= 1) {
+        init = Promise.resolve(item._init());
+        initial.push(init);
+      }
+      // Original renderer consumes the chapter XML, then releases it. Fetch
+      // and parse distant chapters only as their normal render turn arrives.
+      function render(layout) {
+        if (pending) return pending;
+        const deadline = Date.now() + maxDelayMs;
+        // Give the WebView an input turn between distant chapters. Never
+        // delay the opening chapter or its immediate neighbours.
+        const start = init ? Promise.resolve() : delay(120);
+        pending = start.then(() => yieldToInput(i, deadline)).then(() => {
+          if (viewer.isDestroy || !complete) throw new Error("Viewer closed");
+          return init || item._init();
+        }).then(() => yieldToInput(i, deadline)).then(() => {
+          if (viewer.isDestroy || !complete) throw new Error("Viewer closed");
+          return original.call(item, layout);
+        }).then(value => {
+          rendered++;
+          reset();
+          return value;
+        }, err => {
+          failed = true;
+          throw err;
+        });
+        return pending;
+      }
+      function reset() {
+        if (item._render !== render) return;
+        if (own) item._render = original;
+        else delete item._render;
+      }
+      item._render = render;
+      restore.push(reset);
+    });
+    for (const name of gestures) viewer.on(name, interaction);
+    return Promise.all(initial);
+  };
+
+  // The reader emits load from finally, even after a chapter request failed.
+  function finish() {
+    delete viewer.kitkatPrepareSpine;
+    if (complete) ready = complete();
+    complete = null;
+    return ready;
+  }
+  finish.interacting = () => !!complete && Date.now() < quietUntil;
+  return finish;
+};
