@@ -5,7 +5,7 @@ ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3에서 각각 시험했다. 대상은 
 | 입력 | 패치 이름 | 범위 |
 | --- | --- | --- |
 | 공식 원본 2.14.3.0 | `Millie KitKat reader experiment` | 최소 API 19, VM 안전 모드, ARMv7 SQLCipher, Conscrypt, Dexposed 기반 UI·AndroidX·Room·한글·표지·EPUB 호환 코드, 뷰어와 드로어블 |
-| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 서재에서 JSON 형식과 뷰어에서 글꼴을 준비하고 문서별 내장 JSON 변환을 쓰는 `frame` 시험판으로 갱신. 보조 DEX와 외부 EPUB 스크립트만 변경 |
+| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 서재의 JSON 형식 준비, 글꼴 준비, 문서별 내장 JSON 변환과 경로 조합 최적화를 적용한 `path` 시험판으로 갱신. 보조 DEX와 외부 EPUB 스크립트만 변경 |
 
 **공식 원본용 패치는 API 19에서 로그인 전에 종료된다.** 원래 런처, 기본 DEX, 보호 자산, 인증·DRM과 키 정책을 보존한다. API 19에 없는 키 생성 API를 대체하지 않는다. 키 요청·키 실패 진단, 로그인 양식·세션 쿠키 훅도 포함하지 않는다. 기존 시험판용 업데이트는 그 시험판의 환경과 제약을 그대로 물려받는다. 어느 번들로도 공식 원본에서 기존 계정 시험판을 만들 수 없다.
 
@@ -18,7 +18,7 @@ ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3에서 각각 시험했다. 대상은 
 | `reader-experiment` | 공식 2.14.3.0 | `df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6` |
 | `epub-update` | 기존 `columns` 시험판 | `bd7eb54d8563eea3460aba4fa4289d40d5f9e3f9c27f972c630b697b1e3809f0` |
 
-* 기존 설치의 데이터를 유지하려면 해당 설치와 동일한 키로 결과 APK를 서명해야 한다. 아래 CLI 예시처럼 새 키를 만들면 기존 서명과 맞지 않을 수 있다. 계정 시험판의 API 19 키 정책 차이는 상위 실험 기록에 설명했다.
+* 기존 설치의 데이터를 유지하려면 **해당 설치에 사용한 키**로 결과 APK를 서명해야 한다. 아래 ReVanced 예시의 `local-test.keystore`를 새로 만들면 기존 설치를 갱신할 수 없다. 계정 시험판의 API 19 키 정책 차이는 상위 실험 기록에 설명했다.
 
 ## 준비
 
@@ -68,8 +68,8 @@ python3 "$dir/bundles/build_bundles.py" --stock "$original" "$viewer" \
 기존 시험판용은 아래 두 로컬 APK가 모두 있을 때만 빌드한다. `classes2.dex`와 `assets/epubViewer/dist/app_eink.js`의 변경분만 포함한다. 보조 DEX 전체를 번들에 복사하지 않는다.
 
 ```bash
-frame=work/revanced/millie-2.14.3.0-carta-g-frame.apk
-python3 "$dir/bundles/build_bundles.py" "$columns" "$frame" \
+paths=work/revanced/millie-2.14.3.0-carta-g-path.apk
+python3 "$dir/bundles/build_bundles.py" "$columns" "$paths" \
   --morphe "$desktop" --android-tools "$tools"
 ```
 
@@ -88,6 +88,8 @@ python3 "$dir/bundles/package_bundles.py" verify "$archive" --commit "$revision"
 ```
 
 ## 만든 번들 적용
+
+ZIP 검사기의 `--commit`은 결과 APK 검사기에 전달되지 않는다. [결과 검사기](verify_output.py)는 현재 체크아웃의 해시를 사용한다. ZIP을 만들 때의 커밋에서 아래 절차를 실행한다. 다른 버전의 작업 트리를 유지하려면 `git worktree add --detach /path/to/verification "$revision"`으로 별도 체크아웃을 준비할 수 있다.
 
 ZIP을 풀었으면 위에서 지정한 `out`을 유지한다. 직접 빌드했다면 빌드 결과 디렉터리를 쓴다. 패치 종류에 맞게 이름과 입력을 지정한다.
 
@@ -130,21 +132,29 @@ python3 "$dir/bundles/verify_output.py" "$input" "$out/$stem-mpp.apk"
 
 [결과 검사기](verify_output.py)는 입력 APK 전체의 SHA-256으로 종류를 구분한다. 서명 항목을 제외하고, 변경·추가 파일은 고정된 해시와 대조하고 나머지는 입력과 대조한다. 공식 원본용은 7개 변경과 4개 추가, 기존 시험판용은 2개 변경을 포함해 각각 총 1,363개를 검사한다. 출력 APK의 서명과 정렬은 위 SDK 명령으로 따로 확인한다.
 
+### 기존 시험판에 업데이트 설치
+
+`columns`와 `path`는 `android:testOnly=true`다. 위 검사에 통과하고 기존 설치와 서명 키가 같은 `epub-update` 결과 하나를 선택한다. 아래 예시는 연결된 시험 기기가 한 대일 때 기존 데이터를 유지하며 설치한다. 서명 불일치 오류가 나면 기존 앱을 삭제하지 말고 서명 키를 확인한다.
+
+```bash
+adb install -r -t "$out/$stem-rvp.apk"
+# Morphe 결과를 골랐다면 위 명령 대신 실행한다.
+# adb install -r -t "$out/$stem-mpp.apk"
+```
+
 ## 확인한 범위
 
-* [이번 `frame` 빌드](../README.md#2026-12-13-epub-프레임의-json-변환-함수-사용)는 직접 빌드한 계정 시험판에서 기동과 열람을 시험했다. 업데이트용 번들의 입력은 계속 `columns`다. 이전 `fonts` 또는 `types` 버전에 덧씌우지 않는다. 두 CLI 적용 결과 모두 새 시험판과 비서명 내용이 일치했다.
-
-* 이전 `types` 빌드의 [기존 계정 시험판 AVD 설치 결과](../README.md#2026-12-13-번들-검증과-43장-배치-방식-비교)에서 두 `epub-update` 적용본의 세션 복원, 서재 진입, 같은 EPUB 43장 배치와 페이지 왕복을 확인했다. `reader-experiment`로 공식 원본을 패치하면 API 19에서 로그인 전에 멈춘다. 실기기와 모바일 Manager는 시험하지 않았다.
-
-* 두 입력과 두 형식의 네 조합에서 서명 항목을 제외한 1,363개 파일이 각 목표 APK와 일치했다. API 19 서명, 4바이트 ZIP 정렬, 같은 패치의 재적용 거부를 검사했다. 패키징 시험에는 AVD, 실제 계정이나 도서가 필요하지 않다. 기기 실행, 로그인, 열람 성능이나 모바일 Manager 적용은 이 시험에서 측정하지 않았다.
+* [이번 `path` 빌드](../README.md#2026-12-13-epub-경로-조합의-배열-복사-줄이기)는 직접 빌드한 계정 시험판과 두 CLI의 `epub-update` 적용본에서 기동과 열람을 시험했다. 같은 서명 키로 차례로 설치해 기존 세션 복원, 서재 진입, 같은 EPUB의 43장 배치와 페이지 왕복을 확인했다. 패처에 넣을 APK는 계속 `columns`다. 이전 `fonts`, `types` 또는 `frame` APK를 패처의 입력으로 사용하지 않는다.
+* 공식 원본용 `reader-experiment`는 API 19에서 로그인 전에 멈춘다. 실기기와 모바일 Manager는 시험하지 않았다.
+* 두 입력과 두 형식의 네 조합에서 서명 항목을 제외한 1,363개 파일이 각 목표 APK와 일치했다. API 19 서명, 4바이트 ZIP 정렬, 같은 패치의 재적용 거부를 검사했다. 패키징 시험에는 AVD, 실제 계정이나 도서가 필요하지 않다.
 * 패치 실행 시 기본 DEX의 SHA-256을 공식 원본에 고정한다. [변경분 판독기](Delta.kt)는 원본과 결과의 길이 및 SHA-256을 모두 확인한다. 출력 APK의 전체 항목은 [독립 비교기](../compare_signing_payload.py)로 다시 검사한다.
 * 다음 EPUB 시험판으로 갱신할 때는 검토한 두 APK의 SHA-256을 [빌더](build_bundles.py)의 `COLUMNS`와 `TARGET`에 순서대로 고정하고, 새 두 경로 및 별도 `--out`으로 다시 실행한다. 두 허용 파일 중 하나만 바뀐 경우도 지원한다. 공식 원본용은 새 UI 전용 빌드의 변경 항목을 검토하고 [목표 해시](stock.py)의 해당 항목만 갱신한다. 두 판의 JS 해시는 공유한다. 기존 시험판 보조 DEX가 바뀔 때만 [결과 검사기](verify_output.py)의 해당 해시를 함께 갱신한다.
 
-### 프레임의 내장 JSON 변환을 적용한 로컬 산출물
+### 경로 조합 최적화를 적용한 로컬 산출물
 
 | 파일 | SHA-256 |
 | --- | --- |
-| `millie-eink-2.14.3-reader-experiment.rvp` | `0a5704a019e342163d2d9f652deaa8378354464c007973076289a0a8c9a32a0a` |
-| `millie-eink-2.14.3-reader-experiment.mpp` | `4ccd3db701892b5ebfb4e078fe2d25be5515c97f4d3070558b94b58cab0e8f53` |
-| `millie-eink-2.14.3-epub-update.rvp` | `15a423022b85360793e173b64f431a3fd52d2a072653a80b0bbedbb869571601` |
-| `millie-eink-2.14.3-epub-update.mpp` | `3ebb35f24f80624cdb3d0cb2dd294f261259a9e980db1d1c39f803e3e0ed4691` |
+| `millie-eink-2.14.3-reader-experiment.rvp` | `e81cfab371cbfd714686f89e741d4dee75edfdddebbe99e473f47636c792c39f` |
+| `millie-eink-2.14.3-reader-experiment.mpp` | `874b773b6249b2a39b348d9119a9458e232cd4395ff697eb40456e16daca2a14` |
+| `millie-eink-2.14.3-epub-update.rvp` | `f88650eed5d8f5f1743529d33a2db3829678c5fbae5197ee00a12f7de57d03bf` |
+| `millie-eink-2.14.3-epub-update.mpp` | `9eb5f4b1b284b762af23038c50f79c3f95c39ac049695acbbc04e0dd4a2613f2` |

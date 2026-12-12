@@ -1,5 +1,7 @@
 # 밀리 e-ink의 KitKat 지원과 버전별 호환성 조사
 
+[EPUB 경로 조합을 바꾼 시험판](../revanced/experimental/kitkat2143/README.md#2026-12-13-epub-경로-조합의-배열-복사-줄이기)에서 실제 경로 347건의 결과가 모두 일치했고 처리 시간 합계는 1,217ms에서 265ms로 줄었다. 카르타 G 사양의 순정 API 19 AVD에서 직접 설치, 재시작과 [ReVanced·Morphe 업데이트](../revanced/experimental/kitkat2143/bundles/README.md) 설치까지 네 차례 확인했다. 첫 본문 19.18~23.55초, 43장 배치 34.067~38.035초, 배치 후 전환은 24회 중 21회가 500ms 이내였다. 500ms를 넘긴 세 번은 모두 배치 직후 첫 탭이었다. **세 목표 모두 미달이다.** 서재와 열람 확인은 기존 계정 시험판에 한한다. 공식 원본용은 API 19에서 로그인 전에 종료된다.
+
 [EPUB 프레임의 내장 JSON 변환을 적용한 결과](../revanced/experimental/kitkat2143/README.md#2026-12-13-epub-프레임의-json-변환-함수-사용) 카르타 G 사양의 순정 API 19 AVD에서 **최종판의 배치 직후 첫 탭을 포함한 12회 모두 185~441ms**였다. 같은 책의 두 쪽을 세 번씩 왕복했다. 설치 후와 프로세스 재시작 후 본문은 21.81초와 18.93초, 43장 배치는 37.73초와 37.25초여서 두 목표는 미달이다. [ReVanced와 Morphe 시험 번들](../revanced/experimental/kitkat2143/bundles/README.md)을 함께 갱신했다. 기존 `columns` 시험판용 업데이트와 공식 원본용은 별개이며 후자는 API 19에서 로그인 전에 종료된다.
 
 [최신 ReVanced와 Morphe 번들 검증과 43장 배치 시험](../revanced/experimental/kitkat2143/README.md#2026-12-13-번들-검증과-43장-배치-방식-비교)에서 두 `columns → types` 업데이트를 실제로 설치했다. 카르타 G 사양 AVD에서 기존 세션으로 서재에 들어가 EPUB을 열었다. ReVanced와 Morphe 순서로 본문 20.01초와 21.10초, 배치 38.95초와 39.57초, 첫 전환 640ms와 675ms였다. 뒤의 10회는 216~382ms였다. 새 배치 후보 세 가지는 제외했다. [ZIP 재생성과 APK 검사 절차](../revanced/experimental/kitkat2143/bundles/README.md#이미-만든-zip-사용)를 추가했다. 공식 원본용은 여전히 API 19에서 로그인 전에 멈춘다.

@@ -37,8 +37,41 @@ public final class EpubLayoutBatchTest {
         }
     }
 
+    private static void pathSegments(boolean printFixture) {
+        String spine = "a._initContainer(e)}),t.next=4,Promise.all(this.spine.map(function(i){return i._init()}));"
+                + "(i=this.spine.items.slice()).sort(comparator),m=Math.min(Math.max(Math.floor(i.length/10),1),5)";
+        String staged = EpubLayoutBatch.rewrite(spine);
+        for (String id : new String[]{"e", "$", "_"}) {
+            String arg = "arguments[" + id + "]";
+            String concat = "t=t.concat(" + arg + ".split(\"/\"))";
+            String join = "function join(){for(var t=[]," + id + "=0,n=arguments.length;" + id + "<n;" + id
+                    + "++)" + concat + ";var r=[];for(" + id + "=0,n=t.length;" + id + "<n;" + id
+                    + "++){var i=t[" + id + "];i&&\".\"!==i&&(\"..\"===i?r.pop():r.push(i))}"
+                    + "return\"\"===t[0]&&r.unshift(\"\"),(r.join(\"/\")||(r.length?\"/\":\".\")).replace(\":/\",\"://\")}";
+            String loop = "if(typeof " + arg + "===\"string\"){var kkParts=" + arg + ".split(\"/\");"
+                    + "for(var kkI=0;kkI<kkParts.length;kkI++)t.push(kkParts[kkI])}else " + concat;
+            String actual = EpubLayoutBatch.rewrite(join + spine);
+            if (!actual.equals(join.replace(concat, loop) + staged) || EpubLayoutBatch.rewrite(actual) != actual) {
+                throw new AssertionError("path join");
+            }
+            if (printFixture && "e".equals(id)) {
+                System.out.println(join);
+                System.out.println(actual.substring(0, actual.length() - staged.length()));
+            }
+            for (String other : new String[]{join + join, join.replace("t=[]", "t=[1]"),
+                    join.replace("t=t.concat", "t=x.concat"), join.replace("t[0]", "t[1]"),
+                    join.replace("r.pop()", "z.pop()"), join.replace(".split(\"/\")", ".split(\"-\")"),
+                    join.replace("r.join", "t.join"), join.replace("r.push(i)", "r.push(i),later()")}) {
+                if (!EpubLayoutBatch.rewrite(other + spine).equals(other + staged)) {
+                    throw new AssertionError("unknown path function");
+                }
+            }
+        }
+    }
+
     public static void main(String[] args) {
         combinedRewrite();
+        pathSegments(args.length == 1 && "--path-fixture".equals(args[0]));
         for (String id : new String[] {"y", "x", "$"}) {
             String prefix = "(" + id + "=this.spine.items.slice()).sort(comparator),m=";
             String formula = "Math.min(Math.max(Math.floor(" + id + ".length/10),1),5)";

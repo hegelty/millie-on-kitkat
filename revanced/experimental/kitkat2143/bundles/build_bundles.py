@@ -22,7 +22,7 @@ PATCH = "Millie KitKat EPUB update"
 STEM = "millie-eink-2.14.3-epub-update"
 ENTRIES = {"classes2.dex": "runtime", "assets/epubViewer/dist/app_eink.js": "viewer"}
 COLUMNS = "bd7eb54d8563eea3460aba4fa4289d40d5f9e3f9c27f972c630b697b1e3809f0"
-TARGET = "11417adf5d37b537070389a50283d103c5e5ba16aabcab51b89860564a3fe9c4"
+TARGET = "70b199915ae3ae1922e9a1aa93b933cf33e06b1e4c82ea4891772c4403d25b1a"
 
 
 def check_file(path, expected):
@@ -160,7 +160,7 @@ def test_bundle(bundle, desktop, base, target, title, tools):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path, help="Local columns APK or, with --stock, the official APK")
-    parser.add_argument("target", type=Path, help="Local frame APK or, with --stock, the UI-only build")
+    parser.add_argument("target", type=Path, help="Local path APK or, with --stock, the UI-only build")
     parser.add_argument("--stock", action="store_true", help="Build the standalone reader profile for the official APK")
     parser.add_argument("--out", type=Path, default=WORK / "epub-bundle")
     parser.add_argument("--morphe", type=Path, help="Also build MPP using the Morphe Desktop 2.6.3 JAR")

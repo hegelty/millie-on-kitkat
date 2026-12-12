@@ -127,6 +127,7 @@ final class EpubLayoutBatch {
         scopeProgressTotal(source, spine, edits);
         reuseImage(source, edits);
         skipEmptyLineHeight(source, edits);
+        appendSegments(source, edits);
         Matcher scope = SCOPE.matcher(source);
         if (!scope.find()) return edits.apply(source);
         int at = scope.end();
@@ -165,6 +166,30 @@ final class EpubLayoutBatch {
         int at = match.start(5);
         String value = match.group(4);
         if (!match.find()) edits.insert(at, "if(" + value + "===\"\")return;");
+    }
+
+    // The reader joins split path segments, then resolves "." and "..".
+    // Keep the normalization code intact. Concatenating the entire prefix
+    // for each argument is particularly expensive with KitKat's JS polyfill.
+    private static final Pattern JOIN = Pattern.compile(
+            "\\(\\)\\{for\\(var ([a-zA-Z_$])=\\[\\],([a-zA-Z_$])=0,([a-zA-Z_$])=arguments\\.length;"
+            + "\\2<\\3;\\2\\+\\+\\)(\\1=\\1\\.concat\\(arguments\\[\\2\\]\\.split\\(\"/\"\\)\\))"
+            + ";var ([a-zA-Z_$])=\\[\\];for\\(\\2=0,\\3=\\1\\.length;\\2<\\3;\\2\\+\\+\\)\\{"
+            + "var ([a-zA-Z_$])=\\1\\[\\2\\];\\6&&\"\\.\"!==\\6&&\\(\"\\.\\.\"===\\6\\?"
+            + "\\5\\.pop\\(\\):\\5\\.push\\(\\6\\)\\)\\}return\"\"===\\1\\[0\\]&&\\5\\.unshift\\(\"\"\\),"
+            + "\\(\\5\\.join\\(\"/\"\\)\\|\\|\\(\\5\\.length\\?\"/\":\"\\.\"\\)\\)\\.replace\\(\":/\",\"://\"\\)\\}");
+
+    private static void appendSegments(String source, Edits edits) {
+        String marker = ".concat(arguments[";
+        int at = source.indexOf(marker);
+        if (at < 0 || source.indexOf(marker, at + 1) >= 0) return;
+        Matcher join = JOIN.matcher(source).region(Math.max(0, at - 90), Math.min(at + 350, source.length()));
+        if (!join.find()) return;
+        String arg = "arguments[" + join.group(2) + "]";
+        String loop = "if(typeof " + arg + "===\"string\"){var kkParts=" + arg + ".split(\"/\");"
+                + "for(var kkI=0;kkI<kkParts.length;kkI++)" + join.group(1) + ".push(kkParts[kkI])}"
+                + "else " + join.group(4);
+        edits.replace(join.start(4), join.end(4), loop);
     }
 
     private static void reuseImage(String source, Edits edits) {
