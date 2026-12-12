@@ -2,6 +2,8 @@ package me.hegelty.kitkatwrapper;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.graphics.drawable.Animatable;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.Window;
@@ -9,7 +11,9 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.ViewTreeObserver;
 import android.webkit.WebView;
+import android.widget.ImageView;
 import me.crema.millietls.EpubTouchCompat;
 import com.taobao.android.dexposed.DexposedBridge;
 import com.taobao.android.dexposed.XC_MethodHook;
@@ -58,6 +62,7 @@ final class KitKatDecorContent {
                 if (param.hasThrowable()) return;
                 Activity activity = (Activity) param.thisObject;
                 View decor = activity.getWindow().getDecorView();
+                decor.post(() -> watchLoadingImage(activity));
                 decor.postDelayed(new Runnable() {
                     int attempts = 0;
                     @Override public void run() {
@@ -78,6 +83,39 @@ final class KitKatDecorContent {
                         }
                     }
                 }, 1000);
+            }
+        });
+    }
+
+    // The viewer hides the parent of the loading GIF. Its ImageView stays
+    // VISIBLE, so Glide keeps decoding frames even on a completely idle page.
+    private static void watchLoadingImage(Activity activity) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        int id = activity.getResources().getIdentifier("bookshelf_loading", "id", activity.getPackageName());
+        View overlay = id == 0 ? null : activity.findViewById(id);
+        if (!(overlay instanceof ViewGroup)) return;
+        View child = ((ViewGroup) overlay).getChildAt(0);
+        if (!(child instanceof ImageView)) return;
+        ImageView image = (ImageView) child;
+        // Observe existing draws only. No timer or invalidation on idle pages.
+        image.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            private Animatable paused;
+
+            @Override public boolean onPreDraw() {
+                Drawable drawable = image.getDrawable();
+                if (drawable != paused) paused = null;
+                if (!(drawable instanceof Animatable)) return true;
+                Animatable animation = (Animatable) drawable;
+                if (!image.isShown()) {
+                    if (animation.isRunning()) {
+                        animation.stop();
+                        paused = animation;
+                    }
+                } else if (paused == animation) {
+                    paused = null;
+                    if (!animation.isRunning()) animation.start();
+                }
+                return true;
             }
         });
     }
