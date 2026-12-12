@@ -1,6 +1,7 @@
 package me.hegelty.kitkatwrapper;
 
 import android.os.Build;
+import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import com.taobao.android.dexposed.DexposedBridge;
@@ -61,6 +62,7 @@ final class EpubMapper {
                 writerConfig = writer.invoke(value);
                 readerConfig = reader.invoke(value);
                 if (writerConfig != null && readerConfig != null) mapper = value;
+                else disable();
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 disable();
             }
@@ -99,6 +101,45 @@ final class EpubMapper {
         });
     }
 
+    private boolean requested;
+
+    // These two methods run only on the UI thread. If a touch arrives first,
+    // it creates its own mapper immediately and always wins the race.
+    boolean requestTouch(Slot source) {
+        if (requested || source == null || source != sites.get("Book") || sites.containsKey("ContentEvent")) {
+            return false;
+        }
+        requested = true;
+        return true;
+    }
+
+    void offerTouch(EpubMapper current, Slot ready) {
+        if (current == this && requested && !sites.containsKey("ContentEvent")) sites.put("ContentEvent", ready);
+    }
+
+    // The first Book arrives when the viewer has metadata. Prepare the
+    // default reader for the first touch without parsing a synthetic event.
+    // Never publish the worker's mapper until Jackson finishes configuring it.
+    private void prepareTouch(ClassLoader loader, Method factory, Method writer, Method reader) {
+        Handler ui = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                Class<?> event = loader.loadClass(MODEL + "ContentEvent$EventJsonWrapper");
+                Class<?> mapper = factory.getReturnType();
+                Method readerFor = mapper.getMethod("readerFor", Class.class);
+                Object instance = factory.invoke(null);
+                if (instance == null || instance.getClass() != mapper) return;
+                Slot ready = new Slot();
+                ready.remember(instance, writer, reader);
+                readerFor.invoke(instance, event);
+                if (ready.reuse(writer, reader) == instance) ui.post(() -> offerTouch(active, ready));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+                // An optional preparation failure leaves the ordinary first call intact.
+            }
+        }, "EpubEvent").start();
+    }
+
     static void install(ClassLoader loader) throws ReflectiveOperationException {
         if (Build.VERSION.SDK_INT != 19) return;
         Class<?> mapper = loader.loadClass("com.fasterxml.jackson.databind.ObjectMapper");
@@ -123,6 +164,7 @@ final class EpubMapper {
                 Object result = param.getResult();
                 if (slot != null && result != null && result.getClass() == mapper) {
                     slot.remember(result, writer, reader);
+                    if (active.requestTouch(slot)) active.prepareTouch(loader, factory, writer, reader);
                 }
             }
         });

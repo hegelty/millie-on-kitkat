@@ -32,7 +32,32 @@ public final class EpubMapperTest {
         }
     }
 
+    private static void preparation() {
+        EpubMapper session = new EpubMapper();
+        EpubMapper.Slot book = session.slot("Book");
+        check(!session.requestTouch(session.slot("PreloadData")));
+        check(session.requestTouch(book));
+        check(!session.requestTouch(book));
+        EpubMapper.Slot ready = new EpubMapper.Slot();
+        session.offerTouch(session, ready);
+        check(session.slot("ContentEvent") == ready);
+
+        EpubMapper touched = new EpubMapper();
+        check(touched.requestTouch(touched.slot("Book")));
+        EpubMapper.Slot first = touched.slot("ContentEvent");
+        touched.offerTouch(touched, ready);
+        check(touched.slot("ContentEvent") == first);
+        EpubMapper closed = new EpubMapper();
+        check(closed.requestTouch(closed.slot("Book")));
+        EpubMapper next = new EpubMapper();
+        closed.offerTouch(next, ready);
+        check(closed.slot("ContentEvent") != ready);
+        check(next.slot("ContentEvent") != ready);
+        check(!next.requestTouch(next.slot("Book")));
+    }
+
     public static void main(String[] args) throws Exception {
+        preparation();
         for (String type : new String[]{"Book", "BookMetadata", "BookToc", "PageLocation",
                 "ContentEvent", "PreloadData"}) {
             StackTraceElement model = frame(MODEL + type, "<init>");
@@ -49,15 +74,17 @@ public final class EpubMapperTest {
         check(site(DISPATCH, FACTORY) == null);
         Method writer = Mapper.class.getMethod("getWriter");
         Method reader = Mapper.class.getMethod("getReader");
-        for (int mode = 0; mode < 4; mode++) {
+        for (int mode = 0; mode < 6; mode++) {
             EpubMapper session = new EpubMapper();
             EpubMapper.Slot slot = session.slot("PreloadData");
             Mapper instance = new Mapper();
             slot.remember(null, writer, reader);
             check(slot.reuse(writer, reader) == null);
             instance.fail = mode == 3;
+            if (mode == 4) instance.writer = null;
+            if (mode == 5) instance.reader = null;
             slot.remember(instance, writer, reader);
-            if (mode != 3) {
+            if (mode < 3) {
                 check(session.slot("PreloadData").reuse(writer, reader) == instance);
                 check(session.slot("PreloadData.getToJson").reuse(writer, reader) == null);
                 check(new EpubMapper().slot("PreloadData").reuse(writer, reader) == null);
