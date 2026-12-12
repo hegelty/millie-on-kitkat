@@ -101,8 +101,10 @@ if [ "$#" -ge 8 ]; then
   if [[ $7 == --dexposed-key-contract ]]; then sources+=("$src/membership/KeyContractProvider.java" "$src/platformprobe/"*.java); fi
   if [[ $7 == --dexposed-key-request ]]; then
     sources+=("$src/membership/KeyRequestProvider.java" "$src/membership/KitKatDecorContent.java"
+              "$src/../../../runtime/ApkResourceInstaller.java"
               "$src/membership/KeyFailureActivity.java" "$src/membership/KitKatTransport.java"
-              "$src/membership/KitKatGlideResources.java" "$src/keyrequest/UserIdStorageProbe.java"
+              "$src/membership/KitKatGlideResources.java" "$src/membership/KitKatHangul.java"
+              "$src/keyrequest/UserIdStorageProbe.java"
               "$src/keyrequest/KitKatIdCandidate.java" "$src/../keystore/control/KeyStoreCompat.java")
   fi
   if [[ $7 == --dexposed-room || $7 == --dexposed-key-request ]]; then sources+=("$src/membership/RoomCompatProvider.java"); fi
@@ -128,6 +130,16 @@ if [ "$#" -ge 8 ]; then
     unzip -p "$savedstate" classes.jar > "$hook/savedstate.jar"
     python3 "$src/ui_adapters.py" "$hook/core.jar" "$hook/savedstate.jar" "$hook/adapters.jar"
     if [[ $7 == --dexposed-key-request ]]; then
+      # Framework AbsSeekBar inflates its thumb before AppCompat can handle vectors.
+      echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="me.hegelty.kitkatwrapper"/>' > "$hook/res-manifest.xml"
+      "$tools/aapt2" compile "$src"/drawable/*.xml -o "$hook"
+      "$tools/aapt2" link -I "$platform" --min-sdk-version 19 --manifest "$hook/res-manifest.xml" \
+        -o "$hook/viewer.apk" "$hook"/drawable_*.xml.flat
+      additions+=("--epub-drawables" "$hook/viewer.apk")
+      if [[ ${MILLIE_EPUB_ES5:-0} == 1 ]]; then
+        unzip -p "$apk" assets/epubViewer/dist/app_eink.js | node "$src/epub-es5.cjs" > "$hook/app_eink.js"
+        additions+=("--epub-js" "$hook/app_eink.js")
+      fi
       javac --release 8 -cp "$platform" -d "$hook/spec" "$src/keyrequest/KeyGenParameterSpec.java"
       jar uf "$hook/adapters.jar" -C "$hook/spec" .
     fi

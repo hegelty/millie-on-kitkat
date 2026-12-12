@@ -21,15 +21,21 @@ import javax.security.auth.x500.X500Principal;
 public final class KeyRequestProvider extends UiCompatProvider {
     private static final String TAG = "MillieKeyRequest";
 
+    static boolean refusedMissingEntry;
     private static Context appContext;
 
     @Override protected boolean registerHooks(Context context, ClassLoader lookup) {
         appContext = context.getApplicationContext();
+        me.crema.millietls.ApkResourceInstaller.install(context);
         boolean installed = super.registerHooks(context, lookup);
         installed |= installIfPresent("KitKat decor content", KitKatDecorContent::install);
+        installed |= installIfPresent("EPUB full screen", () -> KitKatDecorContent.installViewer(lookup));
         installed |= installIfPresent("KitKat default transport", () -> KitKatTransport.install(lookup));
+        installed |= installIfPresent("KitKat server worker looper", () -> KitKatTransport.installServerLooper(lookup));
         installed |= installIfPresent("Room tracker", () -> RoomCompatProvider.installTracker(lookup));
         installed |= installIfPresent("Glide resource loader", () -> KitKatGlideResources.install(lookup));
+        installed |= installIfPresent("Glide HTTPS", () -> KitKatGlideResources.installHttps(lookup));
+        installed |= installIfPresent("Hangul fallback", () -> KitKatHangul.install(context));
         // In AppCompat 1.7.1 the helper's RippleDrawable veto only applies on API 21+.
         // The calling ImageView still combines this result with its superclass's decision.
         installed |= installIfPresent("AppCompat image rendering", () -> DexposedBridge.hookMethod(

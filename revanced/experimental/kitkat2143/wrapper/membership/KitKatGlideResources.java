@@ -3,14 +3,42 @@ package me.hegelty.kitkatwrapper;
 import android.content.Context;
 import android.content.res.Resources;
 import com.taobao.android.dexposed.DexposedBridge;
+import com.taobao.android.dexposed.XC_MethodHook;
 import com.taobao.android.dexposed.XC_MethodReplacement;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.security.GeneralSecurityException;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocketFactory;
 
 /** Glide's pre-21 resource path retains the request theme for the data fetcher. */
 final class KitKatGlideResources {
+    static void installHttps(ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> factory = loader.loadClass(
+                "com.bumptech.glide.load.data.HttpUrlFetcher$DefaultHttpUrlConnectionFactory");
+        final SSLSocketFactory sockets;
+        try {
+            SSLContext tls = SSLContext.getInstance("TLS", "Conscrypt");
+            tls.init(null, null, null);
+            sockets = tls.getSocketFactory();
+        } catch (GeneralSecurityException e) {
+            throw new ReflectiveOperationException(e);
+        }
+        // KitKat can cache the platform factory before provider registration. Only
+        // update Glide's default HTTPS connections. Keep normal trust and hostname checks.
+        DexposedBridge.hookMethod(factory.getDeclaredMethod("build", URL.class), new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                if (param.getResult() instanceof HttpsURLConnection) {
+                    ((HttpsURLConnection) param.getResult()).setSSLSocketFactory(sockets);
+                }
+            }
+        });
+    }
+
     static void install(ClassLoader loader) throws ReflectiveOperationException {
         String glide = "com.bumptech.glide.";
         Class<?> direct = loader.loadClass(glide + "load.model.DirectResourceLoader");

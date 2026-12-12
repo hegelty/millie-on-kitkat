@@ -1,14 +1,69 @@
 package me.hegelty.kitkatwrapper;
 
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.Bundle;
 import android.util.Log;
+import android.view.Window;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.webkit.WebView;
 import com.taobao.android.dexposed.DexposedBridge;
 import com.taobao.android.dexposed.XC_MethodHook;
 import java.lang.reflect.Field;
 
 /** Resolve the direct content child measured by the KitKat framework decor. */
 final class KitKatDecorContent {
+    // The viewer has its own controls. Avoid creating a second, framework action bar
+    // when AndroidX dispatches hardware keys in immersive mode on API 19.
+    static void installViewer(ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> viewer = loader.loadClass("kr.co.millie.eink.epub.EPubViewActivity");
+        DexposedBridge.hookMethod(viewer.getDeclaredMethod("onCreate", Bundle.class), new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                ((Activity) param.thisObject).requestWindowFeature(Window.FEATURE_NO_TITLE);
+            }
+
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                if (param.hasThrowable()) return;
+                Activity activity = (Activity) param.thisObject;
+                View decor = activity.getWindow().getDecorView();
+                decor.postDelayed(new Runnable() {
+                    int attempts = 0;
+                    @Override public void run() {
+                        if (activity.isFinishing() || activity.isDestroyed()) return;
+                        WebView viewer = findViewer(decor);
+                        String state = viewer == null ? null : viewer.getTitle();
+                        if ("kitkat-epub-load-ready".equals(state)) return;
+                        if ("kitkat-epub-load-failed".equals(state)) {
+                            Log.w("MillieUiCompat", "EPUB load incomplete");
+                            new AlertDialog.Builder(activity)
+                                    .setTitle("책을 열 수 없습니다")
+                                    .setMessage("본문을 불러오지 못했습니다. 서재에서 다시 시도해 주세요.")
+                                    .setPositiveButton("서재로 돌아가기", (dialog, which) -> activity.finish())
+                                    .setOnCancelListener(dialog -> activity.finish())
+                                    .show();
+                        } else if (++attempts < 90) {
+                            decor.postDelayed(this, 1000);
+                        }
+                    }
+                }, 1000);
+            }
+        });
+    }
+
+    private static WebView findViewer(View view) {
+        if (view instanceof WebView) return (WebView) view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                WebView child = findViewer(group.getChildAt(i));
+                if (child != null) return child;
+            }
+        }
+        return null;
+    }
+
     static void install() throws ReflectiveOperationException {
         Class<?> overlay = Class.forName("com.android.internal.widget.ActionBarOverlayLayout");
         Class<?> layoutParams = Class.forName(overlay.getName() + "$LayoutParams");

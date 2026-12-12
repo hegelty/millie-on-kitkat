@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -7,18 +8,28 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 args = sys.argv[1:]
 sqlcipher = None
+drawables = {}
+viewer_script = None
 native_entries = []
 asset_entries = []
 plain = []
 index = 0
 while index < len(args):
     flag = args[index]
-    if flag in ("--native", "--asset", "--sqlcipher"):
+    if flag in ("--native", "--asset", "--sqlcipher", "--epub-drawables", "--epub-js"):
         path = Path(args[index + 1])
         if flag == "--native":
             native_entries.append((path.name, path))
         elif flag == "--asset":
             asset_entries.append((path.name, path))
+        elif flag == "--epub-js":
+            viewer_script = path.read_bytes()
+        elif flag == "--epub-drawables":
+            with ZipFile(path) as shapes:
+                drawables["res/-k.xml"] = shapes.read("res/drawable/ic_theme.xml")
+                drawables["res/j7.xml"] = shapes.read("res/drawable/ic_check.xml")
+                drawables["res/AY.xml"] = shapes.read("res/drawable/viewer_epub_default_thumb.xml")
+                drawables["res/eH.xml"] = shapes.read("res/drawable/viewer_epub_seekbar_history_thumb.xml")
         else:
             sqlcipher = path
         index += 2
@@ -38,10 +49,23 @@ signature = re.compile(r"META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))", re
 with ZipFile(source) as src, ZipFile(dest, "w") as out:
     if "classes2.dex" in src.namelist():
         raise ValueError("secondary dex entry already present")
+    expected = {
+        "res/-k.xml": "09324d38bba3e4c154239eda404acdff334cb155948682a0f6abc1bb767964e6",
+        "res/j7.xml": "7031532ade9f7013b81056a1dce8288e624a9d220441a13655bdd74d1036ee38",
+        "res/AY.xml": "de40167ce8cd8287be4c9b81c5ccfc019dcc64cf2a031555407c8762ef9b4351",
+        "res/eH.xml": "accab5661aa4820746d17663c1819e90fd1eaba6048d0661b0b3e7fba6d8613c",
+    }
+    for name in drawables:
+        if hashlib.sha256(src.read(name)).hexdigest() != expected[name]:
+            raise ValueError(f"Unexpected EPUB drawable resource: {name}")
     for entry in src.infolist():
         if signature.fullmatch(entry.filename):
             continue
         data = manifest.read_bytes() if entry.filename == "AndroidManifest.xml" else src.read(entry)
+        if entry.filename in drawables:
+            data = drawables[entry.filename]
+        if viewer_script and entry.filename == "assets/epubViewer/dist/app_eink.js":
+            data = viewer_script
         if sqlcipher is not None and entry.filename == "lib/armeabi-v7a/libsqlcipher.so":
             data = sqlcipher.read_bytes()
         out.writestr(copy.copy(entry), data)
