@@ -13,6 +13,7 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
   let resetRow;
   let flight = 0;
   let pendingTotal = false;
+  let timersSkipped = 0, columnsBatched = 0, flushMs = 0;
   const total = locations && locations._getTotalPage;
   const display = viewer.display;
   const original = new Map();
@@ -106,6 +107,16 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
         new Set(order).size !== items.length || plan) return;
     fixedRow();
     plan = order.slice();
+    // The reader will still await the append promise and run its own
+    // pagination. Only elide its trailing timer while these widths hold.
+    if (doc && !doc.kitkatPageSizesReady) {
+      const height = layout.height;
+      replace(doc, "kitkatPageSizesReady", () => {
+        if (!valid() || layout.height !== height) return false;
+        timersSkipped++;
+        return true;
+      });
+    }
     plan.forEach((item, j) => { positions[item.index] = j; });
     // Match the maximum number of speculative requests to the render window.
     for (const item of plan.slice(0, 4)) prefetch(item);
@@ -168,7 +179,12 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
     // request unused fonts or assume that the opening page contains prose.
     const earlyText = positions[i] < 3 && item.width > 2 * width;
     if (Math.abs(i - locations.index) > 2 && !earlyText) {
-      const style = item.DOM.contents.style;
+      // With a verified outer box, batch the multicolumn body itself.
+      // Hiding just its child still lays out empty columns on KitKat.
+      const {body, contents} = item.DOM;
+      const style = resetRow && body && body.style && contents.parentNode === body
+        ? body.style : contents.style;
+      if (style !== contents.style) columnsBatched++;
       buffered.push({index: i, style, before: style.display});
       style.display = "none";
     }
@@ -195,15 +211,22 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
   function rendered(last) {
     if (!plan) return;
     if (last || !valid()) {
+      const start = Date.now();
       flush();
-      if (valid()) locations.totalPage = total.call(locations);
+      if (valid()) {
+        locations.totalPage = total.call(locations);
+        flushMs = Date.now() - start;
+      }
     } else pendingTotal = buffered.length > 0;
   }
   function close(success) {
     if (!success && resetRow) resetRow();
     closed = true;
     flush();
-    if (plan) viewer.off("relocate", nearby);
+    if (plan) {
+      viewer.off("relocate", nearby);
+      if (success) console.info("KitKat EPUB batch " + [timersSkipped, columnsBatched, flushMs].join(" "));
+    }
     original.forEach(undo => undo());
     original.clear();
   }

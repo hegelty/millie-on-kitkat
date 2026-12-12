@@ -50,6 +50,7 @@ test("all saved chapters complete once and are visible before load, including re
   assert.equal(viewer.display, display);
   assert.equal(viewer.locations._getTotalPage, total);
   assert.equal(viewer.epubDocument.kitkatImage, undefined);
+  assert.equal(viewer.epubDocument.kitkatPageSizesReady, undefined);
   assert.equal(viewer.kitkatPlan, undefined);
   assert.ok(items.every(i => i.queue.enqueue === enqueue));
   assert.ok(Object.values(events).every(set => !set.size));
@@ -63,6 +64,7 @@ test("an invalid width or order uses the original serial renderer", async () => 
     const order = items.slice();
     if (!badWidth) order[6] = order[7];
     viewer.kitkatPlan(order);
+    assert.equal(viewer.epubDocument.kitkatPageSizesReady, undefined);
     await render(4);
     assert.deepEqual(fetched, [0, 1, 4]);
     assert.equal(items[4].DOM.contents.style.display, "block");
@@ -176,6 +178,75 @@ function boxes(f) {
   }
   return viewport;
 }
+
+test("only skip the trailing append timer for an active saved plan", async () => {
+  const {viewer, items, finish} = fixture();
+  const doc = viewer.epubDocument;
+  await viewer.kitkatPrepareSpine();
+  assert.equal(doc.kitkatPageSizesReady, undefined);
+  viewer.kitkatPlan(items);
+  const ready = doc.kitkatPageSizesReady;
+  assert.equal(ready(), true);
+  viewer.layout.width++;
+  assert.equal(ready(), false);
+  viewer.layout.width--;
+  viewer.layout.height = 600;
+  assert.equal(ready(), false);
+  delete viewer.layout.height;
+  viewer.isSettingMode = true;
+  assert.equal(ready(), false);
+  viewer.isSettingMode = false;
+  finish();
+  assert.equal(ready(), false);
+  assert.equal(doc.kitkatPageSizesReady, undefined);
+});
+
+test("batch the column container only in a measured row and restore on move or abort", async () => {
+  for (const mode of ["valid", "geometry", "detached"]) {
+    const f = fixture(), viewport = boxes(f);
+    const {viewer, items, render, finish} = f;
+    if (mode === "geometry") viewport.offsetWidth++;
+    for (const {DOM} of items) {
+      DOM.body = {style: {display: ""}};
+      if (mode !== "detached") DOM.contents.parentNode = DOM.body;
+    }
+    await viewer.kitkatPrepareSpine();
+    viewer.kitkatPlan(items);
+    await render(7);
+    const {contents, body} = items[7].DOM;
+    assert.equal(body.style.display, mode === "valid" ? "none" : "");
+    assert.equal(contents.style.display, mode === "valid" ? "block" : "none");
+    viewer.display("jump");
+    assert.equal(body.style.display, "");
+    assert.equal(contents.style.display, "block");
+    await render(14);
+    finish();
+    assert.ok(items.every(({DOM}) => DOM.body.style.display === "" && DOM.contents.style.display === "block"));
+  }
+});
+
+test("reveal every column before the final width read and keep its real total", async () => {
+  const f = fixture();
+  boxes(f);
+  const {viewer, items, finish, render} = f;
+  for (const {DOM} of items) {
+    DOM.body = {style: {display: "block"}};
+    DOM.contents.parentNode = DOM.body;
+  }
+  let reads = 0;
+  viewer.locations._getTotalPage = () => {
+    reads++;
+    assert.ok(items.every(t => t.load && t.DOM.body.style.display === "block"));
+    return 37;
+  };
+  await viewer.kitkatPrepareSpine();
+  await render(0);
+  viewer.kitkatPlan(items);
+  for (const item of items) await render(item.index);
+  assert.equal(reads, 1);
+  assert.equal(viewer.locations.totalPage, 37);
+  assert.equal(finish(), true);
+});
 
 test("measure the row and undo fixed sizes before settings, resize or teardown", async () => {
   for (const key of ["settingMode", "resize", "destroy"]) {

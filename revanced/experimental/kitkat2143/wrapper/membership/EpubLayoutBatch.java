@@ -18,6 +18,11 @@ final class EpubLayoutBatch {
                     + "for\\(var ([a-zA-Z_$]) in ([a-zA-Z_$])\\)\\{var ([a-zA-Z_$])=\\3\\[\\2\\],([a-zA-Z_$])=\\4\\.style;");
     private static final Pattern IMAGE = Pattern.compile(
             "([a-zA-Z_$][a-zA-Z0-9_$]*)\\(([a-zA-Z_$][a-zA-Z0-9_$]*)\\.getAttribute\\(\"src\"\\)\\)");
+    private static final Pattern APPEND = Pattern.compile(
+            "new Promise\\(function\\(([\\w$]+),[\\w$]+\\)\\{var ([\\w$]+)=([\\w$]+)\\.DOM\\.contents;\\3\\.queue\\.enqueue\\(");
+    private static final Pattern AFTER_LINKS = Pattern.compile(
+            "Array\\.from\\(([\\w$]+)\\.querySelectorAll\\(\"a\"\\)\\)\\.forEach\\(function\\(([\\w$]+)\\)\\{"
+                    + "return \\2\\.setAttribute\\(\"tabIndex\",\"-1\"\\)\\}\\),(setTimeout\\(([\\w$]+),1\\));case ");
     private EpubLayoutBatch() {}
 
     // All locations refer to the input. Each intermediate copy of a real
@@ -87,5 +92,22 @@ final class EpubLayoutBatch {
         if (match.find()) return;
         edits.insert(start, "(" + helper + "&&" + helper + "(" + image + ")||");
         edits.insert(end, ")");
+
+        // After the actual image waits and link setup, the saved-width path
+        // needs no extra timer before _paginated. Match the Promise's own
+        // resolve parameter and the same contents node, never a global timer.
+        // An earlier insertion may add chapter styles to the document head.
+        int bodyInsert = source.lastIndexOf("insertAdjacentHTML(\"beforeend\",", img);
+        Matcher promise = APPEND.matcher(source).region(append, bodyInsert);
+        Matcher links = AFTER_LINKS.matcher(source).region(img, Math.min(source.length(), limit + 200));
+        if (!promise.find() || !links.find()) return;
+        String contents = promise.group(2), resolve = promise.group(1);
+        if (!contents.equals(links.group(1)) || !resolve.equals(links.group(4))
+                || !source.startsWith(contents + ".", bodyInsert - contents.length() - 1)) return;
+        int timer = links.start(3), timerEnd = links.end(3);
+        if (promise.find() || links.find()) return;
+        String ready = contents + ".ownerDocument.kitkatPageSizesReady";
+        edits.insert(timer, "(" + ready + "&&" + ready + "()?" + resolve + "():");
+        edits.insert(timerEnd, ")");
     }
 }

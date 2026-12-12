@@ -26,6 +26,28 @@ public final class EpubLayoutBatchTest {
             if (!EpubLayoutBatch.rewrite(images + stagedSource).equals(images.replace(load, reuse) + expected)) {
                 throw new AssertionError("image wait missing");
             }
+            String links = "Array.from(f.querySelectorAll(\"a\")).forEach(function(i){"
+                    + "return i.setAttribute(\"tabIndex\",\"-1\")}),";
+            String timer = "setTimeout(" + id + ",1)";
+            String body = "key:\"_appendContents\",h.insertAdjacentHTML(\"beforeend\",css);"
+                    + "new Promise(function(" + id + ",e){var f=b.DOM.contents;b.queue.enqueue(function(){"
+                    + "f.insertAdjacentHTML(\"beforeend\",n.innerHTML),f.querySelectorAll(\"img\"),"
+                    + load + "," + links + timer + ";case 21:";
+            String ready = "f.ownerDocument.kitkatPageSizesReady";
+            String resolved = "(" + ready + "&&" + ready + "()?" + id + "():" + timer + ")";
+            String rewritten = EpubLayoutBatch.rewrite(body + stagedSource);
+            if (!rewritten.equals(body.replace(load, reuse).replace(timer, resolved) + expected)
+                    || EpubLayoutBatch.rewrite(rewritten) != rewritten) {
+                throw new AssertionError("saved chapter timer");
+            }
+            for (String other : new String[]{body.replace(timer, "setTimeout(other,1)"),
+                    body.replace(timer, "setTimeout(" + id + ",100)"), body.replace("b.queue", "c.queue"),
+                    body.replace("var f=", "var g="), body.replace("f.insert", "g.insert"),
+                    body.replace(links, links.replace("f.query", "g.query")), body.replace("tabIndex", "target")}) {
+                if (!EpubLayoutBatch.rewrite(other + stagedSource).equals(other.replace(load, reuse) + expected)) {
+                    throw new AssertionError("unrecognized append timer");
+                }
+            }
             for (String invalid : new String[]{images + images, images.replace(load, load + "," + load),
                     images.replace("_appendContents", "other"), images.replace("\"a\"", "\"b\"")}) {
                 if (!EpubLayoutBatch.rewrite(invalid + stagedSource).equals(invalid + expected)) {
