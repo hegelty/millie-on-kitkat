@@ -14,7 +14,7 @@ EXPECTED = {
     "AndroidManifest.xml": "69a5aa3051d9f573431fffeccea97ad8221b8a213554fe7790d34caf1c324536",
     "assets/epubViewer/dist/app_eink.js": "ef194ce1594ca2210b61c519fffc4af713fb3f178e1a6b84ad9c96ef94326408",
     "assets/kitkat-androidx.dex": "a49817e5877d695fc10df043a413fbd65c33cb68f4aebac36916f0093b801b86",
-    "classes2.dex": "c56afe0db77d444c394b8d2031d7233e9e5521cc8fce3f1284eaba8792704a1b",
+    "classes2.dex": "58618723613b958dc6873d90de54fabebdc522166926709cfc071b9669e72822",
     "lib/armeabi-v7a/libconscrypt_jni.so": "ea54515c67cd123fd33d398c036849de9a57e0c148052348e828aed6381d72d0",
     "lib/armeabi-v7a/libdexposed.so": "f57ef334467258dd078929f21d2e618d185b42bb89be5bbd0ae3bd526e58cf97",
     "lib/armeabi-v7a/libsqlcipher.so": NATIVE_FILES["libsqlcipher.so"][1],

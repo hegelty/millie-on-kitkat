@@ -10,7 +10,7 @@ from experimental.kitkat2143.verify_preview import digest
 
 # Both profiles use the same JS. Only the existing trial has a different DEX.
 UPDATE = {path: stock.EXPECTED[path] for path in ENTRIES}
-UPDATE["classes2.dex"] = "8b19b1384d06359f39fb455b9f92e8dd5fd62b873fe5115cbec5b694f6e86ba6"
+UPDATE["classes2.dex"] = "eb93e21ce999ca425b1100a0dda1c1a699e400015fe238901c45549d6bb292b8"
 
 
 def verify(source, result):

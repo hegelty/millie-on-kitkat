@@ -69,7 +69,43 @@ public final class EpubLayoutBatchTest {
         }
     }
 
+    private static void families(boolean printFixture) {
+        String spine = "a._initContainer(e)}),t.next=4,Promise.all(this.spine.map(function(i){return i._init()}));"
+                + "(i=this.spine.items.slice()).sort(comparator),m=Math.min(Math.max(Math.floor(i.length/10),1),5)";
+        String staged = EpubLayoutBatch.rewrite(spine);
+        String prefix = "key:\"_initScopedStyle\",value:";
+        String suffix = "},{key:\"next\"";
+        for (String id : new String[]{"n", "$", "_set"}) {
+            String fn = "function(){var t=this,o=this.options.defaultFontScale," + id + "=new Set,l=0;"
+                    + "this.rules.forEach(function(d){if(d&&(d.split(\",\").forEach(function(t){return "
+                    + id + ".add(t.trim())}),t.resource.families=function(v){return function(q){"
+                    + "if(Array.isArray(q))return fn(q)}(v)||function(z){if(\"undefined\"!=typeof Symbol&&"
+                    + "null!=z[Symbol.iterator]||null!=z[\"@@iterator\"])return Array.from(z)}(v)"
+                    + "||other(v)||function(){throw new TypeError(\"not iterable\")}()}(" + id
+                    + ")),!t.layout.isFixed)l++});return l}";
+            String source = prefix + fn + suffix;
+            String result = EpubLayoutBatch.rewrite(source + spine);
+            if (!result.endsWith(suffix + staged) || result.contains("Array.from(z)")
+                    || EpubLayoutBatch.rewrite(result) != result) throw new AssertionError("family copy");
+            if (printFixture && id.equals("n")) {
+                System.out.println(fn);
+                System.out.println(result.substring(prefix.length(), result.length() - suffix.length() - staged.length()));
+            }
+            for (String other : new String[]{source + source, source.replace("new Set", "new Map"),
+                    source.replace("_initScopedStyle", "setup"), source.replace(".trim()", ".toUpperCase()"),
+                    source.replace(".add(t", ".add(x"), source.replace("t.resource.", "k.resource."),
+                    source.replace("Array.from(z)", "Array.from(z).reverse()"),
+                    source.replace("Array.from(z)", "Array.from(v)"),
+                    source.replace("}(" + id + ")),!", "}(a)),!"), source.replace(".families=", ".fonts="),
+                    source.replace("this.rules.", "},{key:\"other\",value:this.rules.")}) {
+                if (!EpubLayoutBatch.rewrite(other + spine).equals(other + staged))
+                    throw new AssertionError("unrecognized family conversion");
+            }
+        }
+    }
+
     public static void main(String[] args) {
+        families(args.length == 1 && "--family-fixture".equals(args[0]));
         combinedRewrite();
         pathSegments(args.length == 1 && "--path-fixture".equals(args[0]));
         for (String id : new String[] {"y", "x", "$"}) {

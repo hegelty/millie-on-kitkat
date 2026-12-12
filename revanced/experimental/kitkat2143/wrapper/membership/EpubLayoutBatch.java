@@ -54,7 +54,12 @@ final class EpubLayoutBatch {
 
         String apply(String source) {
             if (insertions.isEmpty()) return source;
-            StringBuilder out = new StringBuilder(source.length() + 512);
+            int length = source.length();
+            for (Map.Entry<Integer, Change> entry : insertions.entrySet()) {
+                Change edit = entry.getValue();
+                length += edit.text.length() - (edit.end - entry.getKey());
+            }
+            StringBuilder out = new StringBuilder(length);
             int from = 0;
             for (Map.Entry<Integer, Change> entry : insertions.entrySet()) {
                 int to = entry.getKey();
@@ -128,6 +133,7 @@ final class EpubLayoutBatch {
         reuseImage(source, edits);
         skipEmptyLineHeight(source, edits);
         appendSegments(source, edits);
+        snapshotFamilies(source, edits);
         Matcher scope = SCOPE.matcher(source);
         if (!scope.find()) return edits.apply(source);
         int at = scope.end();
@@ -200,6 +206,40 @@ final class EpubLayoutBatch {
                 + "for(var kkI=0;kkI<kkParts.length;kkI++)" + join.group(1) + ".push(kkParts[kkI])}"
                 + "else " + join.group(4);
         edits.replace(join.start(4), join.end(4), loop);
+    }
+
+    // The reader spreads a private Set after each font declaration. Its
+    // iterator shim is costly on KitKat. Keep the assignment and a fresh
+    // ordered array on every pass, including duplicate declarations.
+    private static final Pattern FAMILY_SET = Pattern.compile(
+            "key:\"_initScopedStyle\",value:function\\(\\)\\{var ([\\w$]+)=this,"
+            + "[\\w$]+=this\\.options\\.defaultFontScale,([\\w$]+)=new Set,");
+    private static final Pattern FAMILY_SPREAD = Pattern.compile(
+            "\\.split\\(\",\"\\)\\.forEach\\(function\\(([\\w$]+)\\)\\{return ([\\w$]+)\\.add\\(\\1\\.trim\\(\\)\\)\\}\\),"
+            + "([\\w$]+)\\.resource\\.families=function\\(([\\w$]+)\\)\\{return function\\(([\\w$]+)\\)\\{"
+            + "if\\(Array\\.isArray\\(\\5\\)\\)return [\\w$]+\\(\\5\\)\\}\\(\\4\\)\\|\\|function\\(([\\w$]+)\\)\\{"
+            + "if\\(\"undefined\"!=typeof Symbol&&null!=\\6\\[Symbol\\.iterator\\]\\|\\|null!=\\6\\[\"@@iterator\"\\]\\)"
+            + "return (Array\\.from\\(\\6\\))\\}\\(\\4\\)\\|\\|[\\w$]+\\(\\4\\)\\|\\|function\\(\\)\\{"
+            + "throw new TypeError\\(\"[^\"{}]{1,240}\"\\)\\}\\(\\)\\}\\(\\2\\)\\),!\\3\\.layout\\.isFixed");
+
+    private static void snapshotFamilies(String source, Edits edits) {
+        String key = "key:\"_initScopedStyle\"";
+        int start = source.indexOf(key);
+        if (start < 0 || start != source.lastIndexOf(key)) return;
+        int end = source.indexOf("},{key:", start);
+        if (end < 0 || end - start > 6000) return;
+        Matcher set = FAMILY_SET.matcher(source).region(start, end);
+        if (!set.lookingAt()) return;
+        Matcher spread = FAMILY_SPREAD.matcher(source).region(set.end(), end);
+        if (!spread.find() || !set.group(1).equals(spread.group(3))
+                || !set.group(2).equals(spread.group(2))) return;
+        int from = spread.start(7), to = spread.end(7);
+        String argument = spread.group(6);
+        if (!spread.find()) edits.replace(from, to, "(function(s){"
+                + "if(!(s instanceof Set)||typeof Symbol===\"undefined\"||!Symbol.iterator"
+                + "||s[Symbol.iterator]!==Set.prototype.values||s.forEach!==Set.prototype.forEach)"
+                + "return Array.from(s);var a=[];s.forEach(function(v){a.push(v)});return a})("
+                + argument + ")");
     }
 
     private static void reuseImage(String source, Edits edits) {
