@@ -27,42 +27,90 @@ final class EpubLayoutBatch {
 
     // All locations refer to the input. Each intermediate copy of a real
     // reader used to create another ~810 KiB UTF-16 string on Dalvik.
+    private static final class Change {
+        final int end;
+        final String text;
+        Change(int end, String text) { this.end = end; this.text = text; }
+    }
+
     private static final class Edits {
-        private final TreeMap<Integer, String> insertions = new TreeMap<>();
+        private final TreeMap<Integer, Change> insertions = new TreeMap<>();
 
         void insert(int position, String text) {
-            insertions.put(position, text);
+            replace(position, position, text);
         }
 
-        String apply(String source, int bound) {
+        void replace(int start, int end, String text) {
+            insertions.put(start, new Change(end, text));
+        }
+
+        String apply(String source) {
+            if (insertions.isEmpty()) return source;
             StringBuilder out = new StringBuilder(source.length() + 512);
-            insertions.put(bound, "1");
             int from = 0;
-            for (Map.Entry<Integer, String> entry : insertions.entrySet()) {
+            for (Map.Entry<Integer, Change> entry : insertions.entrySet()) {
                 int to = entry.getKey();
-                out.append(source, from, to).append(entry.getValue());
-                // Only the single digit limiting the batch replaces input.
-                from = to == bound ? to + 1 : to;
+                Change edit = entry.getValue();
+                out.append(source, from, to).append(edit.text);
+                from = edit.end;
             }
             return out.append(source, from, source.length()).toString();
         }
     }
 
+    private static final String SELECTION = "key:\"_onSelStart\"";
+    private static final String TOUCH_TIMER =
+            "this._isTouchStart?this._longPressTimer=setTimeout(i.bind(this),300):i()";
+
+    interface TouchRewrite {
+        String apply(String source);
+    }
+
+    static String rewriteViewer(String source, int wait, TouchRewrite touch) {
+        if (source == null || !source.contains(SELECTION)) return source;
+        Edits edits = new Edits();
+        // Both supported focus helpers have exactly one .focus(), sequence.
+        // Use the existing runtime to validate the whole function. Delegate
+        // ambiguous inputs to that runtime with its normal duplicate checks.
+        int focus = source.indexOf(".focus(),");
+        if (focus < 0) return source;
+        int start = source.lastIndexOf("(){", focus);
+        int end = source.indexOf('}', focus) + 1;
+        if (start >= 0 && end > focus && end - start <= 512 && source.indexOf(".focus(),", focus + 1) < 0) {
+            String sample = SELECTION + source.substring(start, end);
+            if (!(SELECTION + "(){}").equals(touch.apply(sample))) return source;
+            edits.replace(start, end, "(){}");
+        } else {
+            String rewritten = touch.apply(source);
+            if (rewritten == source) return source;
+            source = rewritten;
+        }
+        // A queued touch-up can arrive after the reader's 300 ms timer.
+        int at = source.indexOf(TOUCH_TIMER);
+        if (wait > 300 && at >= 0 && at == source.lastIndexOf(TOUCH_TIMER)) {
+            edits.replace(at, at + TOUCH_TIMER.length(), TOUCH_TIMER.replace("300", String.valueOf(wait)));
+        }
+        return rewrite(source, edits);
+    }
+
     static String rewrite(String source) {
+        return rewrite(source, new Edits());
+    }
+
+    private static String rewrite(String source, Edits edits) {
         Matcher batch = LAYOUT_BATCH.matcher(source);
-        if (!batch.find()) return source;
+        if (!batch.find()) return edits.apply(source);
         int bound = batch.start(2);
         String order = batch.group(1);
         int formula = batch.start(), formulaEnd = batch.end();
         int spine = source.lastIndexOf(batch.group(1) + "=this.spine.items.slice()", batch.start());
-        if (spine < 0 || batch.start() - spine > 256) return source;
-        if (batch.find()) return source;
-        Edits edits = new Edits();
+        if (spine < 0 || batch.start() - spine > 256 || batch.find()) return edits.apply(source);
+        edits.replace(bound, bound + 1, "1");
         Matcher init = INIT.matcher(source);
-        if (!init.find()) return edits.apply(source, bound);
+        if (!init.find()) return edits.apply(source);
         int start = init.start(), end = init.end();
         int container = source.lastIndexOf("._initContainer(", start);
-        if (container < 0 || start - container > 160 || end > spine || init.find()) return edits.apply(source, bound);
+        if (container < 0 || start - container > 160 || end > spine || init.find()) return edits.apply(source);
         // Keep the viewer's actual sorted order for the bounded read-ahead.
         edits.insert(start, "(this.kitkatPrepareSpine&&this.kitkatPrepareSpine()||");
         edits.insert(end, ")");
@@ -70,12 +118,12 @@ final class EpubLayoutBatch {
         edits.insert(formulaEnd, ")");
         reuseImage(source, edits);
         Matcher scope = SCOPE.matcher(source);
-        if (!scope.find()) return edits.apply(source, bound);
+        if (!scope.find()) return edits.apply(source);
         int at = scope.end();
         int method = source.lastIndexOf("key:\"_scopedLinks\"", at);
         String call = "if(this.kitkatScope&&this.kitkatScope(" + scope.group(4) + "," + scope.group(1) + "))continue;";
         if (method >= 0 && at - method <= 650 && !scope.find()) edits.insert(at, call);
-        return edits.apply(source, bound);
+        return edits.apply(source);
     }
 
     private static void reuseImage(String source, Edits edits) {

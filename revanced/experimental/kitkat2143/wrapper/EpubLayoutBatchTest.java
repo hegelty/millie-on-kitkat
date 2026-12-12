@@ -1,7 +1,44 @@
 package me.hegelty.kitkatwrapper;
 
 public final class EpubLayoutBatchTest {
+    private static void combinedRewrite() {
+        String anchor = "key:\"_onSelStart\"";
+        String focus = "(){x.focus(),x.blur()}";
+        String timer = "this._isTouchStart?this._longPressTimer=setTimeout(i.bind(this),300):i()";
+        String batch = "(i=this.spine.items.slice()),n=Math.min(Math.max(Math.floor(i.length/10),1),5)";
+        String bounded = batch.replace(",5)", ",1)");
+        EpubLayoutBatch.TouchRewrite touch = s -> {
+            if (!s.contains(anchor) || !s.contains(focus) || s.indexOf(focus) != s.lastIndexOf(focus)) return s;
+            return s.replace(focus, "(){}");
+        };
+        String reader = anchor + timer + focus + batch;
+        for (int wait : new int[] {200, 300, 500, 1250}) {
+            String press = timer.replace("300", String.valueOf(Math.max(wait, 300)));
+            String expected = anchor + press + "(){}" + bounded;
+            String actual = EpubLayoutBatch.rewriteViewer(reader, wait, sample -> {
+                if (!sample.equals(anchor + focus)) throw new AssertionError("copied the whole viewer");
+                return touch.apply(sample);
+            });
+            if (!expected.equals(actual) || EpubLayoutBatch.rewriteViewer(actual, wait, touch) != actual) {
+                throw new AssertionError("combined viewer");
+            }
+            String other = "other.focus(),";
+            if (!(other + expected).equals(EpubLayoutBatch.rewriteViewer(other + reader, wait, touch))
+                    || !(anchor + timer + "(){}" + bounded + timer).equals(
+                            EpubLayoutBatch.rewriteViewer(reader + timer, wait, touch))
+                    || !(anchor + "(){}" + press).equals(
+                            EpubLayoutBatch.rewriteViewer(anchor + focus + timer, wait, touch))) {
+                throw new AssertionError("ambiguous or missing viewer markers");
+            }
+        }
+        for (String s : new String[]{null, "", reader + focus, timer + focus + batch, anchor + batch,
+                reader.replace("x.blur()", "y.blur()"), anchor + "(){x.focus(),"}) {
+            if (EpubLayoutBatch.rewriteViewer(s, 500, touch) != s) throw new AssertionError("unknown viewer");
+        }
+    }
+
     public static void main(String[] args) {
+        combinedRewrite();
         for (String id : new String[] {"y", "x", "$"}) {
             String prefix = "(" + id + "=this.spine.items.slice()).sort(comparator),m=";
             String formula = "Math.min(Math.max(Math.floor(" + id + ".length/10),1),5)";

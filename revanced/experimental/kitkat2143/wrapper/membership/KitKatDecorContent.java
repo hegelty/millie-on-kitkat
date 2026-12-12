@@ -20,9 +20,6 @@ import java.lang.reflect.Field;
 
 /** Resolve the direct content child measured by the KitKat framework decor. */
 final class KitKatDecorContent {
-    private static final String TOUCH_TIMER =
-            "this._isTouchStart?this._longPressTimer=setTimeout(i.bind(this),300):i()";
-
     static void installTouch(ClassLoader loader) throws ReflectiveOperationException {
         Class<?> type = loader.loadClass("kr.co.millie.core.epubbase.EPubWebView");
         // Both bundled and downloaded readers arrive inline in the base page.
@@ -31,19 +28,10 @@ final class KitKatDecorContent {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 if (!type.isInstance(param.thisObject)) return;
                 String script = (String) param.args[1];
-                String result = EpubTouchCompat.rewrite(script);
+                String result = EpubLayoutBatch.rewriteViewer(script,
+                        ViewConfiguration.getLongPressTimeout(), EpubTouchCompat::rewrite);
                 if (result != script) {
-                    // A queued touch-up may arrive after the reader's 300 ms
-                    // selection timer. Respect the device's long-press setting.
-                    int wait = ViewConfiguration.getLongPressTimeout();
-                    int at = result.indexOf(TOUCH_TIMER);
-                    if (wait > 300 && at >= 0 && at == result.lastIndexOf(TOUCH_TIMER)) {
-                        result = result.replace(TOUCH_TIMER, TOUCH_TIMER.replace("300", String.valueOf(wait)));
-                        Log.i("MillieUiCompat", "EPUB platform long press");
-                    }
-                    String bounded = EpubLayoutBatch.rewrite(result);
-                    if (bounded != result) Log.i("MillieUiCompat", "EPUB bounded layout");
-                    param.args[1] = bounded;
+                    param.args[1] = result;
                     Log.i("MillieUiCompat", "EPUB temporary focus removed");
                 }
             }
@@ -63,6 +51,7 @@ final class KitKatDecorContent {
                 if (param.hasThrowable()) return;
                 Activity activity = (Activity) param.thisObject;
                 View decor = activity.getWindow().getDecorView();
+                EpubMapper.attach(decor);
                 decor.post(() -> watchLoadingImage(activity));
                 decor.postDelayed(new Runnable() {
                     int attempts = 0;
