@@ -1,0 +1,53 @@
+package me.hegelty.kitkat2143
+
+import java.io.DataInputStream
+import java.io.File
+import java.security.MessageDigest
+import java.util.zip.GZIPInputStream
+
+private const val limit = 1024 * 1024
+
+// This variant of MDLT01 reads arbitrary entries. The 0.2.7 implementation
+// requires a DEX and links unrelated application-specific patch code.
+internal object Delta {
+    private fun hash(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data)
+
+    fun verifyPrimary(file: File) {
+        require(file.isFile && file.length() == 179660L &&
+            hash(file.readBytes()).joinToString("") { "%02x".format(it) } ==
+                "dea05e2b8877710da960ea17d1298d806d4493b025228595f841c833b27601f9") {
+            "Unexpected 2.14.3.0 primary DEX"
+        }
+    }
+
+    fun apply(source: ByteArray?, resource: String): ByteArray {
+        require(source != null && source.size in 1..limit) { "Expected $resource in input" }
+        val stream = checkNotNull(javaClass.classLoader!!.getResourceAsStream("epub2143/$resource.delta.gz"))
+        DataInputStream(GZIPInputStream(stream)).use { input ->
+            fun read(size: Int) = ByteArray(size).also { input.readFully(it) }
+            require(String(read(6), Charsets.US_ASCII) == "MDLT01") { "Unrecognized EPUB delta" }
+            require(hash(source).contentEquals(read(32))) { "Unexpected or already updated $resource" }
+            val expected = read(32)
+            require(input.readInt() == source.size)
+            val result = ByteArray(input.readInt().also { require(it in 1..limit) })
+            var position = 0
+            while (true) {
+                val op = input.readUnsignedByte()
+                if (op == 255) break
+                require(op == 0 || op == 1)
+                val offset = if (op == 0) input.readInt() else 0
+                val size = input.readInt()
+                require(size in 1..result.size - position)
+                if (op == 0) {
+                    require(offset in 0..source.size - size)
+                    source.copyInto(result, position, offset, offset + size)
+                } else input.readFully(result, position, size)
+                position += size
+            }
+            require(input.read() == -1 && position == result.size && hash(result).contentEquals(expected)) {
+                "Invalid EPUB update for $resource"
+            }
+            return result
+        }
+    }
+}

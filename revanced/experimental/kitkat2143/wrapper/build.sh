@@ -3,7 +3,8 @@ set -euo pipefail
 usage() {
   echo "usage: build.sh INPUT_APK ANDROID_JAR BUILD_TOOLS MORPHE_JAR WORK_DIR OUTPUT_APK [LAUNCH_ACTIVITY_JAVA | MODE DEXPOSED_AAR [CORE_AAR SAVEDSTATE_AAR [SQLCIPHER_SO]]]" >&2
   echo "--policy-reference and --agent-reference take the official 2.14.3 APK and no AAR (API 24)." >&2
-  echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui, --dexposed-room, --dexposed-legacy, --dexposed-key-contract, --dexposed-key-request" >&2
+  echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui, --dexposed-viewer, --dexposed-room, --dexposed-legacy, --dexposed-key-contract, --dexposed-key-request" >&2
+  echo "--dexposed-viewer requires the 2.14.3 API 19 preview, UI AARs and MILLIE_CONSCRYPT_AAR. Its output is unsigned." >&2
   echo "--dexposed-legacy takes DEXPOSED_AAR for 2.6/2.7, plus SQLCIPHER_SO for 2.8/2.9." >&2
   echo "UI and Room modes require Core 1.13.0 and lifecycle-viewmodel-savedstate 2.8.1 AARs." >&2
   echo "Room mode: supply the verified API 19 SQLCIPHER_SO for 2.10, 2.12 or 2.13. For the 2.10 baseline omit it." >&2
@@ -15,10 +16,14 @@ case "${7:-}" in
   --policy-reference|--agent-reference) [[ $# == 7 ]] || usage ;;
   --dexposed-legacy) [[ $# == 8 || $# == 9 ]] || usage ;;
   --dexposed-room) [[ $# == 10 || $# == 11 ]] || usage ;;
-  --dexposed-ui|--dexposed-key-contract|--dexposed-key-request) [[ $# == 10 ]] || usage ;;
+  --dexposed-ui|--dexposed-viewer|--dexposed-key-contract|--dexposed-key-request) [[ $# == 10 ]] || usage ;;
   --dexposed|--dexposed-startup|--dexposed-upper) [[ $# == 8 ]] || usage ;;
   *) (( $# == 6 || $# == 7 )) || usage ;;
 esac
+if [[ ${7:-} == --dexposed-viewer && -z ${MILLIE_CONSCRYPT_AAR:-} ]]; then
+  echo "The reader bundle requires MILLIE_CONSCRYPT_AAR pointing to conscrypt-android-2.5.2.aar." >&2
+  exit 2
+fi
 src=$(cd "$(dirname "$0")" && pwd)
 apk=$(realpath "$1")
 platform=$(realpath "$2")
@@ -83,42 +88,58 @@ if [ "$#" -ge 8 ]; then
   hook=$(mktemp -d "$work/dexposed.XXXXXXXX")
   unzip -p "$aar" classes.jar > "$hook/bridge.jar"
   unzip -p "$aar" jni/armeabi/libdexposed.so > "$hook/libdexposed.so"
+  use_viewer=false
+  if [[ $7 == --dexposed-viewer || $7 == --dexposed-key-request ]]; then use_viewer=true; fi
   use_ui_adapters=false
-  if [[ $7 == --dexposed-ui || $7 == --dexposed-room || $7 == --dexposed-key-contract || $7 == --dexposed-key-request ]]; then use_ui_adapters=true; fi
+  if [[ $7 == --dexposed-ui || $7 == --dexposed-room || $7 == --dexposed-key-contract || $use_viewer == true ]]; then use_ui_adapters=true; fi
+  providers="$src/membership"
+  sources=()
+  if [[ $7 == --dexposed-viewer ]]; then
+    providers="$hook/viewer"
+    python3 "$src/prepare_viewer.py" "$providers"
+  else
+    sources+=("$src/membership/LocaleHook.java")
+  fi
   if [ "$7" != --dexposed ]; then
     javac --release 11 -cp "$morphe" -d "$work/host" "$src/AddLocaleProvider.java"
     java -cp "$morphe:$work/host" AddLocaleProvider "$work/original.xml" "$work/wrapper.xml" "$7"
-    sources=("$src/membership/LocaleProvider.java")
+    sources+=("$providers/LocaleProvider.java")
     if [[ $7 == --dexposed-upper || $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then
       sources+=("$src/membership/UpperLocaleProvider.java")
     fi
   else
     java -cp "$morphe:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml" me.hegelty.kitkatwrapper.DexposedLaunchActivity
-    sources=("$src/membership/LaunchActivity.java" "$src/membership/DexposedLaunchActivity.java")
+    sources+=("$src/membership/LaunchActivity.java" "$src/membership/DexposedLaunchActivity.java")
   fi
   if [[ $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then sources+=("$src/membership/LegacyAppCompatProvider.java"); fi
-  if [[ $use_ui_adapters == true ]]; then sources+=("$src/membership/UiCompatProvider.java" "$src/membership/KitKatNetworkWatcher.java"); fi
+  if [[ $use_ui_adapters == true ]]; then sources+=("$providers/UiCompatProvider.java" "$src/membership/KitKatNetworkWatcher.java"); fi
   if [[ $7 == --dexposed-key-contract ]]; then sources+=("$src/membership/KeyContractProvider.java" "$src/platformprobe/"*.java); fi
-  if [[ $7 == --dexposed-key-request ]]; then
-    sources+=("$src/membership/KeyRequestProvider.java" "$src/membership/KitKatDecorContent.java"
+  if [[ $7 == --dexposed-viewer ]]; then sources+=("$src/membership/ViewerCompatProvider.java"); fi
+  if [[ $use_viewer == true ]]; then
+    sources+=("$src/membership/KitKatDecorContent.java"
               "$src/membership/EpubLayoutBatch.java" "$src/membership/EpubMapper.java"
-              "$src/../../../runtime/ApkResourceInstaller.java"
-              "$src/../../../runtime/EpubTouchCompat.java"
-              "$src/membership/KeyFailureActivity.java" "$src/membership/KitKatTransport.java"
-              "$src/membership/KitKatGlideResources.java" "$src/membership/KitKatHangul.java"
+              "$src/../../../runtime/ApkResourceInstaller.java" "$src/../../../runtime/EpubTouchCompat.java"
+              "$src/membership/KitKatTransport.java"
+              "$src/membership/KitKatGlideResources.java" "$src/membership/KitKatHangul.java")
+  fi
+  if [[ $7 == --dexposed-key-request ]]; then
+    sources+=("$src/membership/KeyRequestProvider.java" "$src/membership/KeyFailureActivity.java"
               "$src/keyrequest/UserIdStorageProbe.java"
               "$src/keyrequest/KitKatIdCandidate.java" "$src/../keystore/control/KeyStoreCompat.java")
   fi
-  if [[ $7 == --dexposed-room || $7 == --dexposed-key-request ]]; then sources+=("$src/membership/RoomCompatProvider.java"); fi
+  if [[ $7 == --dexposed-room || $use_viewer == true ]]; then sources+=("$src/membership/RoomCompatProvider.java"); fi
   sources+=("$src/../../../runtime/TlsInstaller.java")
   conscrypt_inputs=()
   if [[ -n ${MILLIE_CONSCRYPT_AAR:-} ]]; then
     conscrypt=$(realpath "$MILLIE_CONSCRYPT_AAR")
+    if [[ $7 == --dexposed-viewer ]]; then
+      echo "42d18979caf53f5ef68548c76d4c98b41adb910a32ad9448133f9c5b20bd65a3  $conscrypt" | sha256sum -c -
+    fi
     unzip -p "$conscrypt" classes.jar > "$hook/conscrypt.jar"
     unzip -p "$conscrypt" jni/armeabi-v7a/libconscrypt_jni.so > "$hook/libconscrypt_jni.so"
     conscrypt_inputs=("$hook/conscrypt.jar")
   fi
-  javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "$src/membership/LocaleHook.java" "${sources[@]}"
+  javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "${sources[@]}"
   jar cf "$hook/wrapper.jar" -C "$hook/classes" .
   "$tools/d8" --min-api 19 --lib "$platform" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar" "${conscrypt_inputs[@]}"
   additions=("--native" "$hook/libdexposed.so")
@@ -131,17 +152,19 @@ if [ "$#" -ge 8 ]; then
     unzip -p "$core" classes.jar > "$hook/core.jar"
     unzip -p "$savedstate" classes.jar > "$hook/savedstate.jar"
     python3 "$src/ui_adapters.py" "$hook/core.jar" "$hook/savedstate.jar" "$hook/adapters.jar"
-    if [[ $7 == --dexposed-key-request ]]; then
+    if [[ $use_viewer == true ]]; then
       # Framework AbsSeekBar inflates its thumb before AppCompat can handle vectors.
       echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="me.hegelty.kitkatwrapper"/>' > "$hook/res-manifest.xml"
       "$tools/aapt2" compile "$src"/drawable/*.xml -o "$hook"
       "$tools/aapt2" link -I "$platform" --min-sdk-version 19 --manifest "$hook/res-manifest.xml" \
         -o "$hook/viewer.apk" "$hook"/drawable_*.xml.flat
       additions+=("--epub-drawables" "$hook/viewer.apk")
-      if [[ ${MILLIE_EPUB_ES5:-0} == 1 ]]; then
+      if [[ $7 == --dexposed-viewer || ${MILLIE_EPUB_ES5:-0} == 1 ]]; then
         unzip -p "$apk" assets/epubViewer/dist/app_eink.js | node "$src/epub-es5.cjs" > "$hook/app_eink.js"
         additions+=("--epub-js" "$hook/app_eink.js")
       fi
+    fi
+    if [[ $7 == --dexposed-key-request ]]; then
       javac --release 8 -cp "$platform" -d "$hook/spec" "$src/keyrequest/KeyGenParameterSpec.java"
       jar uf "$hook/adapters.jar" -C "$hook/spec" .
     fi
@@ -168,6 +191,12 @@ else
 fi
 if [[ -n ${sqlcipher:-} ]]; then additions+=(--sqlcipher "$sqlcipher"); fi
 python3 "$src/repack.py" "$apk" "$work/unsigned.apk" "$work/wrapper.xml" "$work/dex/classes.dex" "${additions[@]}"
+if [[ ${7:-} == --dexposed-viewer ]]; then
+  "$tools/zipalign" -f 4 "$work/unsigned.apk" "$dest"
+  "$tools/zipalign" -c 4 "$dest"
+  sha256sum "$dest"
+  exit 0
+fi
 "$tools/zipalign" -f 4 "$work/unsigned.apk" "$work/aligned.apk"
 if [ ! -f "$work/debug.p12" ]; then
   keytool -genkeypair -storetype PKCS12 -keystore "$work/debug.p12" -alias localtest -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Local test" -storepass android -keypass android

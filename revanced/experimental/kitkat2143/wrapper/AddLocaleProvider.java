@@ -17,6 +17,7 @@ public final class AddLocaleProvider {
         ResXmlElement provider = application.newElement("provider");
         String providerName = "--dexposed-upper".equals(args[2]) ? "UpperLocaleProvider" : "LocaleProvider";
         if ("--dexposed-ui".equals(args[2])) providerName = "UiCompatProvider";
+        if ("--dexposed-viewer".equals(args[2])) providerName = "ViewerCompatProvider";
         if ("--dexposed-room".equals(args[2])) providerName = "RoomCompatProvider";
         if ("--dexposed-key-contract".equals(args[2])) providerName = "KeyContractProvider";
         if ("--dexposed-key-request".equals(args[2])) {

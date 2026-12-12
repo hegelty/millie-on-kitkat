@@ -1,0 +1,71 @@
+"""Pin all changed entries of the UI-only profile, independent of ZIP metadata."""
+from hashlib import sha256
+from zipfile import ZipFile
+
+from build import ROOT, WORK
+from experimental.kitkat2143.build_preview import NATIVE_FILES
+from experimental.kitkat2143.compare_signing_payload import payload
+from experimental.kitkat2143.verify_preview import ORIGINAL
+
+TITLE = "Millie KitKat reader experiment"
+STEM = "millie-eink-2.14.3-reader-experiment"
+DELTAS = {"AndroidManifest.xml": "manifest", "assets/epubViewer/dist/app_eink.js": "viewer"}
+EXPECTED = {
+    "AndroidManifest.xml": "69a5aa3051d9f573431fffeccea97ad8221b8a213554fe7790d34caf1c324536",
+    "assets/epubViewer/dist/app_eink.js": "1aedac07bfbe311d91c9b654b68ba0103f7189d4822a7fdc1931362f26428391",
+    "assets/kitkat-androidx.dex": "a49817e5877d695fc10df043a413fbd65c33cb68f4aebac36916f0093b801b86",
+    "classes2.dex": "0ff1d78d3126047bfeb0eb02ee66e323513f1d7daa7b1f61dcd2841f57724389",
+    "lib/armeabi-v7a/libconscrypt_jni.so": "ea54515c67cd123fd33d398c036849de9a57e0c148052348e828aed6381d72d0",
+    "lib/armeabi-v7a/libdexposed.so": "f57ef334467258dd078929f21d2e618d185b42bb89be5bbd0ae3bd526e58cf97",
+    "lib/armeabi-v7a/libsqlcipher.so": NATIVE_FILES["libsqlcipher.so"][1],
+    "res/-k.xml": "c2830838924255ee43780adddca1ddf403f232c914db36fec2b1e23bcb8e7ad5",
+    "res/AY.xml": "856627259cb7ba6e4bbc90e77673d14db4e03ec06e8ff6f154956c13b55aa351",
+    "res/eH.xml": "7ddb9852f396e637e9534d4a0d0c93fdb097948c00f463d5ca9f37e3b059d240",
+    "res/j7.xml": "e68dcfbbc11b9c44d103eacb2c54f2fc5f9dbfdbfd017706bb12061db51ed956",
+}
+
+
+def licenses():
+    # The SQLCipher preview is a prerequisite of the wrapper build.
+    files = {}
+    pinned = {key: digest for key, digest in NATIVE_FILES.values() if key.startswith("META-INF/licenses/")}
+    notice = "META-INF/licenses/NOTICE"
+    pinned[notice] = "80c2ffea0b80af012fa9a8b7990355b2956f2ead0a676817bd05126fbe29128e"
+    with ZipFile(WORK / "millie-eink-2.14.3-kitkat-experiment.1.rvp") as preview:
+        for path, expected in pinned.items():
+            files[path] = preview.read(path)
+            if sha256(files[path]).hexdigest() != expected:
+                raise ValueError(f"Unexpected preview license: {path}")
+    for name in ("Conscrypt-LICENSE", "Conscrypt-NOTICE"):
+        files[f"META-INF/licenses/{name}"] = (ROOT / "licenses" / name).read_bytes()
+    files[notice] += (b"Conscrypt 2.5.2, AndroidX Core 1.13.0, lifecycle-viewmodel-savedstate 2.8.1, "
+                      b"Dexposed 0.1.1. See Conscrypt-LICENSE for Apache License 2.0.\n")
+    return files
+
+
+def entries(base, target, make_delta):
+    data = licenses()
+    properties = []
+    with ZipFile(base) as source, ZipFile(target) as viewer:
+        old, new = payload(source), payload(viewer)
+        if len(old) != 1359 or len(new) != 1363 or old - new:
+            raise ValueError("Unexpected stock or reader APK layout")
+        for path in sorted(new):
+            if path not in EXPECTED:
+                if path not in old or viewer.read(path) != source.read(path):
+                    raise ValueError(f"Unexpected change outside the reader profile: {path}")
+                continue
+            result = viewer.read(path)
+            if sha256(result).hexdigest() != EXPECTED[path]:
+                raise ValueError(f"Unexpected viewer build: {path}")
+            if path in DELTAS:
+                data[f"epub2143/{DELTAS[path]}.delta.gz"] = make_delta(source.read(path), result)
+            else:
+                if path in old:
+                    properties.append(f"before.{path}={sha256(source.read(path)).hexdigest()}")
+                properties.append(f"after.{path}={EXPECTED[path]}")
+                data[f"epub2143/files/{path}.bin"] = result
+        if not EXPECTED.keys() <= new:
+            raise ValueError("Missing viewer entries")
+    data["epub2143/payload.properties"] = "\n".join(properties).encode("ascii")
+    return data
