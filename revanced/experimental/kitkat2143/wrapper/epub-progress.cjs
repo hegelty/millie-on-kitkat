@@ -66,6 +66,10 @@ module.exports = function bindPagination(app, finishChapters) {
     const stride = count > 0 ? Math.ceil(count / 6) : 1;
     // A real page turn has its own location notification. Keep the latest
     // background report pending until input settles or load flushes it.
+    if (!first && finishChapters && finishChapters.hasSavedPlan && finishChapters.hasSavedPlan()) {
+      pending++;
+      return;
+    }
     if (!first && (++pending < stride || (finishChapters && finishChapters.interacting()))) return;
     first = false;
     pending = 0;

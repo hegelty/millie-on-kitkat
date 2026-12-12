@@ -119,3 +119,15 @@ test("incomplete chapters block the load and any late progress callbacks", () =>
     delete global.document;
   }
 });
+
+test("saved page sizes keep the first and final progress plus live updates", () => {
+  const finish = () => true;
+  finish.hasSavedPlan = () => true;
+  const f = fixture(43, finish);
+  f.app.viewer.layout = {isPageMode: true};
+  f.app.viewer.isSaved = true;
+  for (let i = 1; i <= 43; i++) f.progress(i);
+  f.load();
+  f.progress(44);
+  assert.deepEqual(f.calls, [1, 43, "load", 44]);
+});

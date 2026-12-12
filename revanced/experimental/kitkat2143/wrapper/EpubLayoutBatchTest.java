@@ -12,9 +12,28 @@ public final class EpubLayoutBatchTest {
             String init = "Promise.all(this.spine.map(function(" + id + "){return " + id + "._init()}))";
             String staged = EpubLayoutBatch.rewrite(container + init + ";" + original);
             String expected = container + "(this.kitkatPrepareSpine&&this.kitkatPrepareSpine()||"
-                    + init + ");" + result;
+                    + init + ");" + prefix + "(this.kitkatPlan&&this.kitkatPlan(" + id + "),"
+                    + formula.replace(",5)", ",1)") + "),next()";
             if (!staged.equals(expected) || EpubLayoutBatch.rewrite(staged) != staged) {
                 throw new AssertionError("invalid spine transformation");
+            }
+            String load = "S(" + id + ".getAttribute(\"src\"))";
+            String images = "key:\"_appendContents\",f.insertAdjacentHTML(\"beforeend\",x),"
+                    + "f.querySelectorAll(\"img\")," + load + ",f.querySelectorAll(\"a\");";
+            String helper = id + ".ownerDocument.kitkatImage";
+            String reuse = "(" + helper + "&&" + helper + "(" + id + ")||" + load + ")";
+            String stagedSource = container + init + ";" + original;
+            if (!EpubLayoutBatch.rewrite(images + stagedSource).equals(images.replace(load, reuse) + expected)) {
+                throw new AssertionError("image wait missing");
+            }
+            for (String invalid : new String[]{images + images, images.replace(load, load + "," + load),
+                    images.replace("_appendContents", "other"), images.replace("\"a\"", "\"b\"")}) {
+                if (!EpubLayoutBatch.rewrite(invalid + stagedSource).equals(invalid + expected)) {
+                    throw new AssertionError("unexpected image rewrite");
+                }
+            }
+            if (!EpubLayoutBatch.rewrite(original + container + init).equals(result + container + init)) {
+                throw new AssertionError("out of order initialization");
             }
             String css = "key:\"_scopedLinks\",value:function(){var a=b.ownerNode.dataset.title;"
                     + "if(a){var c=rules;for(var i in c){var r=c[i],s=r.style;}}}";

@@ -1,0 +1,199 @@
+// A saved, fixed-width spine can accept another chapter while the first
+// waits for images. The reader still owns visibility, order and progress.
+module.exports = function savedSpine(viewer, items, opening, waitForImage) {
+  const locations = viewer.locations;
+  const layout = viewer.layout;
+  const width = layout.width;
+  const doc = viewer.epubDocument;
+  const buffered = [];
+  const positions = [];
+  const requests = [];
+  let plan;
+  let closed = false;
+  let resetRow;
+  let flight = 0;
+  let pendingTotal = false;
+  const total = locations && locations._getTotalPage;
+  const display = viewer.display;
+  const original = new Map();
+  function replace(owner, key, value) {
+    const old = owner[key];
+    const own = Object.prototype.hasOwnProperty.call(owner, key);
+    owner[key] = value;
+    original.set(value, () => {
+      if (owner[key] !== value) return;
+      if (own) owner[key] = old;
+      else delete owner[key];
+    });
+  }
+
+  function valid() {
+    return !closed && viewer.isSaved && !viewer.isDestroy && viewer.layout === layout &&
+      layout.width === width && layout.isPageMode && !layout.isFixed &&
+      viewer.locations === locations && !viewer.isSettingMode;
+  }
+  function reveal(entry) {
+    if (entry.style.display === "none") entry.style.display = entry.before;
+  }
+  function flush() {
+    while (buffered.length) reveal(buffered.pop());
+    pendingTotal = false;
+  }
+  function nearby() {
+    if (!valid()) return flush();
+    for (const entry of buffered) {
+      if (Math.abs(entry.index - locations.index) <= 2) reveal(entry);
+    }
+  }
+  // KitKat repeatedly sizes the inline flex row while images arrive. Lay
+  // out the same LTR row using the measured outer boxes. Do not keep the
+  // fixed dimensions across a settings change or a viewport resize.
+  function fixedRow() {
+    const viewport = viewer.DOM && viewer.DOM.viewport;
+    const height = layout.height;
+    const size = items.reduce((sum, t) => sum + t.width, 0);
+    if (!viewport || !height || viewport.offsetWidth !== size || viewport.offsetHeight !== height ||
+        !doc || !doc.defaultView || doc.defaultView.getComputedStyle(viewport).direction !== "ltr" ||
+        !items.every(t => t.DOM.html.parentNode === viewport)) return;
+    const undo = [];
+    function set(style, prop, value) {
+      const old = style[prop];
+      style[prop] = value;
+      undo.push(() => { if (style[prop] === value) style[prop] = old; });
+    }
+    function reset() {
+      flush();
+      while (undo.length) undo.pop()();
+      resetRow = undefined;
+    }
+    set(viewport.style, "width", size + "px");
+    set(viewport.style, "height", height + "px");
+    set(viewport.style, "display", "block");
+    for (const item of items) {
+      set(item.DOM.html.style, "cssFloat", "left");
+      set(item.DOM.html.style, "height", height + "px");
+    }
+    let x = 0;
+    for (const item of items) {
+      const box = item.DOM.html;
+      if (box.offsetLeft !== x || box.offsetTop !== 0 || box.offsetWidth !== item.width ||
+          box.offsetHeight !== height) return reset();
+      x += item.width;
+    }
+    if (viewport.offsetWidth !== size || viewport.offsetHeight !== height) return reset();
+    for (const key of ["resize", "settingMode", "destroy"]) {
+      const fn = viewer[key];
+      if (typeof fn !== "function") continue;
+      const own = Object.prototype.hasOwnProperty.call(viewer, key);
+      function restoreRow() {
+        reset();
+        return fn.apply(this, arguments);
+      }
+      viewer[key] = restoreRow;
+      undo.push(() => {
+        if (viewer[key] !== restoreRow) return;
+        if (own) viewer[key] = fn;
+        else delete viewer[key];
+      });
+    }
+    resetRow = reset;
+  }
+  function planChapters(order) {
+    if (!valid() || !Array.isArray(order) || order.length !== items.length ||
+        !locations || typeof total !== "function" || typeof display !== "function" ||
+        !width || !order.every(t => t && items[t.index] === t && t.width > 0 &&
+          t.width % width === 0 && t.DOM.contents && t.DOM.contents.style) ||
+        new Set(order).size !== items.length || plan) return;
+    fixedRow();
+    plan = order.slice();
+    plan.forEach((item, j) => { positions[item.index] = j; });
+    // Two renderers at most. Bring forward only XML preparation beyond them.
+    for (const item of plan.slice(0, 4)) prefetch(item);
+    // Only the background notification following a saved chapter can
+    // reuse its total. Measure again at every flush and at completion.
+    replace(locations, "_getTotalPage", function () {
+      if (pendingTotal && valid() && this === locations && locations.totalPage > 0) {
+        pendingTotal = false;
+        return locations.totalPage;
+      }
+      return total.apply(this, arguments);
+    });
+    replace(viewer, "display", function (target) {
+      if (!valid() || typeof target !== "number" ||
+          Math.abs(target - locations.currentPage) > 1) flush();
+      else nearby();
+      return display.apply(this, arguments);
+    });
+    viewer.on("relocate", nearby);
+  }
+
+  if (doc && !doc.kitkatImage && waitForImage) replace(doc, "kitkatImage", waitForImage);
+  replace(viewer, "kitkatPlan", planChapters);
+  function load(i) {
+    if (!requests[i]) {
+      requests[i] = Promise.resolve(items[i]._init());
+      // Read-ahead errors are propagated when the normal loop joins this promise.
+      requests[i].catch(() => {});
+    }
+    return requests[i];
+  }
+  function prefetch(item) {
+    if (item && !item.load && !item.ready && Math.abs(item.index - opening) > 1) load(item.index);
+  }
+  function render(item, fn, startNext, background) {
+    if (!plan || !valid()) {
+      flush();
+      return fn();
+    }
+    const i = item.index;
+    const other = plan[positions[i] + 1];
+    prefetch(plan[positions[i] + 2]);
+    if (other && !other.ready && !other.load && Math.abs(other.index - opening) > 1) {
+      if (background || flight) load(other.index);
+      else {
+        flight++;
+        const done = () => { flight--; };
+        startNext(other.index).then(done, done);
+      }
+    }
+    // Keep the outer chapter box at its verified width. Batch the inner
+    // style/layout work until completion, never hide the reading neighbourhood.
+    if (Math.abs(i - locations.index) > 2) {
+      const style = item.DOM.contents.style;
+      buffered.push({index: i, style, before: style.display});
+      style.display = "none";
+    }
+    const queue = item.queue;
+    if (!queue || typeof queue.isEmpty !== "function" || !queue.isEmpty() ||
+        typeof queue.enqueue !== "function" || queue.handler) return fn();
+    // A chapter-local empty queue otherwise schedules an idle callback and
+    // then a frame for each of append and pagination, even with known sizes.
+    const enqueue = queue.enqueue;
+    function immediate(task) {
+      if (!valid() || !queue.isEmpty() || typeof task !== "function") return enqueue.apply(this, arguments);
+      task();
+      return queue;
+    }
+    replace(queue, "enqueue", immediate);
+    const undo = original.get(immediate);
+    try {
+      return fn().then(value => { undo(); return value; }, err => { undo(); throw err; });
+    } catch (err) { undo(); throw err; }
+  }
+  function rendered(last) {
+    if (!plan) return;
+    if (last || !valid()) {
+      flush();
+      if (valid()) locations.totalPage = total.call(locations);
+    } else pendingTotal = buffered.length > 0;
+  }
+  function close(success) {
+    if (!success && resetRow) resetRow();
+    closed = true;
+    flush();
+    if (plan) viewer.off("relocate", nearby);
+    original.forEach(undo => undo());
+    original.clear();
+  }
+  return {load, render, rendered, close, active: () => !!plan && valid()};
+};

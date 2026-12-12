@@ -1,7 +1,7 @@
 // Inlined before the viewer's own async spine initialization. The inline
 // library calls this only at the known Promise.all(chapter._init()) site.
-module.exports = function scheduleChapters(viewer) {
-  let complete;
+module.exports = function scheduleChapters(viewer, savedSpine, waitForImage) {
+  let complete, saved;
   let ready = true;
   let quietUntil = 0;
   const gestures = ["touchstart", "touchend", "relocate"];
@@ -33,7 +33,7 @@ module.exports = function scheduleChapters(viewer) {
     // Do not start another expensive parse or layout while handling input.
     // Keep the visible area responsive and bound the delay even on repeated taps.
     function interaction() {
-      quietUntil = Date.now() + quietMs;
+      quietUntil = Date.now() + (saved && saved.active() ? 220 : quietMs);
     }
     function yieldToInput(i, deadline) {
       if (!complete || viewer.isDestroy || !viewer.locations || Math.abs(i - viewer.locations.index) <= 1) return;
@@ -56,6 +56,8 @@ module.exports = function scheduleChapters(viewer) {
       rule.selectorText = selector;
       return false;
     };
+    saved = savedSpine && savedSpine(viewer, items, index, waitForImage);
+    const starts = [];
     let rendered = 0;
     let failed = false;
     const restore = [];
@@ -87,6 +89,7 @@ module.exports = function scheduleChapters(viewer) {
       restore.push(undo);
     }
     complete = () => {
+      if (saved) saved.close(!failed && rendered === items.length);
       delete viewer.kitkatScope;
       for (const reset of restore) reset();
       for (const name of gestures) viewer.off(name, interaction);
@@ -103,23 +106,26 @@ module.exports = function scheduleChapters(viewer) {
         init = Promise.resolve(item._init());
         initial.push(init);
       }
-      // Original renderer consumes the chapter XML, then releases it. Fetch
-      // and parse distant chapters only as their normal render turn arrives.
-      function render(layout) {
+      // Both read-ahead and the viewer join the same render promise.
+      function render(layout, background) {
         if (pending) return pending;
-        const deadline = Date.now() + maxDelayMs;
+        const active = saved && saved.active();
+        const deadline = Date.now() + (active ? 330 : maxDelayMs);
         // Give the WebView an input turn between distant chapters. Never
         // delay the opening chapter or its immediate neighbours.
-        const start = init ? Promise.resolve() : delay(50);
+        const start = init || active ? Promise.resolve() : delay(50);
         pending = start.then(() => yieldToInput(i, deadline)).then(() => {
           if (viewer.isDestroy || !complete) throw new Error("Viewer closed");
-          return init || item._init();
+          return init || (saved ? saved.load(i) : item._init());
         }).then(() => yieldToInput(i, deadline)).then(() => {
           if (viewer.isDestroy || !complete) throw new Error("Viewer closed");
           if (!init) yieldBeforeMeasure(item, i, deadline);
-          return original.call(item, layout);
+          const run = () => original.call(item, layout);
+          if (active) return saved.render(item, run, j => starts[j](layout, true), background);
+          return run();
         }).then(value => {
           rendered++;
+          if (saved) saved.rendered(rendered === items.length);
           reset();
           return value;
         }, err => {
@@ -133,6 +139,7 @@ module.exports = function scheduleChapters(viewer) {
         if (own) item._render = original;
         else delete item._render;
       }
+      starts[i] = render;
       item._render = render;
       restore.push(reset);
     });
@@ -147,6 +154,7 @@ module.exports = function scheduleChapters(viewer) {
     complete = null;
     return ready;
   }
+  finish.hasSavedPlan = () => !!complete && !!saved && saved.active();
   finish.interacting = () => !!complete && Date.now() < quietUntil;
   return finish;
 };
