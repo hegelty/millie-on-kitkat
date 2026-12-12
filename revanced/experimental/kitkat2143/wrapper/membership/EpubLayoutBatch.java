@@ -20,8 +20,8 @@ final class EpubLayoutBatch {
             "([a-zA-Z_$][a-zA-Z0-9_$]*)\\(([a-zA-Z_$][a-zA-Z0-9_$]*)\\.getAttribute\\(\"src\"\\)\\)");
     private static final Pattern LINE_HEIGHT = Pattern.compile(
             "([\\w$]+)\\[([\\w$]+)\\.selectorText\\]\\|\\|\\(\\1\\[\\2\\.selectorText\\]=([\\w$]+)\\.lineHeight\\);"
-                    + "var ([\\w$]+)=\\1\\[\\2\\.selectorText\\];(\\4&&\\()[^;{}]{1,450}\\);"
-                    + "var ([\\w$]+)=parseFloat\\(\\4\\)\\+parseFloat\\([\\w$]+\\)/[\\w$]+;"
+                    + "var ([\\w$]+)=\\1\\[\\2\\.selectorText\\];\\4&&\\([^;{}]{1,450}\\);"
+                    + "(var )([\\w$]+)=parseFloat\\(\\4\\)\\+parseFloat\\([\\w$]+\\)/[\\w$]+;"
                     + "\\3\\.setProperty\\(\"line-height\",\"\"\\.concat\\(\\6\\),"
                     + "\\3\\.getPropertyPriority\\(\"line-height\"\\)\\)\\}\\)");
     private static final Pattern APPEND = Pattern.compile(

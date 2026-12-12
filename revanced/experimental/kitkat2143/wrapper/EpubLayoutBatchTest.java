@@ -65,9 +65,15 @@ public final class EpubLayoutBatchTest {
                     + "var " + id + "=zn[e.selectorText];" + id + "&&(" + id + "=convert(" + id + "));"
                     + "var a=parseFloat(" + id + ")+parseFloat(t)/i;"
                     + "n.setProperty(\"line-height\",\"\".concat(a),n.getPropertyPriority(\"line-height\"))})}";
-            String fast = line.replace(";" + id + "&&", ";if(" + id + "===\"\")return;" + id + "&&");
+            String fast = line.replace("var a=parseFloat", "if(" + id + "===\"\")return;var a=parseFloat");
             if (!EpubLayoutBatch.rewrite(line + stagedSource).equals(fast + expected)) {
                 throw new AssertionError("missing empty line-height guard");
+            }
+            String sideEffect = ")),changed()," + id + "=adjust(" + id + ");var a=";
+            String more = line.replace("));var a=", sideEffect);
+            String guarded = more.replace("var a=parseFloat", "if(" + id + "===\"\")return;var a=parseFloat");
+            if (!EpubLayoutBatch.rewrite(more + stagedSource).equals(guarded + expected)) {
+                throw new AssertionError("skipped another expression before the line-height calculation");
             }
             for (String other : new String[]{line + line, fast, line.replace("lineSpacing", "other"),
                     line.replace("zn[e.selectorText];", "other[e.selectorText];"),
