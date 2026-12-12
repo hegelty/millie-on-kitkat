@@ -20,11 +20,9 @@ ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3에서 각각 시험했다. 대상은 
 
 * 기존 설치의 데이터를 유지하려면 해당 설치와 동일한 키로 결과 APK를 서명해야 한다. 아래 CLI 예시처럼 새 키를 만들면 기존 서명과 맞지 않을 수 있다. 계정 시험판의 API 19 키 정책 차이는 상위 실험 기록에 설명했다.
 
-## 빌드와 검증
+## 준비
 
 저장소 루트에서 JDK 17 이상과 Python 3.11 이상을 사용한다. 아래 시험은 JDK 21, Android SDK Build Tools 35.0.0과 [Morphe Desktop 2.6.3 전체 JAR](https://github.com/MorpheApp/morphe-desktop/releases/tag/v2.6.3)로 실행했다. 공통 빌더가 [고정한 컴파일러와 패처](../../../tools.lock.json)를 확인한다. 앱 파일, 계정 정보, 서명 키, 생성된 번들을 저장소에 넣지 않는다.
-
-공식 원본용은 [기존 네이티브 시험 번들](../README.md) `work/revanced/millie-eink-2.14.3-kitkat-experiment.1.rvp`의 라이선스와 [UI 전용 빌드](../wrapper/build.sh) `--dexposed-viewer`의 결과가 필요하다. 빌더가 원본 APK의 SHA-256과 [변경 대상 11개 각각의 SHA-256](stock.py)을 확인한다. ZIP 시각이나 정렬이 달라도 비서명 내용이 같으면 통과한다. 기존 파일 중 7개만 교체하고 4개를 추가한다. 매니페스트와 뷰어 스크립트는 원본에서 복사할 구간과 새 바이트의 차이로 기록한다.
 
 ```bash
 set -eu
@@ -33,7 +31,26 @@ dir=revanced/experimental/kitkat2143
 desktop=/path/to/morphe-desktop.jar
 tools="$ANDROID_HOME/build-tools/35.0.0"
 original=/path/to/official-2.14.3.0.apk
+columns=work/revanced/millie-2.14.3.0-carta-g-columns.apk
 ```
+
+### 이미 만든 ZIP 사용
+
+아래 명령은 [ZIP 검사기](package_bundles.py)가 있는 체크아웃에서 실행한다. `revision`은 ZIP을 만들 때 지정한 커밋의 SHA다. ZIP 안의 안내에는 이 값이 직접 들어 있다. 실행 전에 신뢰하는 저장소와 대조한다. 다른 커밋을 체크아웃했다면 그 안의 안내에서 기본값을 그대로 쓰지 말고 배포 시 명시한 SHA를 넣는다. 기존 `f1370fb` ZIP은 현재 검사기와 `revision=f1370fb`를 사용한다. 해당 커밋이 로컬 Git 이력에 있어야 한다.
+
+```bash
+archive=/path/to/millie-eink-2.14.3-kitkat-patches.zip
+revision=$(git rev-parse HEAD)
+out="$(mktemp -d)/bundles"
+python3 "$dir/bundles/package_bundles.py" verify "$archive" --commit "$revision" --extract "$out"
+(cd "$out" && sha256sum -c SHA256SUMS)
+```
+
+검사기는 지정한 커밋의 README에 기록된 네 해시와 대조하고, README의 커밋 링크, 체크섬 목록, ZIP 전체 바이트를 확인한 뒤 새 디렉터리에만 압축을 푼다. `--extract`를 빼면 검사만 한다. ReVanced CLI가 없으면 저장소 루트에서 `PYTHONPATH=revanced python3 -c 'from build import download_tools; download_tools()'`로 준비한다. 직접 빌드하는 절차를 건너뛰고 아래 **만든 번들 적용**으로 이동한다. 입력 APK 한 개만 준비하면 되며 목표 APK는 필요하지 않다.
+
+## 직접 빌드와 검증
+
+공식 원본용은 [기존 네이티브 시험 번들](../README.md) `work/revanced/millie-eink-2.14.3-kitkat-experiment.1.rvp`의 라이선스와 [UI 전용 빌드](../wrapper/build.sh) `--dexposed-viewer`의 결과가 필요하다. 빌더가 원본 APK의 SHA-256과 [변경 대상 11개 각각의 SHA-256](stock.py)을 확인한다. ZIP 시각이나 정렬이 달라도 비서명 내용이 같으면 통과한다. 기존 파일 중 7개만 교체하고 4개를 추가한다. 매니페스트와 뷰어 스크립트는 원본에서 복사할 구간과 새 바이트의 차이로 기록한다.
 
 [네이티브 시험 APK 준비 방법](../README.md#실험-패치-적용-및-검증)에 따라 서명한 `input_apk`와 [뷰어용 Node 의존성](../wrapper/epub-es5.cjs)이 있는 `NODE_PATH`를 준비한다. 뷰어 변환에 사용한 버전은 상위 README의 `@babel/core@7.28.5` 설치 예에 있다. 아래 `dexposed`, `core`, `savedstate`는 각각 Dexposed 0.1.1, AndroidX Core 1.13.0, lifecycle-viewmodel-savedstate 2.8.1 AAR 파일 경로이다. 새로 만든 중간 APK는 서명하지 않는다.
 
@@ -51,7 +68,6 @@ python3 "$dir/bundles/build_bundles.py" --stock "$original" "$viewer" \
 기존 시험판용은 아래 두 로컬 APK가 모두 있을 때만 빌드한다. `classes2.dex`와 `assets/epubViewer/dist/app_eink.js`의 변경분만 포함한다. 보조 DEX 전체를 번들에 복사하지 않는다.
 
 ```bash
-columns=work/revanced/millie-2.14.3.0-carta-g-columns.apk
 types=work/revanced/millie-2.14.3.0-carta-g-types.apk
 python3 "$dir/bundles/build_bundles.py" "$columns" "$types" \
   --morphe "$desktop" --android-tools "$tools"
@@ -59,30 +75,40 @@ python3 "$dir/bundles/build_bundles.py" "$columns" "$types" \
 
 출력은 `work/revanced/epub-bundle/`이다. `--morphe`를 생략하면 RVP만 생성한다. `--test`는 CLI 적용, 비서명 항목 전체 대조, 재적용 거부를 시험한다. `--android-tools`는 이 시험에 API 19 서명과 ZIP 정렬 검사를 추가한다. 임시 APK와 임시 키는 시험 후 삭제한다. 빌드 결과 목록은 요청한 시험이 모두 통과한 뒤 출력한다.
 
-## 만든 번들 적용
+### ZIP 재생성
 
-패치 종류에 맞게 아래 네 변수를 지정한다. 검증용 `expected`는 빌드 단계에서 쓴 목표 APK다.
+네 파일의 해시가 아래 표와 같은 커밋을 선택한다. `--bundles`는 빌드 결과 디렉터리를 가리키며 생략하면 기본 경로를 쓴다. 도구가 커밋에 저장된 README의 상대 링크를 해당 SHA의 GitHub 링크로 바꾸고, 파일 순서와 시각을 고정해 번들 네 개, README와 `SHA256SUMS`만 담는다. 기존 ZIP은 덮어쓰지 않는다.
 
 ```bash
 out=work/revanced/epub-bundle
+revision=$(git rev-parse HEAD)
+archive="$(mktemp -d)/millie-eink-2.14.3-kitkat-patches.zip"
+python3 "$dir/bundles/package_bundles.py" build "$archive" --commit "$revision" --bundles "$out"
+python3 "$dir/bundles/package_bundles.py" verify "$archive" --commit "$revision"
+```
+
+## 만든 번들 적용
+
+ZIP을 풀었으면 위에서 지정한 `out`을 유지한다. 직접 빌드했다면 빌드 결과 디렉터리를 쓴다. 패치 종류에 맞게 이름과 입력을 지정한다.
+
+```bash
+out=${out:-work/revanced/epub-bundle}
 name='Millie KitKat reader experiment'
 stem=millie-eink-2.14.3-reader-experiment
 input="$original"
-expected="$viewer"
-# 기존 시험판용은 위 네 줄 대신 아래를 사용한다.
+# 기존 시험판용은 위 세 줄 대신 아래를 사용한다.
 # name='Millie KitKat EPUB update'
 # stem=millie-eink-2.14.3-epub-update
 # input="$columns"
-# expected="$types"
 ```
 
-두 CLI에서 패치는 기본 비활성이며 다른 패치와 함께 사용하지 않는다. ReVanced CLI 6은 원시 DEX를 그대로 써도 컴퓨터의 코어 수에 따라 중복 DEX를 생성할 수 있다. [ReVanced 어댑터](ReVanced.kt)는 원본·보조 DEX를 준비한 뒤 다시 컴파일할 중복 클래스 목록을 비운다. CLI의 `-b`는 RVP의 배포자 서명과 빌드 출처 검증을 생략하므로 여기서 직접 빌드한 로컬 번들에만 사용한다. CLI가 패치 실패 후에도 APK를 저장할 수 있으므로 성공 로그와 전체 내용 비교를 모두 확인한다.
+두 CLI에서 패치는 기본 비활성이며 다른 패치와 함께 사용하지 않는다. ReVanced CLI 6은 원시 DEX를 그대로 써도 컴퓨터의 코어 수에 따라 중복 DEX를 생성할 수 있다. [ReVanced 어댑터](ReVanced.kt)는 원본·보조 DEX를 준비한 뒤 다시 컴파일할 중복 클래스 목록을 비운다. CLI의 `-b`는 RVP의 배포자 서명과 빌드 출처 검증을 생략하므로 직접 빌드했거나 신뢰하는 커밋의 해시와 대조한 로컬 번들에만 사용한다. CLI가 패치 실패 후에도 APK를 저장할 수 있으므로 성공 로그와 전체 내용 비교를 모두 확인한다.
 
 ```bash
 java -jar work/revanced/tools/revanced-cli-6.0.0-all.jar patch \
   -p "$out/$stem.rvp" -b --exclusive -e "$name" --purge \
   --keystore "$out/local-test.keystore" -o "$out/$stem-rvp.apk" "$input"
-python3 "$dir/compare_signing_payload.py" "$expected" "$out/$stem-rvp.apk"
+python3 "$dir/bundles/verify_output.py" "$input" "$out/$stem-rvp.apk"
 "$tools/zipalign" -c 4 "$out/$stem-rvp.apk"
 "$tools/apksigner" verify --min-sdk-version 19 "$out/$stem-rvp.apk"
 ```
@@ -97,10 +123,12 @@ java -jar "$desktop" patch -p "$out/$stem.mpp" --exclusive -e "$name" \
 "$tools/apksigner" sign --ks "$ks" --min-sdk-version 19 \
   --v1-signing-enabled true --v4-signing-enabled false \
   --out "$out/$stem-mpp.apk" "$out/$stem-aligned.apk"
-python3 "$dir/compare_signing_payload.py" "$expected" "$out/$stem-mpp.apk"
+python3 "$dir/bundles/verify_output.py" "$input" "$out/$stem-mpp.apk"
 "$tools/zipalign" -c 4 "$out/$stem-mpp.apk"
 "$tools/apksigner" verify --min-sdk-version 19 "$out/$stem-mpp.apk"
 ```
+
+[결과 검사기](verify_output.py)는 입력 APK 전체의 SHA-256으로 종류를 구분한다. 서명 항목을 제외하고, 변경·추가 파일은 고정된 해시와 대조하고 나머지는 입력과 대조한다. 공식 원본용은 7개 변경과 4개 추가, 기존 시험판용은 2개 변경을 포함해 각각 총 1,363개를 검사한다. 출력 APK의 서명과 정렬은 위 SDK 명령으로 따로 확인한다.
 
 ## 확인한 범위
 
@@ -110,7 +138,7 @@ python3 "$dir/compare_signing_payload.py" "$expected" "$out/$stem-mpp.apk"
 
 * 두 입력과 두 형식의 네 조합에서 서명 항목을 제외한 1,363개 파일이 각 목표 APK와 일치했다. API 19 서명, 4바이트 ZIP 정렬, 같은 패치의 재적용 거부를 검사했다. 패키징 시험에는 AVD, 실제 계정이나 도서가 필요하지 않다. 기기 실행, 로그인, 열람 성능이나 모바일 Manager 적용은 이 시험에서 측정하지 않았다.
 * 패치 실행 시 기본 DEX의 SHA-256을 공식 원본에 고정한다. [변경분 판독기](Delta.kt)는 원본과 결과의 길이 및 SHA-256을 모두 확인한다. 출력 APK의 전체 항목은 [독립 비교기](../compare_signing_payload.py)로 다시 검사한다.
-* 다음 EPUB 시험판으로 갱신할 때는 검토한 두 APK의 SHA-256을 [빌더](build_bundles.py)의 `COLUMNS`와 `TARGET`에 순서대로 고정하고, 새 두 경로 및 별도 `--out`으로 다시 실행한다. 두 허용 파일 중 하나만 바뀐 경우도 지원한다. 공식 원본용은 새 UI 전용 빌드의 변경 항목을 검토하고 [목표 해시](stock.py)의 해당 항목만 갱신한다.
+* 다음 EPUB 시험판으로 갱신할 때는 검토한 두 APK의 SHA-256을 [빌더](build_bundles.py)의 `COLUMNS`와 `TARGET`에 순서대로 고정하고, 새 두 경로 및 별도 `--out`으로 다시 실행한다. 두 허용 파일 중 하나만 바뀐 경우도 지원한다. 공식 원본용은 새 UI 전용 빌드의 변경 항목을 검토하고 [목표 해시](stock.py)의 해당 항목만 갱신한다. 두 판의 JS 해시는 공유한다. 기존 시험판 보조 DEX가 바뀔 때만 [결과 검사기](verify_output.py)의 해당 해시를 함께 갱신한다.
 
 ### 글꼴과 JSON 형식 준비를 포함한 로컬 산출물
 
