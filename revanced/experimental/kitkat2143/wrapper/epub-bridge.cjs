@@ -1,0 +1,29 @@
+// Build-time only. The caller checks the original 2.14.3 viewer's SHA-256.
+module.exports = function adaptBridge(source) {
+  function replaceExact(from, to, count) {
+    if (source.split(from).length !== count + 1) {
+      throw new Error("Unexpected EPUB bridge expression: " + from);
+    }
+    source = source.replaceAll(from, to);
+  }
+
+  // These payloads contain plain data. Avoid core-js's second pass through
+  // the JSON string. Leave selection, annotation and storage handlers alone.
+  function encode(expression, count) {
+    replaceExact("JSON.stringify(" + expression + ")", "kitkatBridgeJSON(" + expression + ")", count);
+  }
+  encode("{toc:this.getToc(),metadata:this.viewer.package.metadata}", 5);
+  encode("this._getLocations()", 4);
+  const point = "{contentWidth:this.viewer.layout.width,contentHeight:this.viewer.layout.height,touchX:t.clientX,touchY:t.clientY}";
+  for (const method of ["didTouchContentView", "didTouchStartContentView", "didTouchEndContentView"]) {
+    const call = "(" + point + ");window.native." + method + "(";
+    replaceExact("JSON.stringify" + call, "kitkatBridgeJSON" + call, 1);
+  }
+
+  // Do not make the single-core WebView prepare and log the URL, CFI or
+  // location objects on every book open, progress notification or turn.
+  replaceExact("console.log(t),console.log(r.cfi);", "", 1);
+  replaceExact('console.log("_getLocations : "+this.viewer.locations.cfi),', "", 1);
+  replaceExact("console.log(this.viewer.locations),", "", 3);
+  return source;
+};

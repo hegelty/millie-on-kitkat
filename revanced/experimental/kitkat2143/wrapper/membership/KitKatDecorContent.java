@@ -11,7 +11,6 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewParent;
-import android.view.ViewTreeObserver;
 import android.webkit.WebView;
 import android.widget.ImageView;
 import me.crema.millietls.EpubTouchCompat;
@@ -42,7 +41,9 @@ final class KitKatDecorContent {
                         result = result.replace(TOUCH_TIMER, TOUCH_TIMER.replace("300", String.valueOf(wait)));
                         Log.i("MillieUiCompat", "EPUB platform long press");
                     }
-                    param.args[1] = result;
+                    String bounded = EpubLayoutBatch.rewrite(result);
+                    if (bounded != result) Log.i("MillieUiCompat", "EPUB bounded layout");
+                    param.args[1] = bounded;
                     Log.i("MillieUiCompat", "EPUB temporary focus removed");
                 }
             }
@@ -87,8 +88,9 @@ final class KitKatDecorContent {
         });
     }
 
-    // The viewer hides the parent of the loading GIF. Its ImageView stays
-    // VISIBLE, so Glide keeps decoding frames even on a completely idle page.
+    // The e-ink reader has a separate loading message. Keep the decorative
+    // GIF's current frame instead of invalidating the panel at 10 Hz, even
+    // while visible. Glide can restart it when the Activity resumes.
     private static void watchLoadingImage(Activity activity) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         int id = activity.getResources().getIdentifier("bookshelf_loading", "id", activity.getPackageName());
@@ -98,25 +100,12 @@ final class KitKatDecorContent {
         if (!(child instanceof ImageView)) return;
         ImageView image = (ImageView) child;
         // Observe existing draws only. No timer or invalidation on idle pages.
-        image.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
-            private Animatable paused;
-
-            @Override public boolean onPreDraw() {
-                Drawable drawable = image.getDrawable();
-                if (drawable != paused) paused = null;
-                if (!(drawable instanceof Animatable)) return true;
-                Animatable animation = (Animatable) drawable;
-                if (!image.isShown()) {
-                    if (animation.isRunning()) {
-                        animation.stop();
-                        paused = animation;
-                    }
-                } else if (paused == animation) {
-                    paused = null;
-                    if (!animation.isRunning()) animation.start();
-                }
-                return true;
+        image.getViewTreeObserver().addOnPreDrawListener(() -> {
+            Drawable drawable = image.getDrawable();
+            if (drawable instanceof Animatable && ((Animatable) drawable).isRunning()) {
+                ((Animatable) drawable).stop();
             }
+            return true;
         });
     }
 
