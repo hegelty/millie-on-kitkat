@@ -49,6 +49,9 @@ public final class EpubMapperTest {
         check(touched.slot("ContentEvent") == first);
         EpubMapper closed = new EpubMapper();
         check(closed.requestTouch(closed.slot("Book")));
+        closed.stop();
+        closed.offerTouch(closed, ready);
+        check(closed.slot("ContentEvent") != ready);
         EpubMapper next = new EpubMapper();
         closed.offerTouch(next, ready);
         check(closed.slot("ContentEvent") != ready);
@@ -56,8 +59,30 @@ public final class EpubMapperTest {
         check(!next.requestTouch(next.slot("Book")));
     }
 
+    private static void shelfPreparation() {
+        EpubMapper shelf = new EpubMapper();
+        EpubMapper.Slot prepared = new EpubMapper.Slot();
+        shelf.offer(shelf, "PreloadData", prepared);
+        check(shelf.slot("PreloadData") == prepared);
+        EpubMapper.Slot firstWrite = shelf.slot("PreloadData.getToJson");
+        check(firstWrite != prepared);
+        shelf.offer(shelf, "PreloadData.getToJson", new EpubMapper.Slot());
+        check(shelf.slot("PreloadData.getToJson") == firstWrite);
+        EpubMapper next = new EpubMapper();
+        shelf.offer(next, "PageLocation", prepared);
+        check(shelf.slot("PageLocation") != prepared);
+        check(next.slot("PageLocation") != prepared);
+        shelf.offer(null, "BookMetadata", prepared);
+        check(shelf.slot("BookMetadata") != prepared);
+        shelf.stop();
+        shelf.offer(shelf, "BookToc", prepared);
+        check(shelf.slot("BookToc") != prepared);
+        check(shelf.slot("PreloadData") != prepared);
+    }
+
     public static void main(String[] args) throws Exception {
         preparation();
+        shelfPreparation();
         for (String type : new String[]{"Book", "BookMetadata", "BookToc", "PageLocation",
                 "ContentEvent", "PreloadData"}) {
             StackTraceElement model = frame(MODEL + type, "<init>");
@@ -69,6 +94,8 @@ public final class EpubMapperTest {
             check(site(DISPATCH, frame(MODEL + type + "Extra", "<init>")) == null);
         }
         check("PreloadData.getToJson".equals(site(DISPATCH, frame(MODEL + "PreloadData", "getToJson"))));
+        check("PageLocation.getToJson".equals(site(DISPATCH, FACTORY, frame(MODEL + "PageLocation", "getToJson"))));
+        check(site(DISPATCH, frame(MODEL + "PageLocationExtra", "getToJson")) == null);
         check(site(DISPATCH, frame(MODEL + "Book", "getToJson")) == null);
         check(site(DISPATCH, frame("other.Book", "<init>")) == null);
         check(site(DISPATCH, FACTORY) == null);

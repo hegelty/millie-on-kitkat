@@ -1,6 +1,10 @@
 package me.hegelty.kitkatwrapper;
 
+import android.app.Activity;
+import android.app.Application;
+import android.content.Context;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -18,6 +22,8 @@ final class EpubMapper {
     private static final String MODEL = "kr.co.millie.core.epubbase.model.";
     private static final String EXTRA = EpubMapper.class.getName();
     private static EpubMapper active;
+    private static volatile EpubMapper pending;
+    private volatile boolean stopped;
 
     // The model constructors and their JSON writers have separate defaults.
     // Check only the immediate caller. A model deeper on the stack does not
@@ -38,7 +44,9 @@ final class EpubMapper {
             if ("<init>".equals(method) && ("PageLocation".equals(model) || "Book".equals(model)
                     || "BookToc".equals(model) || "BookMetadata".equals(model)
                     || "ContentEvent".equals(model) || "PreloadData".equals(model))) return model;
-            if ("getToJson".equals(method) && "PreloadData".equals(model)) return "PreloadData.getToJson";
+            if ("getToJson".equals(method) && ("PreloadData".equals(model) || "PageLocation".equals(model))) {
+                return model + ".getToJson";
+            }
             return null;
         }
         return null;
@@ -88,17 +96,22 @@ final class EpubMapper {
     // Only the UI thread owns the current session. Do not retain the decor,
     // any parsed objects, serialized arguments or the caller's return data.
     static void attach(View decor) {
-        decor.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            private final EpubMapper session = new EpubMapper();
+        View.OnAttachStateChangeListener listener = new View.OnAttachStateChangeListener() {
+            private EpubMapper session;
             @Override public void onViewAttachedToWindow(View view) {
+                if (session != null) return;
+                session = pending != null ? pending : new EpubMapper();
+                pending = null;
                 active = session;
             }
             @Override public void onViewDetachedFromWindow(View view) {
                 if (active == session) active = null;
-                session.sites.clear();
+                if (session != null) session.stop();
                 view.removeOnAttachStateChangeListener(this);
             }
-        });
+        };
+        decor.addOnAttachStateChangeListener(listener);
+        if (Build.VERSION.SDK_INT == 19 && decor.isAttachedToWindow()) listener.onViewAttachedToWindow(decor);
     }
 
     private boolean requested;
@@ -106,7 +119,7 @@ final class EpubMapper {
     // These two methods run only on the UI thread. If a touch arrives first,
     // it creates its own mapper immediately and always wins the race.
     boolean requestTouch(Slot source) {
-        if (requested || source == null || source != sites.get("Book") || sites.containsKey("ContentEvent")) {
+        if (stopped || requested || source == null || source != sites.get("Book") || sites.containsKey("ContentEvent")) {
             return false;
         }
         requested = true;
@@ -114,39 +127,117 @@ final class EpubMapper {
     }
 
     void offerTouch(EpubMapper current, Slot ready) {
-        if (current == this && requested && !sites.containsKey("ContentEvent")) sites.put("ContentEvent", ready);
+        if (requested) offer(current, "ContentEvent", ready);
     }
 
-    // The first Book arrives when the viewer has metadata. Prepare the
-    // default reader for the first touch without parsing a synthetic event.
-    // Never publish the worker's mapper until Jackson finishes configuring it.
-    private void prepareTouch(ClassLoader loader, Method factory, Method writer, Method reader) {
-        Handler ui = new Handler(Looper.getMainLooper());
-        new Thread(() -> {
+    void stop() {
+        stopped = true;
+        sites.clear();
+    }
+
+    // A real call always wins. A late job belongs only to the shelf session
+    // that requested it or to the reader that adopted that same session.
+    void offer(EpubMapper current, String site, Slot ready) {
+        if (!stopped && current == this && !sites.containsKey(site)) sites.put(site, ready);
+    }
+
+    // Each call site gets a fresh default mapper. The worker builds only
+    // Jackson type metadata, with no arguments, book contents or model data.
+    private static final class Preparation {
+        final ClassLoader loader;
+        final Method factory, writer, reader;
+        final Handler ui = new Handler(Looper.getMainLooper());
+
+        Preparation(ClassLoader loader, Method factory, Method writer, Method reader) {
+            this.loader = loader;
+            this.factory = factory;
+            this.writer = writer;
+            this.reader = reader;
+        }
+
+        void prepare(EpubMapper owner, String site, String method, String type) {
+            // Never start another shelf job after the reader takes over.
+            boolean touch = "ContentEvent".equals(site);
+            if (owner.stopped || (!touch && pending != owner)) return;
             try {
-                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-                Class<?> event = loader.loadClass(MODEL + "ContentEvent$EventJsonWrapper");
+                Class<?> model = loader.loadClass(MODEL + type);
                 Class<?> mapper = factory.getReturnType();
-                Method readerFor = mapper.getMethod("readerFor", Class.class);
+                Method configure = mapper.getMethod(method, Class.class);
                 Object instance = factory.invoke(null);
                 if (instance == null || instance.getClass() != mapper) return;
-                Slot ready = new Slot();
-                ready.remember(instance, writer, reader);
-                readerFor.invoke(instance, event);
-                if (ready.reuse(writer, reader) == instance) ui.post(() -> offerTouch(active, ready));
+                Slot slot = new Slot();
+                slot.remember(instance, writer, reader);
+                configure.invoke(instance, model);
+                if (owner.stopped || slot.reuse(writer, reader) != instance) return;
+                ui.post(() -> {
+                    if (touch) owner.offerTouch(active, slot);
+                    else owner.offer(owner == pending ? pending : active, site, slot);
+                });
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
-                // An optional preparation failure leaves the ordinary first call intact.
+                // Leave this call site to the normal factory.
             }
-        }, "EpubEvent").start();
+        }
+
+        void touch(EpubMapper owner) {
+            new Thread(() -> {
+                setPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                prepare(owner, "ContentEvent", "readerFor", "ContentEvent$EventJsonWrapper");
+            }, "EpubEvent").start();
+        }
+
+        void shelf(EpubMapper owner) {
+            new Thread(() -> {
+                setPriority(android.os.Process.THREAD_PRIORITY_DEFAULT + 1);
+                prepare(owner, "PreloadData", "readerFor", "PreloadData$PreloadDataJsonWrapper");
+                prepare(owner, "PageLocation", "readerFor", "PageLocation$LocationJsonWrapper");
+                prepare(owner, "PageLocation.getToJson", "writerFor", "PageLocation$LocationJsonWrapper");
+                prepare(owner, "PreloadData.getToJson", "writerFor", "PreloadData$PreloadDataJsonWrapper");
+                prepare(owner, "BookMetadata", "readerFor", "BookMetadata$BookMetadataJsonWrapper");
+                // The caller supplies the list type. Only prepare its element.
+                prepare(owner, "BookToc", "readerFor", "BookTocItem");
+            }, "EpubTypes").start();
+        }
+
+        private static void setPriority(int priority) {
+            try {
+                android.os.Process.setThreadPriority(priority);
+            } catch (SecurityException ignored) {
+                // A device may refuse a change to this thread's priority.
+            }
+        }
     }
 
-    static void install(ClassLoader loader) throws ReflectiveOperationException {
+    private static void listen(Application app, Preparation preparation) {
+        app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+            private boolean shelf(Activity activity) {
+                return "kr.co.millie.eink.bookshelf.BookshelfActivity".equals(activity.getClass().getName());
+            }
+            @Override public void onActivityResumed(Activity activity) {
+                if (active != null || pending != null || !shelf(activity)) return;
+                pending = new EpubMapper();
+                preparation.shelf(pending);
+            }
+            @Override public void onActivityStopped(Activity activity) {
+                if (pending == null || !shelf(activity)) return;
+                pending.stop();
+                pending = null;
+            }
+            @Override public void onActivityCreated(Activity activity, Bundle state) {}
+            @Override public void onActivityStarted(Activity activity) {}
+            @Override public void onActivityPaused(Activity activity) {}
+            @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
+            @Override public void onActivityDestroyed(Activity activity) {}
+        });
+    }
+
+    static void install(ClassLoader loader, Context context) throws ReflectiveOperationException {
         if (Build.VERSION.SDK_INT != 19) return;
         Class<?> mapper = loader.loadClass("com.fasterxml.jackson.databind.ObjectMapper");
         Method factory = loader.loadClass(EXT).getDeclaredMethod(FACTORY);
         if (factory.getReturnType() != mapper || !Modifier.isStatic(factory.getModifiers())) return;
         Method writer = mapper.getMethod("getSerializationConfig");
         Method reader = mapper.getMethod("getDeserializationConfig");
+        Preparation preparation = new Preparation(loader, factory, writer, reader);
         DexposedBridge.hookMethod(factory, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 if (Looper.myLooper() != Looper.getMainLooper() || active == null) return;
@@ -164,9 +255,11 @@ final class EpubMapper {
                 Object result = param.getResult();
                 if (slot != null && result != null && result.getClass() == mapper) {
                     slot.remember(result, writer, reader);
-                    if (active.requestTouch(slot)) active.prepareTouch(loader, factory, writer, reader);
+                    if (active.requestTouch(slot)) preparation.touch(active);
                 }
             }
         });
+        Context app = context.getApplicationContext();
+        if (app instanceof Application) listen((Application) app, preparation);
     }
 }
