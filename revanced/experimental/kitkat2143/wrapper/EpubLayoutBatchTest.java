@@ -60,6 +60,23 @@ public final class EpubLayoutBatchTest {
             String helper = id + ".ownerDocument.kitkatImage";
             String reuse = "(" + helper + "&&" + helper + "(" + id + ")||" + load + ")";
             String stagedSource = container + init + ";" + original;
+            String measure = id + ".locations._getTotalPage()";
+            String progress = "function(){" + id + ".locations.totalPage=" + measure + "}";
+            String method = "key:\"_initRender\",value:function(){var update=";
+            String cached = "(" + id + ".kitkatTotal&&" + id + ".kitkatTotal()||" + measure + ")";
+            String head = container + init + ";" + method;
+            String tail = "}" + measure;
+            if (!EpubLayoutBatch.rewrite(head + progress + ";" + original + tail).equals(
+                    expected.replace(prefix, method + progress.replace(measure, cached) + ";" + prefix) + tail)) {
+                throw new AssertionError("progress-only page total");
+            }
+            for (String invalid : new String[]{progress + progress, progress.replace(measure, "other." + measure),
+                    "},{key:\"other\"," + progress, progress.replace("totalPage=", "other=")}) {
+                if (!EpubLayoutBatch.rewrite(head + invalid + original).equals(
+                        expected.replace(prefix, method + invalid + prefix))) {
+                    throw new AssertionError("ambiguous page total");
+                }
+            }
             String line = "lineSpacing:function(t){this._repeatStyleRules(function(e){"
                     + "var n=e.style;zn[e.selectorText]||(zn[e.selectorText]=n.lineHeight);"
                     + "var " + id + "=zn[e.selectorText];" + id + "&&(" + id + "=convert(" + id + "));"

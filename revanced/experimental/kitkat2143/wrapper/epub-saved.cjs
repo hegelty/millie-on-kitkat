@@ -12,7 +12,6 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
   let closed = false;
   let resetRow;
   let flight = 0;
-  let pendingTotal = false;
   let timersSkipped = 0, columnsBatched = 0, flushMs = 0;
   const total = locations && locations._getTotalPage;
   const display = viewer.display;
@@ -38,7 +37,6 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
   }
   function flush() {
     while (buffered.length) reveal(buffered.pop());
-    pendingTotal = false;
   }
   function nearby() {
     if (!valid()) return flush();
@@ -120,15 +118,11 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
     plan.forEach((item, j) => { positions[item.index] = j; });
     // Match the maximum number of speculative requests to the render window.
     for (const item of plan.slice(0, 4)) prefetch(item);
-    // Only the background notification following a saved chapter can
-    // reuse its total. Measure again at every flush and at completion.
-    replace(locations, "_getTotalPage", function () {
-      if (pendingTotal && valid() && this === locations && locations.totalPage > 0) {
-        pendingTotal = false;
-        return locations.totalPage;
-      }
-      return total.apply(this, arguments);
-    });
+    // Multiple read-ahead jobs can finish together. A pending flag cannot
+    // distinguish the loop's progress reads from navigation in between.
+    const height = layout.height;
+    replace(viewer, "kitkatTotal", () => valid() && resetRow && layout.height === height &&
+      buffered.length && locations.totalPage > 0 ? locations.totalPage : 0);
     replace(viewer, "display", function (target) {
       if (!valid() || typeof target !== "number" ||
           Math.abs(target - locations.currentPage) > 1) flush();
@@ -217,7 +211,7 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
         locations.totalPage = total.call(locations);
         flushMs = Date.now() - start;
       }
-    } else pendingTotal = buffered.length > 0;
+    }
   }
   function close(success) {
     if (!success && resetRow) resetRow();

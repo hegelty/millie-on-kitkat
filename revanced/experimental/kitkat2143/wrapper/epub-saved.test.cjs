@@ -225,6 +225,34 @@ test("batch the column container only in a measured row and restore on move or a
   }
 });
 
+test("only saved progress in a measured row can reuse the total across concurrent completions", async () => {
+  for (const measured of [true, false]) {
+    const f = fixture();
+    if (measured) boxes(f);
+    const {viewer, items, finish, render} = f;
+    let reads = 0;
+    const total = viewer.locations._getTotalPage = () => { reads++; return 41; };
+    await viewer.kitkatPrepareSpine();
+    viewer.kitkatPlan(items);
+    const progress = viewer.kitkatTotal;
+    assert.equal(progress(), 0);
+    await Promise.all([render(7), render(10)]);
+    assert.equal(progress(), measured ? 36 : 0);
+    assert.equal(viewer.locations._getTotalPage, total);
+    assert.equal(viewer.locations._getTotalPage(), 41);
+    assert.equal(progress(), measured ? 36 : 0);
+    assert.equal(reads, 1);
+    viewer.isSettingMode = true;
+    assert.equal(progress(), 0);
+    viewer.isSettingMode = false;
+    viewer.display("jump");
+    assert.equal(progress(), 0);
+    finish();
+    assert.equal(viewer.kitkatTotal, undefined);
+    assert.equal(progress(), 0);
+  }
+});
+
 test("reveal every column before the final width read and keep its real total", async () => {
   const f = fixture();
   boxes(f);

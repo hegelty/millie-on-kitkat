@@ -13,6 +13,8 @@ final class EpubLayoutBatch {
             "Math\\.min\\(Math\\.max\\(Math\\.floor\\(([a-zA-Z_$])\\.length/10\\),1\\),(5)\\)");
     private static final Pattern INIT = Pattern.compile(
             "Promise\\.all\\(this\\.spine\\.map\\(function\\(([a-zA-Z_$])\\)\\{return \\1\\._init\\(\\)\\}\\)\\)");
+    private static final Pattern PROGRESS_TOTAL = Pattern.compile(
+            "function\\(\\)\\{([\\w$]+)\\.locations\\.totalPage=(\\1\\.locations\\._getTotalPage\\(\\))\\}");
     private static final Pattern SCOPE = Pattern.compile(
             "var ([a-zA-Z_$])=[a-zA-Z_$]\\.ownerNode\\.dataset\\.title;if\\(\\1\\)\\{var [^;]{1,140};"
                     + "for\\(var ([a-zA-Z_$]) in ([a-zA-Z_$])\\)\\{var ([a-zA-Z_$])=\\3\\[\\2\\],([a-zA-Z_$])=\\4\\.style;");
@@ -122,6 +124,7 @@ final class EpubLayoutBatch {
         edits.insert(end, ")");
         edits.insert(formula, "(this.kitkatPlan&&this.kitkatPlan(" + order + "),");
         edits.insert(formulaEnd, ")");
+        scopeProgressTotal(source, spine, edits);
         reuseImage(source, edits);
         skipEmptyLineHeight(source, edits);
         Matcher scope = SCOPE.matcher(source);
@@ -131,6 +134,21 @@ final class EpubLayoutBatch {
         String call = "if(this.kitkatScope&&this.kitkatScope(" + scope.group(4) + "," + scope.group(1) + "))continue;";
         if (method >= 0 && at - method <= 650 && !scope.find()) edits.insert(at, call);
         return edits.apply(source);
+    }
+
+    // Only the chapter loop's private progress callback can reuse a total.
+    // Leave the actual location, navigation and final width reads alone.
+    private static void scopeProgressTotal(String source, int spine, Edits edits) {
+        String method = "key:\"_initRender\"";
+        int start = source.lastIndexOf(method, spine);
+        if (start < 0 || spine - start > 3200 || source.lastIndexOf("},{key:", spine) > start) return;
+        Matcher match = PROGRESS_TOTAL.matcher(source).region(start, spine);
+        if (!match.find()) return;
+        String owner = match.group(1);
+        int before = match.start(2), after = match.end(2);
+        if (match.find()) return;
+        edits.insert(before, "(" + owner + ".kitkatTotal&&" + owner + ".kitkatTotal()||");
+        edits.insert(after, ")");
     }
 
     // The viewer caches line heights by selector. Check the resolved value,
