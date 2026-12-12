@@ -18,6 +18,12 @@ final class EpubLayoutBatch {
                     + "for\\(var ([a-zA-Z_$]) in ([a-zA-Z_$])\\)\\{var ([a-zA-Z_$])=\\3\\[\\2\\],([a-zA-Z_$])=\\4\\.style;");
     private static final Pattern IMAGE = Pattern.compile(
             "([a-zA-Z_$][a-zA-Z0-9_$]*)\\(([a-zA-Z_$][a-zA-Z0-9_$]*)\\.getAttribute\\(\"src\"\\)\\)");
+    private static final Pattern LINE_HEIGHT = Pattern.compile(
+            "([\\w$]+)\\[([\\w$]+)\\.selectorText\\]\\|\\|\\(\\1\\[\\2\\.selectorText\\]=([\\w$]+)\\.lineHeight\\);"
+                    + "var ([\\w$]+)=\\1\\[\\2\\.selectorText\\];(\\4&&\\()[^;{}]{1,450}\\);"
+                    + "var ([\\w$]+)=parseFloat\\(\\4\\)\\+parseFloat\\([\\w$]+\\)/[\\w$]+;"
+                    + "\\3\\.setProperty\\(\"line-height\",\"\"\\.concat\\(\\6\\),"
+                    + "\\3\\.getPropertyPriority\\(\"line-height\"\\)\\)\\}\\)");
     private static final Pattern APPEND = Pattern.compile(
             "new Promise\\(function\\(([\\w$]+),[\\w$]+\\)\\{var ([\\w$]+)=([\\w$]+)\\.DOM\\.contents;\\3\\.queue\\.enqueue\\(");
     private static final Pattern AFTER_LINKS = Pattern.compile(
@@ -117,6 +123,7 @@ final class EpubLayoutBatch {
         edits.insert(formula, "(this.kitkatPlan&&this.kitkatPlan(" + order + "),");
         edits.insert(formulaEnd, ")");
         reuseImage(source, edits);
+        skipEmptyLineHeight(source, edits);
         Matcher scope = SCOPE.matcher(source);
         if (!scope.find()) return edits.apply(source);
         int at = scope.end();
@@ -124,6 +131,22 @@ final class EpubLayoutBatch {
         String call = "if(this.kitkatScope&&this.kitkatScope(" + scope.group(4) + "," + scope.group(1) + "))continue;";
         if (method >= 0 && at - method <= 650 && !scope.find()) edits.insert(at, call);
         return edits.apply(source);
+    }
+
+    // The viewer caches line heights by selector. Check the resolved value,
+    // since a preceding rule can supply a height for an otherwise empty rule.
+    // parseFloat("") yields NaN and CSSOM ignores line-height: NaN.
+    private static void skipEmptyLineHeight(String source, Edits edits) {
+        String method = "lineSpacing:function(";
+        int start = source.indexOf(method);
+        if (start < 0 || source.indexOf(method, start + 1) >= 0) return;
+        int loop = source.indexOf("._repeatStyleRules(function(", start);
+        if (loop < 0 || loop - start > 500) return;
+        Matcher match = LINE_HEIGHT.matcher(source).region(loop, Math.min(loop + 1000, source.length()));
+        if (!match.find()) return;
+        int at = match.start(5);
+        String value = match.group(4);
+        if (!match.find()) edits.insert(at, "if(" + value + "===\"\")return;");
     }
 
     private static void reuseImage(String source, Edits edits) {

@@ -60,6 +60,24 @@ public final class EpubLayoutBatchTest {
             String helper = id + ".ownerDocument.kitkatImage";
             String reuse = "(" + helper + "&&" + helper + "(" + id + ")||" + load + ")";
             String stagedSource = container + init + ";" + original;
+            String line = "lineSpacing:function(t){this._repeatStyleRules(function(e){"
+                    + "var n=e.style;zn[e.selectorText]||(zn[e.selectorText]=n.lineHeight);"
+                    + "var " + id + "=zn[e.selectorText];" + id + "&&(" + id + "=convert(" + id + "));"
+                    + "var a=parseFloat(" + id + ")+parseFloat(t)/i;"
+                    + "n.setProperty(\"line-height\",\"\".concat(a),n.getPropertyPriority(\"line-height\"))})}";
+            String fast = line.replace(";" + id + "&&", ";if(" + id + "===\"\")return;" + id + "&&");
+            if (!EpubLayoutBatch.rewrite(line + stagedSource).equals(fast + expected)) {
+                throw new AssertionError("missing empty line-height guard");
+            }
+            for (String other : new String[]{line + line, fast, line.replace("lineSpacing", "other"),
+                    line.replace("zn[e.selectorText];", "other[e.selectorText];"),
+                    line.replace("n.lineHeight", "n.height"), line.replace("parseFloat(t)", "extra()"),
+                    line.replace("n.setProperty", "o.setProperty"), line.replace("line-height", "height"),
+                    line.replace("))})}", "));after()})}")}) {
+                if (!EpubLayoutBatch.rewrite(other + stagedSource).equals(other + expected)) {
+                    throw new AssertionError("unexpected CSS change");
+                }
+            }
             if (!EpubLayoutBatch.rewrite(images + stagedSource).equals(images.replace(load, reuse) + expected)) {
                 throw new AssertionError("image wait missing");
             }
