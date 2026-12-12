@@ -6,15 +6,45 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.Window;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.webkit.WebView;
+import me.crema.millietls.EpubTouchCompat;
 import com.taobao.android.dexposed.DexposedBridge;
 import com.taobao.android.dexposed.XC_MethodHook;
 import java.lang.reflect.Field;
 
 /** Resolve the direct content child measured by the KitKat framework decor. */
 final class KitKatDecorContent {
+    private static final String TOUCH_TIMER =
+            "this._isTouchStart?this._longPressTimer=setTimeout(i.bind(this),300):i()";
+
+    static void installTouch(ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> type = loader.loadClass("kr.co.millie.core.epubbase.EPubWebView");
+        // Both bundled and downloaded readers arrive inline in the base page.
+        DexposedBridge.hookMethod(WebView.class.getDeclaredMethod("loadDataWithBaseURL",
+                String.class, String.class, String.class, String.class, String.class), new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                if (!type.isInstance(param.thisObject)) return;
+                String script = (String) param.args[1];
+                String result = EpubTouchCompat.rewrite(script);
+                if (result != script) {
+                    // A queued touch-up may arrive after the reader's 300 ms
+                    // selection timer. Respect the device's long-press setting.
+                    int wait = ViewConfiguration.getLongPressTimeout();
+                    int at = result.indexOf(TOUCH_TIMER);
+                    if (wait > 300 && at >= 0 && at == result.lastIndexOf(TOUCH_TIMER)) {
+                        result = result.replace(TOUCH_TIMER, TOUCH_TIMER.replace("300", String.valueOf(wait)));
+                        Log.i("MillieUiCompat", "EPUB platform long press");
+                    }
+                    param.args[1] = result;
+                    Log.i("MillieUiCompat", "EPUB temporary focus removed");
+                }
+            }
+        });
+    }
+
     // The viewer has its own controls. Avoid creating a second, framework action bar
     // when AndroidX dispatches hardware keys in immersive mode on API 19.
     static void installViewer(ClassLoader loader) throws ReflectiveOperationException {

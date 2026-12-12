@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const babel = require("@babel/core");
 const acorn = require("acorn");
 const crypto = require("node:crypto");
+const bindPagination = require("./epub-progress.cjs");
 const source = fs.readFileSync(0);
 if (crypto.createHash("sha256").update(source).digest("hex") !==
     "d8aead1bdb498c0f6b4b0112f734e0de8dcd35fbf6e608029d64cbc008997506") {
@@ -13,7 +14,15 @@ if (crypto.createHash("sha256").update(source).digest("hex") !==
 const original = source.toString("utf8");
 const start = "onLoad:function(){";
 if (original.split(start).length !== 2) throw new Error("Unexpected load handler");
-const guarded = original.replace(start, start + `
+const loadListener = 'this.viewer.on("load",function(){t.onLoad()})';
+const progressListener = 'this.viewer.on("progress",function(){t.onProgress()}),';
+for (const listener of [loadListener, progressListener]) {
+  if (original.split(listener).length !== 2) throw new Error("Unexpected viewer listener");
+}
+const guarded = original
+  .replace(loadListener, () => `(${bindPagination.toString()})(this)`)
+  .replace(progressListener, "")
+  .replace(start, start + `
   if (!this.viewer || !this.viewer.package || !this.viewer.locations) {
     document.title = "kitkat-epub-load-failed";
     return;

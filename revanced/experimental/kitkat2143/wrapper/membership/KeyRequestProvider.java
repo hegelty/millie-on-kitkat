@@ -30,6 +30,7 @@ public final class KeyRequestProvider extends UiCompatProvider {
         boolean installed = super.registerHooks(context, lookup);
         installed |= installIfPresent("KitKat decor content", KitKatDecorContent::install);
         installed |= installIfPresent("EPUB full screen", () -> KitKatDecorContent.installViewer(lookup));
+        installed |= installIfPresent("EPUB touch", () -> KitKatDecorContent.installTouch(lookup));
         installed |= installIfPresent("KitKat default transport", () -> KitKatTransport.install(lookup));
         installed |= installIfPresent("KitKat server worker looper", () -> KitKatTransport.installServerLooper(lookup));
         installed |= installIfPresent("Room tracker", () -> RoomCompatProvider.installTracker(lookup));

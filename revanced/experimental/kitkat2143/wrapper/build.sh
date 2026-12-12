@@ -102,6 +102,7 @@ if [ "$#" -ge 8 ]; then
   if [[ $7 == --dexposed-key-request ]]; then
     sources+=("$src/membership/KeyRequestProvider.java" "$src/membership/KitKatDecorContent.java"
               "$src/../../../runtime/ApkResourceInstaller.java"
+              "$src/../../../runtime/EpubTouchCompat.java"
               "$src/membership/KeyFailureActivity.java" "$src/membership/KitKatTransport.java"
               "$src/membership/KitKatGlideResources.java" "$src/membership/KitKatHangul.java"
               "$src/keyrequest/UserIdStorageProbe.java"
