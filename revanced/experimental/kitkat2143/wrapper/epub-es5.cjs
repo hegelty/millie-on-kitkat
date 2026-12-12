@@ -9,6 +9,7 @@ const scheduleChapters = require("./epub-chapters.cjs");
 const savedSpine = require("./epub-saved.cjs");
 const waitForImage = require("./epub-images.cjs");
 const warmFonts = require("./epub-fonts.cjs");
+const installStyleLoop = require("./epub-styles.cjs");
 const adaptBridge = require("./epub-bridge.cjs");
 const source = fs.readFileSync(0);
 if (crypto.createHash("sha256").update(source).digest("hex") !==
@@ -50,7 +51,7 @@ const sendProgress = 'window.native.didLoadToLocation(t,e)';
 for (const listener of [loadListener, progressListener, progressMethod, sendProgress]) {
   if (original.split(listener).length !== 2) throw new Error("Unexpected viewer listener");
 }
-const pagination = `(${bindPagination.toString()})(this, (${scheduleChapters.toString()})(this.viewer, ${savedSpine.toString()}, ${waitForImage.toString()}, ${warmFonts.toString()}, kitkatBridgeJSON.prepare))`;
+const pagination = `(${bindPagination.toString()})(this, (${scheduleChapters.toString()})(this.viewer, ${savedSpine.toString()}, ${waitForImage.toString()}, ${warmFonts.toString()}, kitkatBridgeJSON.prepare, ${installStyleLoop.toString()}))`;
 const guarded = adaptBridge(original)
   .replace(loadListener, () => pagination)
   .replace(progressListener, "")

@@ -1,6 +1,6 @@
 // Inlined before the viewer's own async spine initialization. The inline
 // library calls this only at the known Promise.all(chapter._init()) site.
-module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, warmFonts, prepareJSON) {
+module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, warmFonts, prepareJSON, installStyles) {
   let complete, saved;
   let ready = true;
   let quietUntil = 0;
@@ -61,6 +61,8 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
     let rendered = 0;
     let failed = false;
     const restore = [];
+    const restoreStyles = installStyles && installStyles(viewer);
+    if (restoreStyles) restore.push(restoreStyles);
     // _render awaits _appendContents before measuring column widths.
     // An input event can arrive during the asynchronous DOM/image work.
     // Share the same chapter deadline and preserve the original result.

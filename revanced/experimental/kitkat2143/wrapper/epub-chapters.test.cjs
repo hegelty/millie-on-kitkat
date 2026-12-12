@@ -30,6 +30,27 @@ function fixture() {
   return {viewer, items, fetched, rendered, events};
 }
 
+test("scope the CSS helper to accepted books, restoring even on a partial load", async () => {
+  for (const complete of [false, true]) {
+    const {viewer, items} = fixture();
+    const state = [];
+    const finish = schedule(viewer, null, null, null, null, owner => {
+      assert.equal(owner, viewer);
+      state.push("on");
+      return () => state.push("off");
+    });
+    viewer.layout.isFixed = true;
+    assert.equal(viewer.kitkatPrepareSpine(), null);
+    assert.deepEqual(state, []);
+    viewer.layout.isFixed = false;
+    await viewer.kitkatPrepareSpine();
+    assert.deepEqual(state, ["on"]);
+    if (complete) await Promise.all(items.map(item => item._render(viewer.layout)));
+    assert.equal(finish(), complete);
+    assert.deepEqual(state, ["on", "off"]);
+  }
+});
+
 test("prepare JSON only for the recognized reader before initializing any chapter", async () => {
   const {viewer, fetched} = fixture();
   const seen = [];

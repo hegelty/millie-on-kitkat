@@ -1,0 +1,119 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const install = require("./epub-styles.cjs");
+
+// Same collection and callback structure as the recognized minified method.
+function iterator(items) {
+  let position = 0;
+  return {
+    s() {},
+    n() { return position < items.length ? {value: items[position++]} : {done: true}; },
+    e(error) { throw error; },
+    f() {}
+  };
+}
+function callable(value) { return typeof value === "function"; }
+const original = function(t){for(var e=this.epubDocument.styleSheets,n=0,r=Array.from(e);n<r.length;n++){var i,a=r[n],s=a.rules,u=iterator(s=s?Array.from(a.rules):Array.from(a.ownerNode.style));try{for(u.s();!(i=u.n()).done;){var c=i.value;callable(t)&&t(c)}}catch(t){u.e(t)}finally{u.f()}}};
+
+function fixture(inherited = false) {
+  const source = {_repeatStyleRules: original};
+  const viewer = inherited ? Object.create(source) : source;
+  viewer.epubDocument = {styleSheets: [
+    {rules: ["a", "b"]}, {rules: ["c"]}, {ownerNode: {style: {0: "d", length: 1}}}
+  ]};
+  return viewer;
+}
+
+test("snapshot the list of sheets once and each live list of rules only at its turn", () => {
+  function collect(fast) {
+    const viewer = fixture();
+    if (fast) assert.equal(typeof install(viewer), "function");
+    const sheets = viewer.epubDocument.styleSheets, visited = [];
+    viewer._repeatStyleRules(rule => {
+      visited.push(rule);
+      if (rule !== "a") return;
+      sheets[0].rules.splice(1, 1, "added now");
+      sheets[1].rules.unshift("added later");
+      sheets.splice(1, 1, {rules: ["new sheet"]});
+    });
+    return visited;
+  }
+  assert.deepEqual(collect(false), ["a", "b", "added later", "c", "d"]);
+  assert.deepEqual(collect(true), collect(false));
+});
+
+test("preserve order, duplicates and changes between passes even when ready", () => {
+  const viewer = fixture();
+  const rules = viewer.epubDocument.styleSheets[0].rules;
+  const same = {};
+  rules.splice(0, 2, same, same);
+  install(viewer);
+  viewer.isReady = true;
+  const output = [];
+  viewer._repeatStyleRules(rule => output.push(rule));
+  assert.equal(output[0], same);
+  assert.equal(output[1], same);
+  rules.splice(0);
+  viewer._repeatStyleRules(rule => output.push(rule));
+  assert.deepEqual(output, [same, same, "c", "d", "c", "d"]);
+  assert.equal(viewer._repeatStyleRules(null), undefined);
+});
+
+test("restore both inherited and own methods and leave a subsequent replacement intact", () => {
+  for (const inherited of [false, true]) {
+    const viewer = fixture(inherited);
+    const restore = install(viewer);
+    assert.notEqual(viewer._repeatStyleRules, original);
+    restore();
+    restore();
+    assert.equal(viewer._repeatStyleRules, original);
+    assert.equal(Object.hasOwn(viewer, "_repeatStyleRules"), !inherited);
+    const finish = install(viewer);
+    const replacement = () => {};
+    viewer._repeatStyleRules = replacement;
+    finish();
+    assert.equal(viewer._repeatStyleRules, replacement);
+  }
+});
+
+test("a read-only method or a sealed instance keeps the original traversal", () => {
+  const local = fixture();
+  Object.defineProperty(local, "_repeatStyleRules", {writable: false});
+  const sealed = Object.seal(fixture(true));
+  const inherited = fixture(true);
+  Object.defineProperty(Object.getPrototypeOf(inherited), "_repeatStyleRules", {writable: false});
+  for (const viewer of [local, sealed, inherited]) {
+    assert.equal(install(viewer), undefined);
+    assert.equal(viewer._repeatStyleRules, original);
+    const output = [];
+    viewer._repeatStyleRules(rule => output.push(rule));
+    assert.deepEqual(output, ["a", "b", "c", "d"]);
+  }
+});
+
+test("do not swallow or retry errors from stylesheets or callbacks", () => {
+  const viewer = fixture();
+  install(viewer);
+  const error = new Error("test");
+  const seen = [];
+  assert.throws(() => viewer._repeatStyleRules(rule => {
+    seen.push(rule);
+    if (rule === "b") throw error;
+  }), e => e === error);
+  assert.deepEqual(seen, ["a", "b"]);
+  Object.defineProperty(viewer.epubDocument.styleSheets[1], "rules", {get() { throw error; }});
+  seen.length = 0;
+  assert.throws(() => viewer._repeatStyleRules(rule => seen.push(rule)), e => e === error);
+  assert.deepEqual(seen, ["a", "b"]);
+});
+
+test("leave unknown functions intact, including an extra callback or a different argument", () => {
+  for (const variant of [null, Array.from, () => {}, ...[
+    ["t(c)", "t(c),t(c)"], ["t(c)", "t(i)"], ["a.rules", "a.cssRules"],
+    ["n++", "n+=2"], ["Array.from(e)", "Array.from(e).reverse()"]
+  ].map(([from,to]) => Function("return " + String(original).replace(from, to))())]) {
+    const viewer = {_repeatStyleRules: variant};
+    assert.equal(install(viewer), undefined);
+    assert.equal(viewer._repeatStyleRules, variant);
+  }
+});
