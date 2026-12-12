@@ -9,12 +9,24 @@ module.exports = function bindPagination(app) {
   let loading = true;
   let pending = 0;
   let first = true;
+  let lastLocation, lastBook;
+  let duplicate = false;
+
+  // Compare the exact serialized arguments already prepared for the bridge.
+  // These values belong to this load only. Never log or persist them.
+  function changed(location, book) {
+    duplicate = location === lastLocation && book === lastBook;
+    lastLocation = location;
+    lastBook = book;
+    return !duplicate;
+  }
 
   function report() {
     const before = Date.now();
-    app.onProgress();
+    duplicate = false;
+    app.onProgress(loading ? changed : undefined);
     bridgeTime += Date.now() - before;
-    reports++;
+    if (!duplicate) reports++;
   }
 
   viewer.on("started", function () {
@@ -23,8 +35,9 @@ module.exports = function bindPagination(app) {
   viewer.on("load", function () {
     if (app.viewer !== viewer) return;
     loading = false;
+    lastLocation = lastBook = undefined;
     // A failed container load can also emit "load" from finally.
-    if (pending && viewer.package && viewer.locations) {
+    if ((pending || duplicate) && viewer.package && viewer.locations) {
       pending = 0;
       report();
     }

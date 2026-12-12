@@ -11,7 +11,11 @@ function fixture(length) {
   };
   const app = {
     viewer,
-    onProgress() { calls.push(viewer.locations.index); },
+    onProgress(shouldReport) {
+      const position = JSON.stringify(viewer.locations);
+      const book = JSON.stringify(viewer.package);
+      if (!shouldReport || shouldReport(position, book)) calls.push(viewer.locations.index);
+    },
     onLoad() { calls.push("load"); }
   };
   bindPagination(app);
@@ -57,4 +61,25 @@ test("old viewer cannot dispatch events to another book", () => {
   f.progress(1);
   f.load();
   assert.deepEqual(f.calls, []);
+});
+
+test("identical intermediate payloads skip the bridge but preserve the final and live reports", () => {
+  const f = fixture(9);
+  for (let i = 0; i < 9; i++) f.progress(4);
+  f.load();
+  f.progress(4);
+  f.progress(4);
+  assert.deepEqual(f.calls, [4, 4, "load", 4, 4]);
+});
+
+test("a changed book or position is forwarded even if the other argument is unchanged", () => {
+  const f = fixture(5);
+  f.progress(1);
+  f.progress(1);
+  f.app.viewer.package.toc = [1];
+  f.progress(1);
+  f.progress(2);
+  f.progress(2);
+  f.load();
+  assert.deepEqual(f.calls, [1, 1, 2, 2, "load"]);
 });

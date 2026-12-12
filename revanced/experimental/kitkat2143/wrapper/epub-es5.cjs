@@ -16,12 +16,16 @@ const start = "onLoad:function(){";
 if (original.split(start).length !== 2) throw new Error("Unexpected load handler");
 const loadListener = 'this.viewer.on("load",function(){t.onLoad()})';
 const progressListener = 'this.viewer.on("progress",function(){t.onProgress()}),';
-for (const listener of [loadListener, progressListener]) {
+const progressMethod = 'onProgress:function(){';
+const sendProgress = 'window.native.didLoadToLocation(t,e)';
+for (const listener of [loadListener, progressListener, progressMethod, sendProgress]) {
   if (original.split(listener).length !== 2) throw new Error("Unexpected viewer listener");
 }
 const guarded = original
   .replace(loadListener, () => `(${bindPagination.toString()})(this)`)
   .replace(progressListener, "")
+  .replace(progressMethod, 'onProgress:function(shouldReport){')
+  .replace(sendProgress, `(!shouldReport||shouldReport(t,e))&&${sendProgress}`)
   .replace(start, start + `
   if (!this.viewer || !this.viewer.package || !this.viewer.locations) {
     document.title = "kitkat-epub-load-failed";
