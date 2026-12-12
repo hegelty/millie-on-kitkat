@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from measure_epub_layout import measure, result
 
@@ -39,6 +39,21 @@ class LayoutTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "BookshelfActivity"):
             measure(device, (1, 2), 30)
         self.assertEqual(device.shell.call_count, 2)
+
+    def test_tap_command_time_stays_in_the_total(self):
+        device = Mock(command=["adb"])
+        pid = "u0 123 kr.co.millie.eink"
+        focus = "mCurrentFocus=Window{u0 kr.co.millie.eink/."
+        device.shell.side_effect = [pid, focus + "BookshelfActivity}", "", "",
+                                    focus + "EPubViewActivity}", pid]
+        with patch("measure_epub_layout.secrets.token_hex", return_value="opened"), \
+                patch("measure_epub_layout.lines", return_value=[self.marker, self.chapters, self.layout]), \
+                patch("measure_epub_layout.subprocess.Popen"), \
+                patch("measure_epub_layout.time.monotonic", side_effect=[10, 11.75, 67.5]):
+            stats = measure(device, (1, 2), 120)
+        self.assertEqual(stats["tap_command_ms"], 1750)
+        self.assertEqual(stats["tap_to_log_ms"], 57500)
+        self.assertEqual(stats["layout_ms"], 45123)
 
     def test_optional_gc_counts_only_reported_pauses_in_this_open(self):
         alloc = b"D/dalvikvm(  123): GC_FOR_ALLOC freed <1K, 12% free 124K/140K, paused 83ms, total 84ms"

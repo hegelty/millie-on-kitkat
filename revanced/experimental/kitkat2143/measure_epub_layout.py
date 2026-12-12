@@ -97,7 +97,12 @@ def measure(device, tap, timeout, *, collect_gc=False):
         try:
             start = time.monotonic()
             device.shell("input", "tap", *map(str, tap))
+            # This includes starting the shell input tool and waiting for
+            # its return. Input delivery can precede the return, so never
+            # subtract it from either the screen or the layout benchmark.
+            tap_command = time.monotonic() - start
             metrics = result(lines(proc.stdout, start + timeout), marker.encode(), pid, collect_gc=collect_gc)
+            metrics["tap_command_ms"] = round(tap_command * 1000)
             metrics["tap_to_log_ms"] = round((time.monotonic() - start) * 1000)
         finally:
             proc.terminate()
