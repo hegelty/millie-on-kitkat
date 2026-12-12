@@ -24,6 +24,25 @@ function fixture(inherited = false) {
   return viewer;
 }
 
+test("snapshot scoped rules before deletion and reinsertion, only for a recognized reader", () => {
+  const viewer = fixture(), scope = () => {};
+  const first = {}, second = {};
+  const list = {0: first, 1: second, 2: first, length: 3};
+  assert.equal(install({_repeatStyleRules() {}}, scope), undefined);
+  assert.equal(scope.snapshot, undefined);
+  const finish = install(viewer, scope);
+  const copy = scope.snapshot(list);
+  list[0] = {};
+  delete list[1];
+  list.length = 1;
+  assert.deepEqual(Object.keys(copy), ["0", "1", "2"]);
+  assert.equal(copy[0], first);
+  assert.equal(copy[1], second);
+  assert.equal(copy[2], first);
+  assert.deepEqual(scope.snapshot(list), [list[0]]);
+  finish();
+});
+
 test("snapshot the list of sheets once and each live list of rules only at its turn", () => {
   function collect(fast) {
     const viewer = fixture();

@@ -34,8 +34,10 @@ test("scope the CSS helper to accepted books, restoring even on a partial load",
   for (const complete of [false, true]) {
     const {viewer, items} = fixture();
     const state = [];
-    const finish = schedule(viewer, null, null, null, null, owner => {
+    const finish = schedule(viewer, null, null, null, null, (owner, scope) => {
       assert.equal(owner, viewer);
+      assert.equal(typeof scope, "function");
+      assert.equal(scope, owner.kitkatScope);
       state.push("on");
       return () => state.push("off");
     });
@@ -48,6 +50,7 @@ test("scope the CSS helper to accepted books, restoring even on a partial load",
     if (complete) await Promise.all(items.map(item => item._render(viewer.layout)));
     assert.equal(finish(), complete);
     assert.deepEqual(state, ["on", "off"]);
+    assert.equal(viewer.kitkatScope, undefined);
   }
 });
 

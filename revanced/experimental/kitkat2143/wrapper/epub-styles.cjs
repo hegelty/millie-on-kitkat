@@ -1,5 +1,5 @@
 // Inlined into the viewer by epub-es5.cjs, after validating the spine.
-module.exports = function installStyleLoop(viewer) {
+module.exports = function installStyleLoop(viewer, scope) {
   const method = "_repeatStyleRules";
   const original = viewer[method];
   if (typeof original !== "function") return;
@@ -40,6 +40,9 @@ module.exports = function installStyleLoop(viewer) {
     // A read-only implementation can still run the original traversal.
     return;
   }
+  // This function belongs to a single layout pass. Its rule loop runs
+  // before the normal style passes and can also mutate the live list.
+  if (scope) scope.snapshot = snapshot;
   return function restoreStyles() {
     if (viewer[method] !== visit) return;
     if (own) viewer[method] = original;

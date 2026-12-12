@@ -16,8 +16,8 @@ final class EpubLayoutBatch {
     private static final Pattern PROGRESS_TOTAL = Pattern.compile(
             "function\\(\\)\\{([\\w$]+)\\.locations\\.totalPage=(\\1\\.locations\\._getTotalPage\\(\\))\\}");
     private static final Pattern SCOPE = Pattern.compile(
-            "var ([a-zA-Z_$])=[a-zA-Z_$]\\.ownerNode\\.dataset\\.title;if\\(\\1\\)\\{var [^;]{1,140};"
-                    + "for\\(var ([a-zA-Z_$]) in ([a-zA-Z_$])\\)\\{var ([a-zA-Z_$])=\\3\\[\\2\\],([a-zA-Z_$])=\\4\\.style;");
+            "var ([a-zA-Z_$])=([a-zA-Z_$])\\.ownerNode\\.dataset\\.title;if\\(\\1\\)\\{var ([^;]{1,140});"
+                    + "for\\(var ([a-zA-Z_$]) in ([a-zA-Z_$])\\)\\{var ([a-zA-Z_$])=\\5\\[\\4\\],[a-zA-Z_$]=\\6\\.style;");
     private static final Pattern IMAGE = Pattern.compile(
             "([a-zA-Z_$][a-zA-Z0-9_$]*)\\(([a-zA-Z_$][a-zA-Z0-9_$]*)\\.getAttribute\\(\"src\"\\)\\)");
     private static final Pattern LINE_HEIGHT = Pattern.compile(
@@ -132,8 +132,18 @@ final class EpubLayoutBatch {
         if (!scope.find()) return edits.apply(source);
         int at = scope.end();
         int method = source.lastIndexOf("key:\"_scopedLinks\"", at);
-        String call = "if(this.kitkatScope&&this.kitkatScope(" + scope.group(4) + "," + scope.group(1) + "))continue;";
-        if (method >= 0 && at - method <= 650 && !scope.find()) edits.insert(at, call);
+        if (method < 0 || at - method > 650) return edits.apply(source);
+        String call = "if(this.kitkatScope&&this.kitkatScope(" + scope.group(6) + "," + scope.group(1) + "))continue;";
+        String sheet = scope.group(2);
+        String prefix = scope.group(5) + "=" + sheet + ".rules?";
+        String expected = prefix + "Array.from(" + sheet + ".rules):Array.from(" + sheet + ".ownerNode.style)";
+        int copy = expected.equals(scope.group(3)) ? scope.start(3) + prefix.length() : -1;
+        if (scope.find()) return edits.apply(source);
+        // deleteRule/insertRule mutate the live list. Only change how the
+        // snapshot is made, not the loop's keys or the owner style fallback.
+        if (copy >= 0) edits.insert(copy, "this.kitkatScope&&this.kitkatScope.snapshot?"
+                + "this.kitkatScope.snapshot(" + sheet + ".rules):");
+        edits.insert(at, call);
         return edits.apply(source);
     }
 

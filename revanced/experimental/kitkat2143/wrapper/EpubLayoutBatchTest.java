@@ -175,7 +175,24 @@ public final class EpubLayoutBatchTest {
             if (!combined.equals(css.replace("s=r.style;", "s=r.style;" + call) + expected)) {
                 throw new AssertionError("CSS optimization outside the rule loop");
             }
-            for (String other : new String[]{css + css, css.replace("_scopedLinks", "other")}) {
+            String from = "Array.from(b.rules)";
+            String live = css.replace("c=rules", "c=b.rules?" + from + ":Array.from(b.ownerNode.style)");
+            String snapshot = "this.kitkatScope&&this.kitkatScope.snapshot?this.kitkatScope.snapshot(b.rules):";
+            String fastCss = live.replace(from, snapshot + from).replace("s=r.style;", "s=r.style;" + call);
+            String resultCss = EpubLayoutBatch.rewrite(live + stagedSource);
+            if (!resultCss.equals(fastCss + expected) || EpubLayoutBatch.rewrite(resultCss) != resultCss) {
+                throw new AssertionError("live CSS rule list snapshot");
+            }
+            for (String other : new String[]{live.replace("b.rules?", "q.rules?"), live.replace("c=b", "q=b"),
+                    live.replace(from, "Array.from(q.rules)"), live.replace(from, from + ".reverse()"),
+                    live.replace("b.ownerNode.style", "q.ownerNode.style")}) {
+                if (!EpubLayoutBatch.rewrite(other + stagedSource).equals(
+                        other.replace("s=r.style;", "s=r.style;" + call) + expected)) {
+                    throw new AssertionError("unrecognized CSS snapshot");
+                }
+            }
+            for (String other : new String[]{css + css, css.replace("_scopedLinks", "other"),
+                    live + live, live.replace("_scopedLinks", "other")}) {
                 if (!EpubLayoutBatch.rewrite(other + container + init + ";" + original).equals(other + expected)) {
                     throw new AssertionError("ambiguous CSS loop changed");
                 }

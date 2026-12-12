@@ -61,7 +61,7 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
     let rendered = 0;
     let failed = false;
     const restore = [];
-    const restoreStyles = installStyles && installStyles(viewer);
+    const restoreStyles = installStyles && installStyles(viewer, viewer.kitkatScope);
     if (restoreStyles) restore.push(restoreStyles);
     // _render awaits _appendContents before measuring column widths.
     // An input event can arrive during the asynchronous DOM/image work.
