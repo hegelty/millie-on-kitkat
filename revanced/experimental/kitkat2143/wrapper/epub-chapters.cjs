@@ -107,7 +107,7 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage) {
         initial.push(init);
       }
       // Both read-ahead and the viewer join the same render promise.
-      function render(layout, background) {
+      function render(layout) {
         if (pending) return pending;
         const active = saved && saved.active();
         const deadline = Date.now() + (active ? 330 : maxDelayMs);
@@ -121,7 +121,7 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage) {
           if (viewer.isDestroy || !complete) throw new Error("Viewer closed");
           if (!init) yieldBeforeMeasure(item, i, deadline);
           const run = () => original.call(item, layout);
-          if (active) return saved.render(item, run, j => starts[j](layout, true), background);
+          if (saved) return saved.render(item, run, j => starts[j](layout));
           return run();
         }).then(value => {
           rendered++;

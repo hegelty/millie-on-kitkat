@@ -1,5 +1,5 @@
-// A saved, fixed-width spine can accept another chapter while the first
-// waits for images. The reader still owns visibility, order and progress.
+// A saved, fixed-width spine can prepare more chapters while waiting for
+// images. The reader still owns visibility, order and progress.
 module.exports = function savedSpine(viewer, items, opening, waitForImage) {
   const locations = viewer.locations;
   const layout = viewer.layout;
@@ -107,7 +107,7 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
     fixedRow();
     plan = order.slice();
     plan.forEach((item, j) => { positions[item.index] = j; });
-    // Two renderers at most. Bring forward only XML preparation beyond them.
+    // Match the maximum number of speculative requests to the render window.
     for (const item of plan.slice(0, 4)) prefetch(item);
     // Only the background notification following a saved chapter can
     // reuse its total. Measure again at every flush and at completion.
@@ -140,7 +140,11 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
   function prefetch(item) {
     if (item && !item.load && !item.ready && Math.abs(item.index - opening) > 1) load(item.index);
   }
-  function render(item, fn, startNext, background) {
+  function render(item, fn, startNext) {
+    // The opening render precedes kitkatPlan. It can also avoid the frame
+    // waits, but must not start speculative renders until the order is known.
+    if (!plan && valid() && item.index === opening && width > 0 &&
+        item.width > 0 && item.width % width === 0) return runQueued(item, fn);
     if (!plan || !valid()) {
       flush();
       return fn();
@@ -149,7 +153,8 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
     const other = plan[positions[i] + 1];
     prefetch(plan[positions[i] + 2]);
     if (other && !other.ready && !other.load && Math.abs(other.index - opening) > 1) {
-      if (background || flight) load(other.index);
+      // One caller from the viewer and up to three shared read-ahead jobs.
+      if (flight >= 3) load(other.index);
       else {
         flight++;
         const done = () => { flight--; };
@@ -158,11 +163,18 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage) {
     }
     // Keep the outer chapter box at its verified width. Batch the inner
     // style/layout work until completion, never hide the reading neighbourhood.
-    if (Math.abs(i - locations.index) > 2) {
+    // Let the WebView discover the fonts used in the first multi-page
+    // chapters before forcing layout of the rest. Don't synthesize text,
+    // request unused fonts or assume that the opening page contains prose.
+    const earlyText = positions[i] < 3 && item.width > 2 * width;
+    if (Math.abs(i - locations.index) > 2 && !earlyText) {
       const style = item.DOM.contents.style;
       buffered.push({index: i, style, before: style.display});
       style.display = "none";
     }
+    return runQueued(item, fn);
+  }
+  function runQueued(item, fn) {
     const queue = item.queue;
     if (!queue || typeof queue.isEmpty !== "function" || !queue.isEmpty() ||
         typeof queue.enqueue !== "function" || queue.handler) return fn();

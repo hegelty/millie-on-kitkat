@@ -98,6 +98,69 @@ test("a read-ahead error reaches the original loop and prevents success", async 
   assert.equal(finish(), false);
 });
 
+test("the opening queue runs directly only with a valid saved page width", async () => {
+  for (const mode of ["valid", "unsaved", "fraction", "busy"]) {
+    const {viewer, items, finish, render, enqueue} = fixture();
+    const item = items[0];
+    if (mode === "unsaved") viewer.isSaved = false;
+    if (mode === "fraction") item.width++;
+    if (mode === "busy") item.queue.handler = 1;
+    let immediate;
+    item._appendContents = async function () {
+      immediate = this.queue.enqueue !== enqueue;
+    };
+    await viewer.kitkatPrepareSpine();
+    await render(0);
+    assert.equal(immediate, mode === "valid");
+    assert.equal(item.queue.enqueue, enqueue);
+    assert.equal(finish(), false);
+  }
+});
+
+test("share up to four renders even if the first render finishes out of order", async () => {
+  const {viewer, items, finish, render, placed} = fixture();
+  const started = [];
+  const release = [];
+  for (const item of items) {
+    item._appendContents = function () {
+      started.push(this.index);
+      return new Promise(resolve => { release[this.index] = resolve; });
+    };
+  }
+  await viewer.kitkatPrepareSpine();
+  viewer.kitkatPlan(items);
+  const first = render(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(started, [1, 2, 3, 4]);
+  const late = render(2);
+  release[1]();
+  release[3]();
+  release[4]();
+  await first;
+  await render(4);
+  assert.deepEqual(placed.slice().sort(), [1, 3, 4]);
+  assert.equal(render(2), late);
+  release[2]();
+  await late;
+  assert.equal(started.length, 4);
+  assert.equal(finish(), false);
+});
+
+test("expose early multi-page content, keep one-page and later boxes buffered", async () => {
+  const {viewer, items, finish, render} = fixture();
+  items[8].width = 400;
+  items[10].width = 400;
+  await viewer.kitkatPrepareSpine();
+  viewer.kitkatPlan(items.slice(7).concat(items.slice(0, 7)));
+  await render(7);
+  await render(10);
+  assert.equal(items[7].DOM.contents.style.display, "none");
+  assert.equal(items[8].DOM.contents.style.display, "block");
+  assert.equal(items[10].DOM.contents.style.display, "none");
+  assert.equal(finish(), false);
+  assert.ok(items.every(t => t.DOM.contents.style.display === "block"));
+});
+
 function boxes(f) {
   const {viewer, items} = f;
   viewer.layout.height = 300;

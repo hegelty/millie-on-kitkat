@@ -14,9 +14,32 @@ if (crypto.createHash("sha256").update(source).digest("hex") !==
     "d8aead1bdb498c0f6b4b0112f734e0de8dcd35fbf6e608029d64cbc008997506") {
   throw new Error("Unexpected 2.14.3 e-ink viewer");
 }
+// The hash-pinned Webpack entry also boots @babel/polyfill (core-js 2)
+// and a separate Promise shim. Install just one set of ES fixes below.
+// Keep the original regenerator runtime, DOM and idle callback shims, and
+// both style loaders with their dependencies. Do not touch the inline book.
+function readerBundle(bundle) {
+  const table = bundle.indexOf("var t={") + "var t=".length;
+  const end = bundle.indexOf("},e={};function n(r)", table) + 1;
+  const boot = bundle.indexOf("n(4572);", end);
+  const entry = bundle.indexOf('})(),(()=>{"use strict";n.d(r,{default:()=>p})', boot);
+  if (table < 6 || end <= table || boot < end || entry <= boot ||
+      !bundle.slice(boot, entry).endsWith("e.default._babelPolyfill=!0") ||
+      bundle.split("n(3480),n(9683),n(4188)").length !== 2) {
+    throw new Error("Unexpected Webpack initialization");
+  }
+  const text = bundle.slice(table, end);
+  const modules = acorn.parseExpressionAt(text, 0, {ecmaVersion: 2022}).properties;
+  const keep = new Set([1517, 3480, 4188, 5757, 7452, 5072, 503, 6264, 6314]);
+  const selected = modules.filter(m => keep.has(m.key.value));
+  if (selected.length !== keep.size) throw new Error("Missing reader module");
+  return bundle.slice(0, table) + "{" + selected.map(m => text.slice(m.start, m.end)).join(",") +
+    "}" + bundle.slice(end, boot) + "n(7452)" +
+    bundle.slice(entry).replace("n(3480),n(9683),n(4188)", "n(3480),n(4188)");
+}
+const original = readerBundle(source.toString("utf8"));
 // The reader fires "load" from finally even when it could not load the
 // container. Do not signal a successful load with a fabricated position.
-const original = source.toString("utf8");
 const start = "onLoad:function(){";
 if (original.split(start).length !== 2) throw new Error("Unexpected load handler");
 const loadListener = 'this.viewer.on("load",function(){t.onLoad()})';
@@ -43,12 +66,19 @@ const {code} = babel.transformSync(guarded, {
   sourceType: "script", babelrc: false, configFile: false, compact: true, comments: false,
   presets: [[require("@babel/preset-env"), {targets: {chrome: "30"}, modules: false}]]
 });
-// Include stable ES and web-platform fixes for the KitKat (Chrome 30)
-// engine. The reader also loads an inline library, so do not infer the
-// required APIs from the outer script alone.
+// The inline ePub library already has its own core-js imports, including
+// URL, RegExp, and iterator support. Keep the families used by the bridge,
+// the chapter scheduler and the fetch/text shims on KitKat. Include the
+// string and array operations shared with the bundled and updated readers.
+const features = [
+  /^es\.(object|map|weak-map|weak-set|number|reflect|promise|set|symbol)(\.|$)/,
+  /^es\.array\.(flat|find|of|includes|from|iterator)/,
+  /^es\.string\.(pad-|trim|code-point-at|from-code-point|repeat|starts-with|ends-with|includes|replace-all|iterator)/,
+  /^web\.(dom-collections|queue-microtask)/
+];
 const modules = require("core-js-compat")({
   targets: "chrome 30", filter: /^(es|web)\./
-}).list;
+}).list.filter(name => features.some(feature => feature.test(name)));
 const compat = require("esbuild").buildSync({
   stdin: {
     contents: modules.map(name => "require(" +
