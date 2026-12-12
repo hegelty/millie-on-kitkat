@@ -50,7 +50,7 @@ const sendProgress = 'window.native.didLoadToLocation(t,e)';
 for (const listener of [loadListener, progressListener, progressMethod, sendProgress]) {
   if (original.split(listener).length !== 2) throw new Error("Unexpected viewer listener");
 }
-const pagination = `(${bindPagination.toString()})(this, (${scheduleChapters.toString()})(this.viewer, ${savedSpine.toString()}, ${waitForImage.toString()}, ${warmFonts.toString()}))`;
+const pagination = `(${bindPagination.toString()})(this, (${scheduleChapters.toString()})(this.viewer, ${savedSpine.toString()}, ${waitForImage.toString()}, ${warmFonts.toString()}, kitkatBridgeJSON.prepare))`;
 const guarded = adaptBridge(original)
   .replace(loadListener, () => pagination)
   .replace(progressListener, "")
@@ -90,7 +90,7 @@ const compat = require("esbuild").buildSync({
 }).outputFiles[0].text;
 const polyfills = ["fast-text-encoding", "whatwg-fetch"]
   .map(name => fs.readFileSync(require.resolve(name), "utf8"));
-// Capture WebView's serializer before installing polyfills. Leave the global
+// Capture the fallback before installing our polyfills. Leave the global
 // JSON API and all other calls (including annotations) unchanged.
 const result = [
   "(function(kitkatBridgeJSON){",

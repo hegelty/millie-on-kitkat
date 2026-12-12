@@ -1,6 +1,6 @@
 // Inlined before the viewer's own async spine initialization. The inline
 // library calls this only at the known Promise.all(chapter._init()) site.
-module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, warmFonts) {
+module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, warmFonts, prepareJSON) {
   let complete, saved;
   let ready = true;
   let quietUntil = 0;
@@ -96,6 +96,7 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
       console.info("KitKat EPUB chapters " + [items.length, rendered, fast].join(" "));
       return !failed && rendered === items.length;
     };
+    if (prepareJSON) prepareJSON(viewer);
     const initial = [];
     items.forEach((item, i) => {
       const original = item._render;

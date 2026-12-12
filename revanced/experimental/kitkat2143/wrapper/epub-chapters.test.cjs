@@ -30,6 +30,22 @@ function fixture() {
   return {viewer, items, fetched, rendered, events};
 }
 
+test("prepare JSON only for the recognized reader before initializing any chapter", async () => {
+  const {viewer, fetched} = fixture();
+  const seen = [];
+  const finish = schedule(viewer, null, null, null, owner => {
+    assert.equal(owner, viewer);
+    seen.push(fetched.length);
+  });
+  viewer.archive = {};
+  assert.equal(viewer.kitkatPrepareSpine(), null);
+  viewer.archive = null;
+  await viewer.kitkatPrepareSpine();
+  assert.equal(viewer.kitkatPrepareSpine(), null);
+  assert.deepEqual(seen, [0]);
+  finish();
+});
+
 test("open at the saved chapter, defer distant requests and restore each renderer", async () => {
   const {viewer, items, fetched, rendered} = fixture();
   const originals = items.map(item => item._render);

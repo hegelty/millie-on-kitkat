@@ -36,6 +36,7 @@ test("location, menu close and tap callbacks retain their arguments and ordering
   const result = adaptBridge(fixture);
   assert.deepEqual(run(result), run(fixture));
   assert.equal(result.match(/kitkatBridgeJSON\(/g).length, 12);
+  assert.equal(result.match(/,this\.viewer\)/g).length, 12);
   assert.ok(result.includes(point + ";window.native.didMoveSelection("));
   assert.ok(!result.includes("console.log"));
 });

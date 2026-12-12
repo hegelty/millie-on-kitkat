@@ -5,7 +5,7 @@ ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3에서 각각 시험했다. 대상은 
 | 입력 | 패치 이름 | 범위 |
 | --- | --- | --- |
 | 공식 원본 2.14.3.0 | `Millie KitKat reader experiment` | 최소 API 19, VM 안전 모드, ARMv7 SQLCipher, Conscrypt, Dexposed 기반 UI·AndroidX·Room·한글·표지·EPUB 호환 코드, 뷰어와 드로어블 |
-| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 서재에서 JSON 형식과 뷰어에서 글꼴을 준비하는 `types` 시험판으로 갱신. 보조 DEX와 외부 EPUB 스크립트만 변경 |
+| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 서재에서 JSON 형식과 뷰어에서 글꼴을 준비하고 문서별 내장 JSON 변환을 쓰는 `frame` 시험판으로 갱신. 보조 DEX와 외부 EPUB 스크립트만 변경 |
 
 **공식 원본용 패치는 API 19에서 로그인 전에 종료된다.** 원래 런처, 기본 DEX, 보호 자산, 인증·DRM과 키 정책을 보존한다. API 19에 없는 키 생성 API를 대체하지 않는다. 키 요청·키 실패 진단, 로그인 양식·세션 쿠키 훅도 포함하지 않는다. 기존 시험판용 업데이트는 그 시험판의 환경과 제약을 그대로 물려받는다. 어느 번들로도 공식 원본에서 기존 계정 시험판을 만들 수 없다.
 
@@ -68,8 +68,8 @@ python3 "$dir/bundles/build_bundles.py" --stock "$original" "$viewer" \
 기존 시험판용은 아래 두 로컬 APK가 모두 있을 때만 빌드한다. `classes2.dex`와 `assets/epubViewer/dist/app_eink.js`의 변경분만 포함한다. 보조 DEX 전체를 번들에 복사하지 않는다.
 
 ```bash
-types=work/revanced/millie-2.14.3.0-carta-g-types.apk
-python3 "$dir/bundles/build_bundles.py" "$columns" "$types" \
+frame=work/revanced/millie-2.14.3.0-carta-g-frame.apk
+python3 "$dir/bundles/build_bundles.py" "$columns" "$frame" \
   --morphe "$desktop" --android-tools "$tools"
 ```
 
@@ -132,19 +132,19 @@ python3 "$dir/bundles/verify_output.py" "$input" "$out/$stem-mpp.apk"
 
 ## 확인한 범위
 
-* [이번 `types` 빌드](../README.md#2026-12-13-첫-epub-화면용-json-변환-준비)는 직접 빌드한 계정 시험판에서 기동과 열람을 시험했다. 업데이트용 번들의 입력은 계속 `columns`다. 이전 `fonts` 버전에 덧씌우지 않는다. 두 CLI 적용 결과 모두 새 시험판과 비서명 내용이 일치했다.
+* [이번 `frame` 빌드](../README.md#2026-12-13-epub-프레임의-json-변환-함수-사용)는 직접 빌드한 계정 시험판에서 기동과 열람을 시험했다. 업데이트용 번들의 입력은 계속 `columns`다. 이전 `fonts` 또는 `types` 버전에 덧씌우지 않는다. 두 CLI 적용 결과 모두 새 시험판과 비서명 내용이 일치했다.
 
-* 이전 `fonts` 빌드의 [기존 계정 시험판 AVD 설치 결과](../README.md#2026-12-13-최신-revanced와-morphe-업데이트-설치-시험)에서 두 `epub-update` 적용본의 세션 복원, 서재 진입, 같은 EPUB 43장 배치와 페이지 왕복을 확인했다. `reader-experiment`로 공식 원본을 패치하면 API 19에서 로그인 전에 멈춘다. 실기기와 모바일 Manager는 시험하지 않았다.
+* 이전 `types` 빌드의 [기존 계정 시험판 AVD 설치 결과](../README.md#2026-12-13-번들-검증과-43장-배치-방식-비교)에서 두 `epub-update` 적용본의 세션 복원, 서재 진입, 같은 EPUB 43장 배치와 페이지 왕복을 확인했다. `reader-experiment`로 공식 원본을 패치하면 API 19에서 로그인 전에 멈춘다. 실기기와 모바일 Manager는 시험하지 않았다.
 
 * 두 입력과 두 형식의 네 조합에서 서명 항목을 제외한 1,363개 파일이 각 목표 APK와 일치했다. API 19 서명, 4바이트 ZIP 정렬, 같은 패치의 재적용 거부를 검사했다. 패키징 시험에는 AVD, 실제 계정이나 도서가 필요하지 않다. 기기 실행, 로그인, 열람 성능이나 모바일 Manager 적용은 이 시험에서 측정하지 않았다.
 * 패치 실행 시 기본 DEX의 SHA-256을 공식 원본에 고정한다. [변경분 판독기](Delta.kt)는 원본과 결과의 길이 및 SHA-256을 모두 확인한다. 출력 APK의 전체 항목은 [독립 비교기](../compare_signing_payload.py)로 다시 검사한다.
 * 다음 EPUB 시험판으로 갱신할 때는 검토한 두 APK의 SHA-256을 [빌더](build_bundles.py)의 `COLUMNS`와 `TARGET`에 순서대로 고정하고, 새 두 경로 및 별도 `--out`으로 다시 실행한다. 두 허용 파일 중 하나만 바뀐 경우도 지원한다. 공식 원본용은 새 UI 전용 빌드의 변경 항목을 검토하고 [목표 해시](stock.py)의 해당 항목만 갱신한다. 두 판의 JS 해시는 공유한다. 기존 시험판 보조 DEX가 바뀔 때만 [결과 검사기](verify_output.py)의 해당 해시를 함께 갱신한다.
 
-### 글꼴과 JSON 형식 준비를 포함한 로컬 산출물
+### 프레임의 내장 JSON 변환을 적용한 로컬 산출물
 
 | 파일 | SHA-256 |
 | --- | --- |
-| `millie-eink-2.14.3-reader-experiment.rvp` | `ad9f2e49abd34f7f353ddd7d64043e485997b56fdd4ac9b13f1b27bd723435e9` |
-| `millie-eink-2.14.3-reader-experiment.mpp` | `9f5a7cb89a652e065a3d0845ac78277d70c4448fcbcaad2b821e0b85f95f8794` |
-| `millie-eink-2.14.3-epub-update.rvp` | `f8c9515700e2c7e6522a7cb7d43cc0ed9a8876f0db11b3806b102d5342598e03` |
-| `millie-eink-2.14.3-epub-update.mpp` | `9f1482a1931e3bc31a18d589934092beb7866c1135d485cd9b7435b074cd8827` |
+| `millie-eink-2.14.3-reader-experiment.rvp` | `0a5704a019e342163d2d9f652deaa8378354464c007973076289a0a8c9a32a0a` |
+| `millie-eink-2.14.3-reader-experiment.mpp` | `4ccd3db701892b5ebfb4e078fe2d25be5515c97f4d3070558b94b58cab0e8f53` |
+| `millie-eink-2.14.3-epub-update.rvp` | `15a423022b85360793e173b64f431a3fd52d2a072653a80b0bbedbb869571601` |
+| `millie-eink-2.14.3-epub-update.mpp` | `3ebb35f24f80624cdb3d0cb2dd294f261259a9e980db1d1c39f803e3e0ed4691` |

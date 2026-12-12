@@ -10,14 +10,14 @@ module.exports = function adaptBridge(source) {
   // These payloads contain plain data. Avoid core-js's second pass through
   // the JSON string. Leave selection, annotation and storage handlers alone.
   function encode(expression, count) {
-    replaceExact("JSON.stringify(" + expression + ")", "kitkatBridgeJSON(" + expression + ")", count);
+    replaceExact("JSON.stringify(" + expression + ")", "kitkatBridgeJSON(" + expression + ",this.viewer)", count);
   }
   encode("{toc:this.getToc(),metadata:this.viewer.package.metadata}", 5);
   encode("this._getLocations()", 4);
   const point = "{contentWidth:this.viewer.layout.width,contentHeight:this.viewer.layout.height,touchX:t.clientX,touchY:t.clientY}";
   for (const method of ["didTouchContentView", "didTouchStartContentView", "didTouchEndContentView"]) {
-    const call = "(" + point + ");window.native." + method + "(";
-    replaceExact("JSON.stringify" + call, "kitkatBridgeJSON" + call, 1);
+    const end = ");window.native." + method + "(";
+    replaceExact("JSON.stringify(" + point + end, "kitkatBridgeJSON(" + point + ",this.viewer" + end, 1);
   }
 
   // Do not make the single-core WebView prepare and log the URL, CFI or
