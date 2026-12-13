@@ -80,7 +80,58 @@ public final class EpubMapperTest {
         check(shelf.slot("PreloadData") != prepared);
     }
 
+    private static void shelfLifecycle() {
+        EpubMapper.Shelf shelf = new EpubMapper.Shelf();
+        Object first = new Object(), second = new Object();
+        EpubMapper reader = shelf.begin(first);
+        check(reader != null && shelf.preparing(reader));
+        check(shelf.begin(first) == null && shelf.begin(first) == null);
+        EpubMapper.Slot ready = new EpubMapper.Slot();
+        reader.offer(reader, "PreloadData", ready);
+        check(shelf.take() == reader && !shelf.preparing(reader));
+        shelf.end(first);
+        check(reader.slot("PreloadData") == ready);
+
+        // Returning through Resume while the old reader still owns
+        // its decor must not adopt its slots or lose the new preparation.
+        EpubMapper returning = shelf.begin(first);
+        check(returning != null && returning != reader);
+        reader.stop();
+        check(shelf.begin(first) == null && shelf.preparing(returning));
+        returning.offer(returning, "BookMetadata", ready);
+        check(shelf.take() == returning);
+        check(returning.slot("PreloadData") != ready && returning.slot("BookMetadata") == ready);
+        check(shelf.take() != returning);
+
+        // A stale Stop or Destroy cannot cancel a newer activity's worker.
+        EpubMapper old = shelf.begin(first);
+        EpubMapper next = shelf.begin(second);
+        old.offer(old, "BookToc", ready);
+        check(old.slot("BookToc") != ready);
+        shelf.end(first);
+        check(shelf.preparing(next));
+        shelf.end(second);
+        shelf.end(second);
+        next.offer(next, "BookToc", ready);
+        check(!shelf.preparing(next) && next.slot("BookToc") != ready);
+        check(shelf.take() != next);
+
+        EpubMapper interrupted = shelf.begin(first);
+        shelf.end(first);
+        EpubMapper restarted = shelf.begin(first);
+        check(restarted != interrupted && shelf.take() == restarted);
+        interrupted.offer(restarted, "PageLocation", ready);
+        EpubMapper.Slot actual = restarted.slot("PageLocation");
+        check(actual != ready);
+        // A worker may finish just after the reader takes the session.
+        restarted.offer(restarted, "PageLocation", ready);
+        restarted.offer(restarted, "BookToc", ready);
+        check(restarted.slot("PageLocation") == actual);
+        check(restarted.slot("BookToc") == ready);
+    }
+
     public static void main(String[] args) throws Exception {
+        shelfLifecycle();
         preparation();
         shelfPreparation();
         for (String type : new String[]{"Book", "BookMetadata", "BookToc", "PageLocation",

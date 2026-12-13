@@ -19,11 +19,38 @@ class PackagingTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.files = {name: name.encode() for name in package.NAMES}
-        self.doc = "".join(f"| `{name}` | `{digest(data)}` |\n" for name, data in self.files.items())
+        self.files = {name: package.encode({"adapter": name.encode(),
+                                           "epub2143/viewer.delta.gz": Path(name).stem.encode()})
+                      for name in package.NAMES}
+        self.doc = self.checksums()
         for name, data in self.files.items():
             (self.root / name).write_bytes(data)
         self.archive = self.root / "patches.zip"
+
+    def checksums(self):
+        return "".join(f"| `{name}` | `{digest(data)}` |\n" for name, data in self.files.items())
+
+    def test_cross_format_mismatch_even_with_matching_checksums(self):
+        for stem in (package.STEM, package.stock.STEM):
+            name = stem + ".mpp"
+            good = self.files[name]
+            for extra in ({"epub2143/viewer.delta.gz": b"stale"}, {"epub2143/extra": b"unexpected"},
+                          {"META-INF/licenses/NOTICE": b"different"}):
+                with self.subTest(bundle=name, changed=list(extra)):
+                    self.files[name] = package.encode({"epub2143/viewer.delta.gz": stem.encode(), **extra})
+                    with self.assertRaisesRegex(ValueError, "Inconsistent"):
+                        package.contents(self.checksums(), self.files.get)
+            self.files[name] = good
+
+    def test_shared_data_must_be_present_and_unique(self):
+        with self.assertRaisesRegex(ValueError, "Missing viewer"):
+            package.shared_entries(package.encode({"adapter": b"alone"}))
+        path = self.root / package.NAMES[0]
+        with warnings.catch_warnings(), ZipFile(path, "a") as bundle:
+            warnings.simplefilter("ignore", UserWarning)
+            bundle.writestr("epub2143/viewer.delta.gz", b"duplicate")
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            package.shared_entries(path.read_bytes())
 
     def test_reproducible_and_no_overwrite(self):
         first = package.create(self.archive, self.doc, self.root)

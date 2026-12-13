@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.view.View;
 import com.taobao.android.dexposed.DexposedBridge;
 import com.taobao.android.dexposed.XC_MethodHook;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashMap;
@@ -22,7 +23,7 @@ final class EpubMapper {
     private static final String MODEL = "kr.co.millie.core.epubbase.model.";
     private static final String EXTRA = EpubMapper.class.getName();
     private static EpubMapper active;
-    private static volatile EpubMapper pending;
+    private static final Shelf SHELF = new Shelf();
     private volatile boolean stopped;
 
     // The model constructors and their JSON writers have separate defaults.
@@ -93,6 +94,40 @@ final class EpubMapper {
         }
     }
 
+    // A returning shelf can be started before the previous reader's
+    // window detaches. Keep its work separate from that reader. Lifecycle
+    // changes run on the UI thread. The worker only reads pending.
+    static final class Shelf {
+        private WeakReference<Object> owner;
+        private volatile EpubMapper pending;
+
+        EpubMapper begin(Object activity) {
+            if (owner != null && owner.get() == activity) return null;
+            if (pending != null) pending.stop();
+            owner = new WeakReference<>(activity);
+            pending = new EpubMapper();
+            return pending;
+        }
+
+        void end(Object activity) {
+            if (owner == null || owner.get() != activity) return;
+            pending.stop();
+            pending = null;
+            owner = null;
+        }
+
+        EpubMapper take() {
+            EpubMapper session = pending;
+            pending = null;
+            owner = null;
+            return session != null ? session : new EpubMapper();
+        }
+
+        boolean preparing(EpubMapper session) {
+            return pending == session;
+        }
+    }
+
     // Only the UI thread owns the current session. Do not retain the decor,
     // any parsed objects, serialized arguments or the caller's return data.
     static void attach(View decor) {
@@ -100,8 +135,7 @@ final class EpubMapper {
             private EpubMapper session;
             @Override public void onViewAttachedToWindow(View view) {
                 if (session != null) return;
-                session = pending != null ? pending : new EpubMapper();
-                pending = null;
+                session = SHELF.take();
                 active = session;
             }
             @Override public void onViewDetachedFromWindow(View view) {
@@ -158,7 +192,7 @@ final class EpubMapper {
         void prepare(EpubMapper owner, String site, String method, String type) {
             // Never start another shelf job after the reader takes over.
             boolean touch = "ContentEvent".equals(site);
-            if (owner.stopped || (!touch && pending != owner)) return;
+            if (owner.stopped || (!touch && !SHELF.preparing(owner))) return;
             try {
                 Class<?> model = loader.loadClass(MODEL + type);
                 Class<?> mapper = factory.getReturnType();
@@ -171,7 +205,7 @@ final class EpubMapper {
                 if (owner.stopped || slot.reuse(writer, reader) != instance) return;
                 ui.post(() -> {
                     if (touch) owner.offerTouch(active, slot);
-                    else owner.offer(owner == pending ? pending : active, site, slot);
+                    else owner.offer(SHELF.preparing(owner) ? owner : active, site, slot);
                 });
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
                 // Leave this call site to the normal factory.
@@ -213,20 +247,16 @@ final class EpubMapper {
                 return "kr.co.millie.eink.bookshelf.BookshelfActivity".equals(activity.getClass().getName());
             }
             @Override public void onActivityResumed(Activity activity) {
-                if (active != null || pending != null || !shelf(activity)) return;
-                pending = new EpubMapper();
-                preparation.shelf(pending);
-            }
-            @Override public void onActivityStopped(Activity activity) {
-                if (pending == null || !shelf(activity)) return;
-                pending.stop();
-                pending = null;
+                if (!shelf(activity)) return;
+                EpubMapper session = SHELF.begin(activity);
+                if (session != null) preparation.shelf(session);
             }
             @Override public void onActivityCreated(Activity activity, Bundle state) {}
             @Override public void onActivityStarted(Activity activity) {}
+            @Override public void onActivityStopped(Activity activity) { SHELF.end(activity); }
             @Override public void onActivityPaused(Activity activity) {}
             @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
-            @Override public void onActivityDestroyed(Activity activity) {}
+            @Override public void onActivityDestroyed(Activity activity) { SHELF.end(activity); }
         });
     }
 

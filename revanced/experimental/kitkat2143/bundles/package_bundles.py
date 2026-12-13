@@ -36,6 +36,19 @@ def release_readme(revision):
     return re.sub(r"\]\((?!https?://|#)([^)]+)\)", link, readme)
 
 
+def shared_entries(bundle):
+    """Compare actual patch data, excluding the two patchers' compiled adapters."""
+    with ZipFile(BytesIO(bundle)) as archive:
+        members = [info for info in archive.infolist()
+                   if info.filename.startswith(("epub2143/", "META-INF/licenses/"))]
+        names = {info.filename for info in members}
+        if len(names) != len(members) or "epub2143/viewer.delta.gz" not in names:
+            raise ValueError("Missing viewer or duplicate shared bundle entries")
+        if sum(info.file_size for info in members) > LIMIT:
+            raise ValueError("Oversized shared bundle entries")
+        return {info.filename: sha256(archive.read(info)).digest() for info in members}
+
+
 def contents(readme, read):
     # Trust the selected commit, never the bundled SHA256SUMS by itself.
     rows = re.findall(r"^\| `([^`]+\.(?:rvp|mpp))` \| `([a-f0-9]{64})` \|$", readme, re.M)
@@ -48,6 +61,9 @@ def contents(readme, read):
         if sha256(data).hexdigest() != expected[name]:
             raise ValueError(f"Bundle differs from the selected commit: {name}")
         files[name] = data
+    for stem in (STEM, stock.STEM):
+        if shared_entries(files[f"{stem}.rvp"]) != shared_entries(files[f"{stem}.mpp"]):
+            raise ValueError(f"Inconsistent ReVanced and Morphe patch data: {stem}")
     files["README.md"] = readme.encode("utf-8")
     files["SHA256SUMS"] = "".join(
         f"{sha256(data).hexdigest()}  {name}\n" for name, data in files.items()
