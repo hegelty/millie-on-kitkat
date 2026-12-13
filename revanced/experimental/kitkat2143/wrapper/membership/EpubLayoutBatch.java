@@ -134,6 +134,7 @@ final class EpubLayoutBatch {
         skipEmptyLineHeight(source, edits);
         appendSegments(source, edits);
         snapshotFamilies(source, edits);
+        finishLocation(source, edits);
         Matcher scope = SCOPE.matcher(source);
         if (!scope.find()) return edits.apply(source);
         int at = scope.end();
@@ -206,6 +207,31 @@ final class EpubLayoutBatch {
                 + "for(var kkI=0;kkI<kkParts.length;kkI++)" + join.group(1) + ".push(kkParts[kkI])}"
                 + "else " + join.group(4);
         edits.replace(join.start(4), join.end(4), loop);
+    }
+
+    // A downloaded reader shares one scheduler for scroll and non-scroll
+    // updates. Change only the delay in its idle, measured update. Preserve
+    // pending events, deadline merging, timer arming and the returned promise.
+    private static final Pattern SCHEDULE = Pattern.compile(
+            "function\\(([\\w$]+),([\\w$]+)\\)\\{var [\\w$,]+;\\2&&\\(this\\._pendingEvent=\\2\\);"
+            + "var [\\w$,]+=Math\\.min\\(null!==\\([\\w$]+=this\\._updateDeadline\\)"
+            + "[^;{}]{1,80},null!==\\([\\w$]+=this\\._scrollDeadline\\)[^;{}]{1,80}\\),"
+            + "([\\w$]+)=Date\\.now\\(\\)\\+(250);return \\1\\?this\\._scrollDeadline=\\3:"
+            + "null!==\\([\\w$]+=this\\._updateDeadline\\)[^;{}]{1,48}\\|\\|\\(this\\._updateDeadline="
+            + "Math\\.min\\(null!==\\([\\w$]+=this\\._scrollDeadline\\)[^;{}]{1,48}:\\3,\\3\\)\\),"
+            + "null!==this\\.timeoutId&&[\\w$]+===Math\\.min\\([^;{}]{1,180}\\)"
+            + "\\|\\|this\\._armRelocated\\(\\),this\\.pendingRelocated\\}");
+
+    private static void finishLocation(String source, Edits edits) {
+        String marker = "key:\"_scheduleRelocated\",value:";
+        int at = source.indexOf(marker);
+        if (at < 0 || source.indexOf(marker, at + 1) >= 0) return;
+        int start = at + marker.length();
+        Matcher m = SCHEDULE.matcher(source).region(start, Math.min(start + 768, source.length()));
+        if (!m.lookingAt()) return;
+        String flag = m.group(1);
+        edits.replace(m.start(4), m.end(4), "(" + flag + "===false&&typeof this.kitkatReady===\"function\""
+                + "&&this.kitkatReady.locations===this&&this.kitkatReady()?0:250)");
     }
 
     // The reader spreads a private Set after each font declaration. Its

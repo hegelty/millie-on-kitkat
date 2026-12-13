@@ -20,6 +20,33 @@ async function fixture(t, flag) {
   return methods;
 }
 
+test("only shorten a measured non-scroll deadline, keeping the original event and promise", async t => {
+  const [before, after] = (await fixture(t, "--schedule-fixture")).map(source =>
+    vm.runInNewContext('(' + source + ')', {Date: {now: () => 1000}}));
+  function run(fn, scroll, options, own = false) {
+    const pendingRelocated = {}, event = scroll ? {} : undefined;
+    let arms = 0;
+    const target = {pendingRelocated, _armRelocated() { arms++; }, ...options};
+    if (own) target.kitkatReady.locations = target;
+    assert.equal(fn.call(target, scroll, event), pendingRelocated);
+    assert.equal(target._pendingEvent, event);
+    return [target._updateDeadline, target._scrollDeadline, arms];
+  }
+  assert.deepEqual(run(after, false, {kitkatReady: () => true}, true), [1000, undefined, 1]);
+  assert.deepEqual(run(before, false, {kitkatReady: () => true}, true), [1250, undefined, 1]);
+  assert.deepEqual(run(after, false, {kitkatReady: () => false}, true), [1250, undefined, 1]);
+  for (const flag of [true, undefined, null, 0]) {
+    const mustNotCall = {kitkatReady() { throw new Error("not a normal update"); }};
+    assert.deepEqual(run(after, flag, mustNotCall, true), run(before, flag, {}));
+  }
+  for (const options of [{}, {kitkatReady: true}, {kitkatReady: () => true},
+                         {_updateDeadline: 1170, timeoutId: 1}, {_scrollDeadline: 1110, timeoutId: 2}]) {
+    for (const scroll of [true, false, undefined, null, 0]) {
+      assert.deepEqual(run(after, scroll, options), run(before, scroll, options));
+    }
+  }
+});
+
 test("snapshot each font-family set in insertion order, even after duplicate declarations", async t => {
   const methods = await fixture(t, "--family-fixture");
   const [original, fast] = methods.map(fn => vm.runInNewContext('"use strict";(' + fn + ')'));

@@ -104,7 +104,39 @@ public final class EpubLayoutBatchTest {
         }
     }
 
+    private static void locationDelay(boolean printFixture) {
+        String spine = "a._initContainer(e)}),t.next=4,Promise.all(this.spine.map(function(i){return i._init()}));"
+                + "(i=this.spine.items.slice()).sort(comparator),m=Math.min(Math.max(Math.floor(i.length/10),1),5)";
+        String staged = EpubLayoutBatch.rewrite(spine);
+        String prefix = "key:\"_scheduleRelocated\",value:";
+        String suffix = "},{key:\"other\"";
+        String earlier = "Math.min(null!==(i=this._updateDeadline)&&void 0!==i?i:1/0,"
+                + "null!==(j=this._scrollDeadline)&&void 0!==j?j:1/0)";
+        String schedule = "function(scroll,event){var i,j;event&&(this._pendingEvent=event);"
+                + "var a,b,old=" + earlier + ",end=Date.now()+250;return scroll?this._scrollDeadline=end:"
+                + "null!==(a=this._updateDeadline)&&void 0!==a||(this._updateDeadline="
+                + "Math.min(null!==(b=this._scrollDeadline)&&void 0!==b?b:end,end)),"
+                + "null!==this.timeoutId&&old===" + earlier + "||this._armRelocated(),this.pendingRelocated}";
+        String source = prefix + schedule + suffix;
+        String changed = EpubLayoutBatch.rewrite(source + spine);
+        if (!changed.contains("scroll===false") || !changed.contains("this.kitkatReady()?0:250")
+                || !changed.endsWith(suffix + staged) || EpubLayoutBatch.rewrite(changed) != changed) {
+            throw new AssertionError("location update delay");
+        }
+        if (printFixture) {
+            System.out.println(schedule);
+            System.out.println(changed.substring(prefix.length(), changed.length() - suffix.length() - staged.length()));
+        }
+        for (String other : new String[]{source + source, source.replace("250", "350"),
+                source.replace("return scroll?", "return event?"), source.replace("=end:", "=other:"),
+                source.replace("_pendingEvent", "another"), source.replace("_armRelocated", "_move"),
+                source.replace("_scrollDeadline", "_deadline"), source.replace("pendingRelocated", "result")}) {
+            if (!EpubLayoutBatch.rewrite(other + spine).equals(other + staged)) throw new AssertionError("scheduler");
+        }
+    }
+
     public static void main(String[] args) {
+        locationDelay(args.length == 1 && "--schedule-fixture".equals(args[0]));
         families(args.length == 1 && "--family-fixture".equals(args[0]));
         combinedRewrite();
         pathSegments(args.length == 1 && "--path-fixture".equals(args[0]));

@@ -292,6 +292,84 @@ test("reveal every column before the final width read and keep its real total", 
   assert.equal(finish(), true);
 });
 
+test("location readiness is available only between the final width read and finish", async () => {
+  const f = fixture();
+  boxes(f);
+  const {viewer, items, render, finish} = f;
+  const {locations, layout} = viewer;
+  let reads = 0;
+  locations._getTotalPage = () => {
+    reads++;
+    assert.ok(items.every(item => item.load));
+    assert.equal("kitkatReady" in locations, false);
+    return 36;
+  };
+  await viewer.kitkatPrepareSpine();
+  viewer.kitkatPlan(items);
+  await render(0);
+  assert.equal("kitkatReady" in locations, false);
+  for (let i = 1; i < items.length; i++) await render(i);
+  const ready = locations.kitkatReady;
+  assert.equal(ready.locations, locations);
+  assert.equal(ready(), true);
+  assert.equal(ready(), true);
+  for (const key of ["_scrollDeadline", "_updateDeadline", "_pendingEvent"]) {
+    for (const value of [0, 1, false, {}]) {
+      locations[key] = value;
+      assert.equal(ready(), false, key);
+      assert.equal(locations[key], value);
+    }
+    locations[key] = null;
+    assert.equal(ready(), true);
+    locations[key] = undefined;
+    assert.equal(ready(), true);
+  }
+  for (const [owner, key, value] of [
+    [layout, "height", 301], [layout, "width", 101],
+    [viewer, "isSettingMode", true], [viewer, "isDestroy", true]
+  ]) {
+    const old = owner[key];
+    owner[key] = value;
+    assert.equal(ready(), false, key);
+    owner[key] = old;
+  }
+  assert.equal(ready(), true);
+  assert.equal(reads, 1);
+  assert.equal(finish(), true);
+  assert.equal("kitkatReady" in locations, false);
+  assert.equal(ready(), false);
+});
+
+test("guard location readiness against unavailable slots and unverified or reset rows", async () => {
+  for (const mode of ["existing", "zero", "sealed", "unmeasured", "height", "resize"]) {
+    const f = fixture(), viewport = boxes(f);
+    const {viewer, items, render, finish} = f;
+    const {locations} = viewer;
+    if (mode === "existing") locations.kitkatReady = () => false;
+    if (mode === "zero") locations.kitkatReady = 0;
+    if (mode === "sealed") Object.preventExtensions(locations);
+    if (mode === "unmeasured") viewport.offsetWidth++;
+    if (mode === "resize") viewer.resize = () => {};
+    const original = locations.kitkatReady;
+    await viewer.kitkatPrepareSpine();
+    viewer.kitkatPlan(items);
+    if (mode === "height") viewer.layout.height++;
+    for (const item of items) await render(item.index);
+    if (mode === "resize") {
+      const ready = locations.kitkatReady;
+      assert.equal(ready(), true);
+      viewer.resize();
+      assert.equal(ready(), false);
+    } else if (mode === "unmeasured" || mode === "height") {
+      assert.notEqual(locations.kitkatReady?.(), true);
+    } else {
+      assert.equal(locations.kitkatReady, original, mode);
+    }
+    assert.equal(finish(), true);
+    assert.equal(locations.kitkatReady, original, mode);
+  }
+});
+
 test("measure the row and undo fixed sizes before settings, resize or teardown", async () => {
   for (const key of ["settingMode", "resize", "destroy"]) {
     const f = fixture(), viewport = boxes(f);

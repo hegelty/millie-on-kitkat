@@ -11,6 +11,7 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage, warmF
   let plan;
   let closed = false;
   let resetRow;
+  let measuredHeight;
   let flight = 0;
   let timersSkipped = 0, columnsBatched = 0, flushMs = 0;
   const total = locations && locations._getTotalPage;
@@ -95,6 +96,7 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage, warmF
         else delete viewer[key];
       });
     }
+    measuredHeight = height;
     resetRow = reset;
   }
   function planChapters(order) {
@@ -216,6 +218,14 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage, warmF
       if (valid()) {
         locations.totalPage = total.call(locations);
         flushMs = Date.now() - start;
+        // Only the final, fully measured location update is eligible for
+        // the next task. The viewer owns scrolling and outstanding timers.
+        if (resetRow && Object.isExtensible(locations) && !("kitkatReady" in locations)) {
+          const ready = () => valid() && !!resetRow && measuredHeight === layout.height &&
+            locations._scrollDeadline == null && locations._updateDeadline == null && locations._pendingEvent == null;
+          ready.locations = locations;
+          replace(locations, "kitkatReady", ready);
+        }
       }
     }
   }
