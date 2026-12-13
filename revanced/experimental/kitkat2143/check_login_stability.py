@@ -75,6 +75,34 @@ def check(device):
     raise RuntimeError("No uninterrupted 60-second series of login form observations")
 
 
+def check_keyboard(device, pid):
+    """Check touch focus and the IME separately. Injected text works even with no keyboard."""
+    def wait_for_keyboard(shown):
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            state = device.shell("dumpsys", "input_method")
+            if f"mInputShown={str(shown).lower()}" in state:
+                return
+            time.sleep(0.4)
+        raise RuntimeError(f"Expected mInputShown={shown}")
+
+    for name in (IDENTIFIER, PASSWORD):
+        for attempt in ("first tap", "reopen"):
+            if process_id(device) != pid or not login_foreground(device):
+                raise RuntimeError("Login activity changed during keyboard test")
+            field = control(layout(device), name)
+            device.shell("input", "tap", *center(field))
+            wait_for_keyboard(True)
+            active = control(layout(device), name)
+            if active is None or active.get("focused") != "true":
+                raise RuntimeError(f"{name} did not receive touch focus")
+            if name == PASSWORD and active.get("password") != "true":
+                raise RuntimeError("Password field lost masking")
+            print(f"{name} {attempt}: focused and keyboard shown", flush=True)
+            device.shell("input", "keyevent", "4")
+            wait_for_keyboard(False)
+
+
 def submit(device, pid):
     def require_login():
         windows = device.shell("dumpsys", "window", "windows")
@@ -155,6 +183,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adb", default="adb")
     parser.add_argument("--serial", required=True)
+    parser.add_argument("--keyboard", action="store_true",
+                        help="Tap each login field twice, dismissing the on-screen keyboard between taps")
     parser.add_argument("--submit", action="store_true",
                         help="Submit one synthetic login after the stability check on a dedicated test device")
     args = parser.parse_args()
@@ -163,6 +193,8 @@ if __name__ == "__main__":
         parser.error("Expected an API 19 device")
     try:
         pid = check(device)
+        if args.keyboard:
+            check_keyboard(device, pid)
         if args.submit:
             submit(device, pid)
     except RuntimeError as error:

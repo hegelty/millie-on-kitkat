@@ -58,6 +58,8 @@ public class UiCompatProvider extends UpperLocaleProvider {
                 for (int id : new int[]{identifier, password}) {
                     EditText field = id == 0 ? null : screen.findViewById(id);
                     if (field != null) {
+                        // Tab focus alone does not make an editor touch-focusable on KitKat.
+                        field.setFocusableInTouchMode(true);
                         field.setTextColor(0xffffffff);
                         field.setHintTextColor(0xffaaaaaa);
                         field.setBackgroundColor(0xff202020);

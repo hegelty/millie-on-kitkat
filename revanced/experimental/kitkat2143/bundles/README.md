@@ -1,4 +1,4 @@
-# 밀리 e-ink 2.14.3.0 KitKat 실험 패치 0.3.0
+# 밀리 e-ink 2.14.3.0 KitKat 실험 패치 0.3.0 터치 입력 수정본
 
 **공식 원본에는 `reader-experiment` 한 개만 적용한다.** ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3에서 검증했다. 두 입력에서 같은 APK 내용이 만들어진다. 패치를 이어서 적용하지 않는다.
 
@@ -8,6 +8,10 @@
 | 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 매니페스트·보조 DEX·EPUB 스크립트 갱신. 기존 진단 액티비티와 시험 전용 설치 속성 제거 |
 
 **키 보호 차이**  API 19에서만 기존 AndroidKeyStore에 RSA 2048 키를 만들도록 요청을 변환한다. 원본의 복호화 전용 용도, 다이제스트와 패딩 제한을 시스템에서 강제할 수 없다. 같은 UID의 코드가 키를 서명에도 이용할 수 있다. 시험용 계정을 권장한다. 인증·구독·도서 권한은 그대로 필요하다. 검색 WebView의 쿠키 설정은 생략하므로 검색 기능에는 제한이 있을 수 있다.
+
+### 로그인 키보드 수정본
+
+12월 13일 배포한 0.3.0과 파일 이름이 같으므로 아래 SHA-256으로 구분한다. 공식 2.14.3.0 APK를 다시 패치하고, 이전 설치와 같은 서명 키로 서명한 후 덮어 설치한다. 이미 패치된 APK에는 재적용하지 않는다.
 
 ### 적용 전 확인
 
@@ -145,11 +149,11 @@ adb install -r "$out/$stem-rvp.apk"
 
 두 입력과 두 패처의 네 조합 모두 서명 외 1,363개 항목이 같은 통합 빌드와 일치했다. API 19 서명·ZIP 정렬·재적용 거부를 확인했다. [기기 검증과 제한](../RELEASE-0.3.0.md), [기존 EPUB 실험 기록](../README.md)을 참고한다.
 
-### 배포 번들 SHA-256
+### 2026-12-14 터치 입력 수정본 SHA-256
 
 | 파일 | SHA-256 |
 | --- | --- |
-| `millie-eink-2.14.3-epub-update.mpp` | `33a2330d54987cf691513f02bcf6a7f831edbfa2db0c210d17c98d34bf99ddc7` |
-| `millie-eink-2.14.3-epub-update.rvp` | `f080a4f9bee760ae664654bd7b58f41f4b3174f4c83be5306a8a62cf547cc5aa` |
-| `millie-eink-2.14.3-reader-experiment.mpp` | `b0b1d8cce483598081db3f8cc129a52a61a6a6c39c5e1e7391b986f3d5062634` |
-| `millie-eink-2.14.3-reader-experiment.rvp` | `7d07831aeb7555ff5ed0e3dbe657a8a2cc21c57b9cd9a0379d6eb6d1d5c2bfe4` |
+| `millie-eink-2.14.3-epub-update.mpp` | `d1727974a26049853e844dbf68e50efdc74ead1d369d51cd8fff3162b0d6edb0` |
+| `millie-eink-2.14.3-epub-update.rvp` | `641423778a7514a41cffff200879ae6737663cd860d1e752d0d1309c873808df` |
+| `millie-eink-2.14.3-reader-experiment.mpp` | `fe9aa76df53790c904f27e898c82a3d9fc0e7c139245dc29c7fe1f9a01fea577` |
+| `millie-eink-2.14.3-reader-experiment.rvp` | `9213a8da436ac0fd07c1b343b54ff479a4fdbe7ddd52414fee140b026ca2ab9c` |
