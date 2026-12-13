@@ -17,7 +17,7 @@ REPO = ROOT.parent
 WORK = REPO / "work/revanced"
 TOOLS = WORK / "tools"
 CLI = TOOLS / "revanced-cli-6.0.0-all.jar"
-VERSION = "0.2.7"
+VERSION = "0.3.0"
 
 
 def java(*args):

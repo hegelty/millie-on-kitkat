@@ -2,6 +2,15 @@
 
 이 문서의 버전은 밀리 앱 버전이 아닌 ReVanced 패치 번들 버전입니다.
 
+## 0.3.0 (2026-12-13)
+
+- 밀리 e-ink **2.4.0.0 정식 지원**과 **2.14.3.0 실험 지원**을 함께 묶은 릴리스입니다.
+- 2.4.0.0용 `millie-eink-patches-0.3.0.rvp`와 Manager 피드를 갱신했습니다. 기존 0.2.7의 KitKat TLS·EPUB touch 동작과 지원 범위를 유지합니다.
+- 공식 원본용 `Millie KitKat reader experiment`와 기존 계정 시험판용 `Millie KitKat EPUB update`를 ReVanced `.rvp`와 Morphe `.mpp` 형식으로 제공합니다.
+- 최소 API 19, VM 안전 모드, ARMv7 SQLCipher, Conscrypt, AppCompat·Room·Hangul·표지·EPUB 호환 코드와 파일 캐시 읽기 개선을 포함합니다.
+- 공식 원본용 패치는 API 19에서 로그인 전 키 생성에 막힙니다. 실제 로그인·열람 시험은 기존 계정 시험판용 업데이트에서만 확인했습니다.
+- 2.14.3 실험판의 배치 30초와 연속 터치 평균 250ms 목표는 아직 충족하지 못했습니다. 0.2.7 릴리스 자산은 계속 보존합니다.
+
 ## 0.2.7 (2026-12-07)
 
 - 공식 지원 앱을 **밀리 e-ink 2.4.0.0**으로 한정했습니다. 2.4에서는 KitKat TLS와 EPUB touch가 기본 선택되며, EPUB touch를 해제할 수 있습니다.
