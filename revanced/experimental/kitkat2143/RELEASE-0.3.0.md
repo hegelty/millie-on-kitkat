@@ -23,7 +23,6 @@ cc305f26887d3feed97c856c6b6376b13b60d6cb95d1dc19e8487e81dd0cb307  millie-eink-2.
 0e756e4caf9aa737adb4e57ef2f0e979bcdf21f437708e2d48d7a78bcf5af4a7  millie-eink-2.14.3-reader-experiment.mpp
 427bdc4c0f4657611e73bf755359acaf0b74f19227663ba8a548b40ffb928fc7  millie-eink-2.14.3-epub-update.rvp
 8cbed75df6b343a64fbbfbf81715e6ecf4ad45400847edf7a25d34f1379011e7  millie-eink-2.14.3-epub-update.mpp
-e63f911f6d325b21abad36f3604b97d4b465ca19c27d7b4bc3b92b59fcaf4ba9  millie-eink-2.14.3-kitkat-patches.zip
 ```
 
 ## 확인된 범위
