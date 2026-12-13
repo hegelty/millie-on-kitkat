@@ -182,9 +182,31 @@ final class EpubLayoutBatch {
         if (loop < 0 || loop - start > 500) return;
         Matcher match = LINE_HEIGHT.matcher(source).region(loop, Math.min(loop + 1000, source.length()));
         if (!match.find()) return;
-        int at = match.start(5);
-        String value = match.group(4);
-        if (!match.find()) edits.insert(at, "if(" + value + "===\"\")return;");
+        int at = match.start(5), first = match.start(), end = source.indexOf(';', match.end(4));
+        String rule = match.group(2), style = match.group(3), value = match.group(4);
+        if (match.find()) return;
+        edits.insert(at, "if(" + value + "===\"\")return;");
+        reuseLineSelector(source, edits, loop, first, end, rule, style);
+    }
+
+    // The three CSSOM reads use a single rule synchronously before any
+    // style writes. Keep the key local to that visit. A later visit can
+    // observe a new selector, even when the rule object is the same.
+    private static void reuseLineSelector(String source, Edits edits, int loop, int first, int end,
+                                          String rule, String style) {
+        if (source.contains("kkLineSelector")) return;
+        String callback = "._repeatStyleRules(function(" + rule + "){";
+        String read = callback + "var " + style + "=" + rule + ".style;";
+        String fallback = style + "||(" + style + "=" + rule + ".parentStyleSheet.ownerNode.style),";
+        String prefix = source.substring(loop, first);
+        if (!prefix.equals(read) && !prefix.equals(read + fallback)) return;
+        String key = rule + ".selectorText";
+        int at = source.indexOf(key, first);
+        edits.insert(loop + callback.length(), "var kkLineSelector;");
+        edits.insert(at, "kkLineSelector=");
+        // The exact match ends at the assignment from the selector cache.
+        int rest = at + key.length();
+        edits.replace(rest, end, source.substring(rest, end).replace("[" + key + "]", "[kkLineSelector]"));
     }
 
     // The reader joins split path segments, then resolves "." and "..".

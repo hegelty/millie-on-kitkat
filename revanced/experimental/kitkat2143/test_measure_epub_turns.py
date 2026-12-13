@@ -1,10 +1,38 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from measure_epub_turns import settle, trip
+from measure_epub_turns import open_from_shelf, settle, trip, turn_summary
 
 
 class TurnTests(unittest.TestCase):
+    def test_shelf_target_includes_the_full_tap_to_log_delay(self):
+        for elapsed, last, expected in [(30000, 250, True), (30001, 250, False), (29500, 251, False)]:
+            with self.subTest(elapsed=elapsed, last=last):
+                layout = dict(tap_to_log_ms=elapsed, layout_ms=19000, tap_command_ms=2000)
+                turns = [(page, dict(first_ms=120, stable_ms=ms, changed_pixels=20000))
+                         for page, ms in zip([20000, 60000, 20000, 0], [300, 250, 200, last])]
+                with patch("measure_epub_turns.settle", side_effect=turns):
+                    self.run_trip([20000, 60000, 20000, 0], summary=True, layout=layout)
+                summary = self.reports[-1]["summary"]
+                self.assertEqual(summary["tap_to_log_ms"], elapsed)
+                self.assertEqual(summary["shelf_within_30_s"], elapsed <= 30000)
+                self.assertEqual(summary["both_within_target"], expected)
+
+    def test_no_joint_result_when_the_return_page_changes(self):
+        self.run_trip([20000, 60000, 20101, 0], return_limit=500, summary=True,
+                      layout=dict(tap_to_log_ms=1000))
+        summary = self.reports[-1]["summary"]
+        self.assertFalse(summary["valid"])
+        self.assertNotIn("both_within_target", summary)
+
+    def test_verify_shelf_book_before_the_first_turn(self):
+        device, tap = Mock(), [2, 3]
+        with patch("measure_epub_turns.measure", return_value=dict(chapters=43)) as opening:
+            self.assertEqual(open_from_shelf(device, tap, 43), dict(chapters=43))
+            opening.assert_called_once_with(device, tap, 180, collect_gc=True)
+            with self.assertRaisesRegex(RuntimeError, "chapter count"):
+                open_from_shelf(device, tap, 42)
+
     def test_reject_small_changes_and_discard_temporary_flash(self):
         samples = [(.1, 10000), (.15, 20000), (.2, 0), (.4, 30000), (.75, 30101),
                    (1., 30190), (2.9, 30091), (3.2, 30103)]
@@ -59,8 +87,28 @@ class TurnTests(unittest.TestCase):
             self.assertEqual(self.reports[-1], dict(summary=dict(
                 valid=True, samples=4, mean_stable_ms=(1500 + last) / 4,
                 next_mean_stable_ms=350, previous_mean_stable_ms=(800 + last) / 2,
+                within_250_ms=1, mean_within_250_ms=False,
                 max_stable_ms=800, within_500_ms=3 if last == 500 else 2,
                 mean_within_500_ms=last == 500)))
+
+    def test_250_ms_target_includes_boundary_and_compares_unrounded_mean(self):
+        for last, count, passed in [(249, 3, True), (250, 3, True), (251, 2, False)]:
+            with self.subTest(last=last):
+                rows = [dict(first_ms=100, stable_ms=ms) for ms in (200, 250, 300, last)]
+                summary = turn_summary(rows)
+                self.assertEqual(summary["mean_stable_ms"], (750 + last) / 4)
+                self.assertEqual(summary["within_250_ms"], count)
+                self.assertIs(summary["mean_within_250_ms"], passed)
+                self.assertEqual(summary["within_500_ms"], 4)
+                self.assertTrue(summary["mean_within_500_ms"])
+
+    def test_timeout_after_fast_turn_does_not_report_partial_success(self):
+        with patch("measure_epub_turns.settle", side_effect=[
+                (20000, dict(first_ms=100, stable_ms=150, changed_pixels=20000)),
+                RuntimeError("No stable page change")]), self.assertRaisesRegex(RuntimeError, "stable"):
+            self.run_trip([20000, 60000], summary=True)
+        self.assertEqual(len(self.reports), 1)
+        self.assertNotIn("summary", self.reports[0])
 
     def test_one_sparse_change_invalidates_the_whole_summary(self):
         turns = [(page, dict(first_ms=250, stable_ms=250, changed_pixels=20000))

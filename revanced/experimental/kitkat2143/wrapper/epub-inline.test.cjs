@@ -20,6 +20,51 @@ async function fixture(t, flag) {
   return methods;
 }
 
+test("read the selector once per rule and preserve the shared line-height cache", async t => {
+  const [guarded, patched] = await fixture(t, "--line-fixture");
+  function measure(source) {
+    const zn = Object.create(null), reads = [], writes = [];
+    const spacing = vm.runInNewContext(source, {zn, i: 10, convert: parseFloat});
+    const reader = {_repeatStyleRules(visit) {
+      let selector;
+      const rule = {
+        get selectorText() { reads[reads.length - 1]++; return selector; }
+      };
+      // The same CSS rule can have a different selector on a later callback.
+      for (const [key, height, parent] of [
+        [".same", "1.5em"], [".same", "4em"], [".empty", ""],
+        [".empty", "2em", true], [".other", "3em", true], [".same", ""]
+      ]) {
+        selector = key;
+        reads.push(0);
+        const style = {
+          lineHeight: height,
+          getPropertyPriority(name) {
+            assert.equal(name, "line-height");
+            return parent ? "important" : "";
+          },
+          setProperty(...args) { writes.push([key, ...args]); }
+        };
+        rule.style = parent ? undefined : style;
+        rule.parentStyleSheet = parent ? {ownerNode: {style}} : undefined;
+        visit(rule);
+      }
+    }};
+    spacing.call(reader, 5);
+    return {reads, writes, cache: {...zn}};
+  }
+  const before = measure(guarded), after = measure(patched);
+  assert.deepEqual(before.reads, [3, 2, 3, 3, 3, 2]);
+  assert.deepEqual(after.reads, [1, 1, 1, 1, 1, 1]);
+  assert.deepEqual(after.cache, before.cache);
+  assert.deepEqual(after.writes, before.writes);
+  assert.deepEqual(after.writes, [
+    [".same", "line-height", "2", ""], [".same", "line-height", "2", ""],
+    [".empty", "line-height", "2.5", "important"], [".other", "line-height", "3.5", "important"],
+    [".same", "line-height", "2", ""]
+  ]);
+});
+
 test("use the spine's own lookup only for string targets and its original items", async t => {
   const [original, patched] = (await fixture(t, "--find-fixture")).map(source =>
     vm.runInNewContext('(' + source + ')', {

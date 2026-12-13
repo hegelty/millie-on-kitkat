@@ -223,6 +223,12 @@ public final class EpubLayoutBatchTest {
         }
     }
 
+    private static String oneSelectorRead(String guarded) {
+        return guarded.replace("var n=e.style;", "var kkLineSelector;var n=e.style;")
+                .replace("zn[e.selectorText]||", "zn[kkLineSelector=e.selectorText]||")
+                .replace("zn[e.selectorText]", "zn[kkLineSelector]");
+    }
+
     public static void main(String[] args) {
         spineLookup(args.length == 1 && "--find-fixture".equals(args[0]));
         chapterLists(args.length == 1 && "--nodes-fixture".equals(args[0]));
@@ -274,13 +280,35 @@ public final class EpubLayoutBatchTest {
                     + "var a=parseFloat(" + id + ")+parseFloat(t)/i;"
                     + "n.setProperty(\"line-height\",\"\".concat(a),n.getPropertyPriority(\"line-height\"))})}";
             String fast = line.replace("var a=parseFloat", "if(" + id + "===\"\")return;var a=parseFloat");
-            if (!EpubLayoutBatch.rewrite(line + stagedSource).equals(fast + expected)) {
-                throw new AssertionError("missing empty line-height guard");
+            String style = "var n=e.style;";
+            String fallback = style + "n||(n=e.parentStyleSheet.ownerNode.style),";
+            for (String prefixStyle : new String[]{style, fallback}) {
+                String source = line.replace(style, prefixStyle);
+                String before = fast.replace(style, prefixStyle);
+                String changed = EpubLayoutBatch.rewrite(source + stagedSource);
+                if (!changed.equals(oneSelectorRead(before) + expected)
+                        || EpubLayoutBatch.rewrite(changed) != changed) {
+                    throw new AssertionError("single selector read with empty line-height guard");
+                }
+                if (args.length == 1 && "--line-fixture".equals(args[0]) && id.equals("y")
+                        && prefixStyle.equals(fallback)) {
+                    System.out.println("({" + before + "}).lineSpacing");
+                    System.out.println("({" + changed.substring(0, changed.length() - expected.length())
+                            + "}).lineSpacing");
+                }
+            }
+            for (String other : new String[]{line + "var kkLineSelector;", line.replace(style, style + "before();"),
+                    line.replace(style, "var n=o.style;"), line.replace("function(e)", "function(q)"),
+                    line.replace(style, fallback.replace("e.parentStyleSheet", "q.parentStyleSheet"))}) {
+                String guardOnly = other.replace("var a=parseFloat", "if(" + id + "===\"\")return;var a=parseFloat");
+                if (!EpubLayoutBatch.rewrite(other + stagedSource).equals(guardOnly + expected)) {
+                    throw new AssertionError("unexpected selector rewrite for unknown callback or local");
+                }
             }
             String sideEffect = ")),changed()," + id + "=adjust(" + id + ");var a=";
             String more = line.replace("));var a=", sideEffect);
             String guarded = more.replace("var a=parseFloat", "if(" + id + "===\"\")return;var a=parseFloat");
-            if (!EpubLayoutBatch.rewrite(more + stagedSource).equals(guarded + expected)) {
+            if (!EpubLayoutBatch.rewrite(more + stagedSource).equals(oneSelectorRead(guarded) + expected)) {
                 throw new AssertionError("skipped another expression before the line-height calculation");
             }
             for (String other : new String[]{line + line, fast, line.replace("lineSpacing", "other"),
