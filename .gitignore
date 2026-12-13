@@ -26,6 +26,8 @@
 !/revanced/experimental/
 !/revanced/compatibility*
 !/revanced/build.py
+!/revanced/build_morphe.py
+!/revanced/morphe/
 !/revanced/generate_site.py
 !/revanced/make_delta.py
 !/revanced/verify_apk.py
@@ -44,6 +46,9 @@
 !/revanced/dist/millie-eink-patches-0.2.6.rvp
 !/revanced/dist/millie-eink-patches-0.2.7.rvp
 !/revanced/dist/millie-eink-patches-0.3.0.rvp
+!/revanced/dist/millie-eink-patches-0.3.0.mpp
+!/revanced/dist/millie-eink-patches-0.3.1.rvp
+!/revanced/dist/millie-eink-patches-0.3.1.mpp
 !/revanced/dist/SHA256SUMS
 
 # APKs, signing credentials and local build output are never distributed.

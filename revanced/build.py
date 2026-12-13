@@ -17,7 +17,7 @@ REPO = ROOT.parent
 WORK = REPO / "work/revanced"
 TOOLS = WORK / "tools"
 CLI = TOOLS / "revanced-cli-6.0.0-all.jar"
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 
 
 def java(*args):
@@ -101,7 +101,13 @@ def main():
     dist.mkdir(exist_ok=True)
     bundle = dist / f"millie-eink-patches-{VERSION}.rvp"
     write_zip(bundle, entries)
-    (dist / "SHA256SUMS").write_text(f"{hashlib.sha256(bundle.read_bytes()).hexdigest()}  {bundle.name}\n")
+    outputs = [bundle]
+    morphe = dist / f"millie-eink-patches-{VERSION}.mpp"
+    if morphe.exists():
+        outputs.append(morphe)
+    (dist / "SHA256SUMS").write_text("".join(
+        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in outputs
+    ))
     java("-jar", CLI, "list-patches", "-p", bundle, "-b")
     if args.test_apk:
         tests = WORK / "test-classes"

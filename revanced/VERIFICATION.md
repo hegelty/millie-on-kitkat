@@ -1,6 +1,19 @@
 # 검증 결과와 알려진 제한 사항
 
-검증일: 2026-12-13. 현재 배포 번들: **0.3.0**, 정식 지원 앱: **2.4.0.0**, 별도 실험 자산: **2.14.3.0**.
+검증일: 2026-12-13. 현재 배포 번들: **0.3.1**, 정식 지원 앱: **2.4.0.0**, 별도 실험 자산: **2.14.3.0**.
+
+## 0.3.1 Morphe 정식 지원
+
+2.4.0.0용 `millie-eink-patches-0.3.1.mpp`를 Morphe Desktop 2.6.3에서 시험했습니다. 공식 원본에 **Millie e-ink KitKat TLS**와 **Millie e-ink EPUB touch**를 적용한 출력은 ReVanced 0.3.0 번들로 같은 원본에 적용한 출력과 서명 정보를 제외한 **1,146개 ZIP 항목이 모두 일치**했습니다.
+
+두 출력 모두 API 19 v1 서명 정렬 검사를 통과했고, DEX CRC·클래스 수·변경 자산과 `assets/m7a`의 두 호출 수정, `gc1` 기록 및 `agconfig` 141 항목을 같은 값으로 확인했습니다. Morphe 결과를 다시 입력으로 사용하면 이미 Conscrypt가 포함됐다는 패치 오류로 중단됐습니다.
+
+| 파일 | 크기 | SHA-256 |
+| --- | ---: | --- |
+| `millie-eink-patches-0.3.1.rvp` | 6,686,030바이트 | `23c49713f87c52e547510c2fe97cb9fba8b1ee66b128f581ccc92a4a880d908b` |
+| `millie-eink-patches-0.3.1.mpp` | 6,673,043바이트 | `d53c892942f6c8941f9bf2f027420c4f46ebbd4a9df7fe83f717c333791449b7` |
+
+0.3.1 RVP는 0.3.0 RVP와 비교해 `META-INF/MANIFEST.MF`만 다릅니다. Morphe MPP와 ReVanced RVP는 같은 `MillieCore` 페이로드와 두 패치를 사용합니다.
 
 ## 0.3.0 정식 지원과 실험 자산
 
