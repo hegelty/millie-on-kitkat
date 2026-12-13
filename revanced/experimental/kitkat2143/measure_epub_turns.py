@@ -36,10 +36,30 @@ def settle(before, samples, difference, *, sparse=False):
     raise RuntimeError("No stable page change. Check position before continuing.")
 
 
-def trip(steps, check, capture, difference, tap, report, *, sparse=False, return_limit=100):
+def turn_summary(rows):
+    """Summarize a completed trip using the same stability threshold in both directions."""
+    # A larger diagnostic return limit lets us finish inspecting the trip,
+    # but does not relax the 100-pixel match used to validate the benchmark.
+    uncertain = sum(row["stable_ms"] is None or row.get("return_pixels", 0) > 100
+                    for row in rows)
+    if uncertain:
+        return dict(valid=False, samples=len(rows), uncertain_samples=uncertain)
+    times = [row["stable_ms"] for row in rows]
+    steps = len(rows) // 2
+    mean = sum(times) / len(times)
+    return dict(valid=True, samples=len(times), mean_stable_ms=mean,
+                next_mean_stable_ms=sum(times[:steps]) / steps,
+                previous_mean_stable_ms=sum(times[steps:]) / steps,
+                max_stable_ms=max(times), within_500_ms=sum(ms <= 500 for ms in times),
+                mean_within_500_ms=mean <= 500)
+
+
+def trip(steps, check, capture, difference, tap, report, *, sparse=False, return_limit=100,
+         summary=False):
     # Hold only the comparison regions in memory. Never print the images,
     # coordinates, book metadata or accessibility tree.
     pages = []
+    rows = []
     after = None
     for index in range(steps * 2):
         check()
@@ -64,10 +84,14 @@ def trip(steps, check, capture, difference, tap, report, *, sparse=False, return
         after, metrics = settle(before, samples(), difference, sparse=sparse)
         if not forward:
             metrics["return_pixels"] = difference(pages.pop(), after)
+        if summary:
+            rows.append(metrics)
         report(dict(direction="next" if forward else "previous", **metrics))
         if metrics.get("return_pixels", 0) > return_limit:
             raise RuntimeError("Return page differs. Check position before continuing.")
     check()
+    if summary:
+        report(dict(summary=turn_summary(rows)))
 
 
 def main():
@@ -79,6 +103,9 @@ def main():
     parser.add_argument("--next", nargs=2, type=int, required=True, metavar=("X", "Y"))
     parser.add_argument("--previous", nargs=2, type=int, required=True, metavar=("X", "Y"))
     parser.add_argument("--steps", type=int, choices=range(1, 13), default=6)
+    parser.add_argument("--summary", action="store_true",
+                        help="Append a JSONL summary of tap-to-stable times after a complete trip. "
+                             "Sparse changes or returns differing by over 100 pixels invalidate it.")
     parser.add_argument("--sparse", action="store_true",
                         help="Report changes of 1401–10000 pixels separately after 4.5 seconds")
     parser.add_argument("--return-limit", type=int, default=100,
@@ -118,7 +145,7 @@ def main():
     if sum(capture().histogram()[:170]) != args.start_dark:
         raise RuntimeError("Unexpected starting page or window geometry")
     trip(args.steps, check, capture, difference, tap, lambda row: print(json.dumps(row), flush=True),
-         sparse=args.sparse, return_limit=args.return_limit)
+         sparse=args.sparse, return_limit=args.return_limit, summary=args.summary)
 
 
 if __name__ == "__main__":

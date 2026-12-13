@@ -54,6 +54,67 @@ test("scope the CSS helper to accepted books, restoring even on a partial load",
   }
 });
 
+test("reuse only the current href segment while preserving first-match order", async () => {
+  const {viewer, items} = fixture();
+  for (const [i, item] of items.entries()) {
+    item.href = ["folder/one/two", "one", "two", "a//b", "/abc/", "d/", "장/읽기", "a/1", "end"][i];
+    item.idref = "id" + i;
+  }
+  items[2].idref = "one";
+  const finish = schedule(viewer);
+  await viewer.kitkatPrepareSpine();
+  const find = viewer.spine.kitkatFind;
+  assert.equal(find.owner, viewer.spine);
+  assert.equal(find.items, items);
+  const check = () => {
+    for (const target of ["one", "two", "abc", "읽기", "folder/one/two", "", "id0", "1", "missing"]) {
+      assert.equal(find(target), items.find(item => item.href === target ||
+        item.idref === target || item.href.split("/")[1] === target));
+    }
+  };
+  check();
+  assert.equal(find("one"), items[0]);
+  items[0].href = "new/two";
+  check();
+  items[0].idref = "abc";
+  check();
+  items.reverse();
+  check();
+  const last = items.pop();
+  check();
+  items.unshift(last);
+  check();
+  assert.equal(finish(), false);
+  assert.ok(!("kitkatFind" in viewer.spine));
+});
+
+test("respect custom paths, lookup ownership, and a nonextensible spine", async () => {
+  for (const mode of ["normal", "occupied", "sealed", "replaced"]) {
+    const {viewer, items} = fixture();
+    const spine = viewer.spine;
+    const other = () => {};
+    if (mode === "occupied") spine.kitkatFind = other;
+    if (mode === "sealed") Object.preventExtensions(spine);
+    const finish = schedule(viewer);
+    await viewer.kitkatPrepareSpine();
+    if (mode === "normal") {
+      let calls = 0;
+      items[0].href = {split(separator) {
+        assert.equal(separator, "/");
+        return ["folder", String(++calls)];
+      }};
+      assert.equal(spine.kitkatFind("1"), items[0]);
+      assert.equal(spine.kitkatFind("2"), items[0]);
+      items[0].href = null;
+      assert.throws(() => spine.kitkatFind("1"), TypeError);
+    } else if (mode === "replaced") spine.kitkatFind = other;
+    else assert.equal(spine.kitkatFind, mode === "occupied" ? other : undefined);
+    await Promise.all(items.map(item => item._render(viewer.layout)));
+    assert.equal(finish(), true);
+    assert.equal(spine.kitkatFind, ["occupied", "replaced"].includes(mode) ? other : undefined);
+  }
+});
+
 test("prepare JSON only for the recognized reader before initializing any chapter", async () => {
   const {viewer, fetched} = fixture();
   const seen = [];

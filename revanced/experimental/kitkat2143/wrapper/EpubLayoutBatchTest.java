@@ -135,6 +135,45 @@ public final class EpubLayoutBatchTest {
         }
     }
 
+    private static void spineLookup(boolean printFixture) {
+        String spine = "a._initContainer(e)}),t.next=4,Promise.all(this.spine.map(function(i){return i._init()}));"
+                + "(i=this.spine.items.slice()).sort(comparator),m=Math.min(Math.max(Math.floor(i.length/10),1),5)";
+        String staged = EpubLayoutBatch.rewrite(spine);
+        String prefix = "key:\"get\",value:";
+        String suffix = "},{key:\"next\"";
+        String get = "function(t){return s(t)?this.items[t]:a(t)?this.items.find(function(e){"
+                + "var n=e.href,r=e.idref;return n===t||r===t||n.split(\"/\")[1]===t}):u(t)?this.items[0]:null}";
+        String variant = get.replaceAll("\\bt\\b", "\\$").replaceAll("\\be\\b", "_")
+                .replaceAll("\\bn\\b", "h").replaceAll("\\br\\b", "i")
+                .replace("s($)", "f($)").replace("a($)", "g($)").replace("u($)", "j($)");
+        for (String fn : new String[]{get, variant}) {
+            String changed = EpubLayoutBatch.rewrite(prefix + fn + suffix + spine);
+            String arg = fn.equals(get) ? "t" : "$";
+            if (!changed.startsWith(prefix) || !changed.endsWith(suffix + staged)
+                    || !changed.contains("this.kitkatFind(" + arg + ")")
+                    || !changed.contains("this.items.find(function(")
+                    || EpubLayoutBatch.rewrite(changed) != changed) {
+                throw new AssertionError("spine lookup");
+            }
+            if (printFixture && fn.equals(get)) {
+                System.out.println(fn);
+                System.out.println(changed.substring(prefix.length(), changed.length() - suffix.length() - staged.length()));
+            }
+        }
+        String source = prefix + get + suffix;
+        for (String other : new String[]{source + source, source + "q.split(\"/\")[1]===x",
+                source.replace("\"get\"", "\"other\""), source.replace("items[t]", "items[1]"),
+                source.replace("a(t)", "a(i)"), source.replace("items.find", "items.filter"),
+                source.replace("e.href", "x.href"), source.replace("e.idref", "e.id"),
+                source.replace("r===t", "r===i"), source.replace("n.split", "r.split"),
+                source.replace("[1]", "[2]"), source.replace("===t})", "===t||extra()})"),
+                source.replace("items[0]", "items[1]"), source.replace(":null}", ":void 0}")}) {
+            if (!EpubLayoutBatch.rewrite(other + spine).equals(other + staged)) {
+                throw new AssertionError("unknown spine lookup: " + other);
+            }
+        }
+    }
+
     private static void chapterLists(boolean printFixture) {
         String spine = "a._initContainer(e)}),t.next=4,Promise.all(this.spine.map(function(i){return i._init()}));"
                 + "(i=this.spine.items.slice()).sort(comparator),m=Math.min(Math.max(Math.floor(i.length/10),1),5)";
@@ -185,6 +224,7 @@ public final class EpubLayoutBatchTest {
     }
 
     public static void main(String[] args) {
+        spineLookup(args.length == 1 && "--find-fixture".equals(args[0]));
         chapterLists(args.length == 1 && "--nodes-fixture".equals(args[0]));
         locationDelay(args.length == 1 && "--schedule-fixture".equals(args[0]));
         families(args.length == 1 && "--family-fixture".equals(args[0]));

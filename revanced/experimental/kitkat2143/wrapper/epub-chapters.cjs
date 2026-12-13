@@ -61,6 +61,35 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
     let rendered = 0;
     let failed = false;
     const restore = [];
+    // TOC lookups revisit the same hrefs. Keep only the second path
+    // segment for each slot, never a search result. The first match can
+    // be a partial href even when a later item has an exact idref.
+    if (Object.isExtensible(spine) && !("kitkatFind" in spine)) {
+      const paths = [], parts = [];
+      const split = String.prototype.split;
+      function lookup(target) {
+        const length = items.length;
+        for (let i = 0; i < length; i++) {
+          const item = items[i], path = item.href, id = item.idref;
+          if (path === target || id === target) return item;
+          if (typeof path !== "string" || String.prototype.split !== split) {
+            if (path.split("/")[1] === target) return item;
+            continue;
+          }
+          if (paths[i] !== path) {
+            parts[i] = path.split("/")[1];
+            paths[i] = path;
+          }
+          if (parts[i] === target) return item;
+        }
+      }
+      lookup.owner = spine;
+      lookup.items = items;
+      spine.kitkatFind = lookup;
+      restore.push(() => {
+        if (spine.kitkatFind === lookup) delete spine.kitkatFind;
+      });
+    }
     const restoreStyles = installStyles && installStyles(viewer, viewer.kitkatScope);
     if (restoreStyles) restore.push(restoreStyles);
     // _render awaits _appendContents before measuring column widths.

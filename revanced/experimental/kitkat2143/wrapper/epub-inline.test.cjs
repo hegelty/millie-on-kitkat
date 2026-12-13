@@ -20,6 +20,53 @@ async function fixture(t, flag) {
   return methods;
 }
 
+test("use the spine's own lookup only for string targets and its original items", async t => {
+  const [original, patched] = (await fixture(t, "--find-fixture")).map(source =>
+    vm.runInNewContext('(' + source + ')', {
+      Array, s: value => typeof value === "number", a: value => typeof value === "string",
+      u: value => value == null
+    }));
+  const first = {href: "part/start/end", idref: "title"};
+  const second = {href: "start", idref: "part/start/end"};
+  const last = {href: "title", idref: "other"};
+  const items = [first, second, last], spine = {items};
+  const targets = ["part/start/end", "start", "title", "other", "end", "missing"];
+  for (const key of targets) assert.equal(patched.call(spine, key), original.call(spine, key));
+
+  const calls = [];
+  function lookup(key) {
+    assert.equal(this, spine);
+    calls.push(key);
+    return original.call(spine, key);
+  }
+  spine.kitkatFind = Object.assign(lookup, {owner: spine, items});
+  for (const value of [0, 1, -1, 4, null, undefined, false, {}]) {
+    assert.equal(patched.call(spine, value), original.call(spine, value));
+  }
+  assert.deepEqual(calls, []);
+  // An earlier path segment or idref takes precedence over a later exact href.
+  assert.deepEqual(targets.map(key => patched.call(spine, key)), [first, first, first, last, undefined, undefined]);
+  assert.deepEqual(calls, targets);
+
+  const borrowed = {items, kitkatFind: lookup};
+  assert.equal(patched.call(borrowed, "other"), last);
+  spine.items = [second, first];
+  assert.equal(patched.call(spine, "start"), second);
+  spine.items = items;
+  items.find = function (predicate) {
+    assert.equal(this, items);
+    assert.equal(predicate(first), true);
+    return last;
+  };
+  assert.equal(patched.call(spine, "start"), last);
+  delete items.find;
+  assert.deepEqual(calls, targets);
+  for (const value of [null, {owner: spine, items}, () => { throw Error("foreign lookup"); }]) {
+    spine.kitkatFind = value;
+    assert.equal(patched.call(spine, "start"), first);
+  }
+});
+
 test("keep chapter queries and callbacks with and without the layout helper", async t => {
   const [original, patched] = await fixture(t, "--nodes-fixture");
   function visit(source, enabled) {

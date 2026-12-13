@@ -133,6 +133,7 @@ final class EpubLayoutBatch {
         reuseImage(source, edits);
         skipEmptyLineHeight(source, edits);
         appendSegments(source, edits);
+        lookupChapter(source, edits);
         snapshotFamilies(source, edits);
         finishLocation(source, edits);
         snapshotNodes(source, edits);
@@ -208,6 +209,29 @@ final class EpubLayoutBatch {
                 + "for(var kkI=0;kkI<kkParts.length;kkI++)" + join.group(1) + ".push(kkParts[kkI])}"
                 + "else " + join.group(4);
         edits.replace(join.start(4), join.end(4), loop);
+    }
+
+    // Only replace the path search. Let the reader classify numeric, text
+    // and missing targets, and keep its original find as the fallback.
+    private static final Pattern GET_CHAPTER = Pattern.compile(
+            "key:\"get\",value:function\\(([a-zA-Z_$])\\)\\{return [\\w$]+\\(\\1\\)\\?this\\.items\\[\\1\\]:"
+            + "[\\w$]+\\(\\1\\)\\?(this\\.items\\.find\\(function\\(([a-zA-Z_$])\\)\\{"
+            + "var ([a-zA-Z_$])=\\3\\.href,([a-zA-Z_$])=\\3\\.idref;return "
+            + "\\4===\\1\\|\\|\\5===\\1\\|\\|\\4\\.split\\(\"/\"\\)\\[1\\]===\\1\\}\\))"
+            + ":[\\w$]+\\(\\1\\)\\?this\\.items\\[0\\]:null\\}");
+
+    private static void lookupChapter(String source, Edits edits) {
+        String split = ".split(\"/\")[1]===";
+        int at = source.indexOf(split);
+        if (at < 0 || source.indexOf(split, at + 1) >= 0) return;
+        int start = source.lastIndexOf("key:\"get\",value:", at);
+        if (start < 0 || at - start > 220) return;
+        Matcher get = GET_CHAPTER.matcher(source).region(start, Math.min(source.length(), at + 96));
+        if (!get.lookingAt()) return;
+        edits.insert(get.start(2), "(typeof this.kitkatFind===\"function\"&&this.kitkatFind.owner===this"
+                + "&&this.kitkatFind.items===this.items&&this.items.find===Array.prototype.find"
+                + "?this.kitkatFind(" + get.group(1) + "):");
+        edits.insert(get.end(2), ")");
     }
 
     // A downloaded reader shares one scheduler for scroll and non-scroll
