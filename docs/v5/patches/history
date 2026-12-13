@@ -1,13 +1,8 @@
 [
   {
-    "version": "0.3.1",
-    "created_at": "2026-12-13T00:00:00",
-    "description": "- 밀리 e-ink 2.4.0.0 정식 지원에 **Morphe Desktop용 `.mpp` 번들**을 추가했습니다.\n- Morphe와 ReVanced에 같은 원본을 적용한 결과는 서명 정보를 제외한 1,146개 ZIP 항목이 일치했습니다.\n- 0.3.0의 2.4.0.0 지원, 2.14.3.0 실험 패치 자산과 기존 0.2.7 릴리스는 유지합니다."
-  },
-  {
     "version": "0.3.0",
     "created_at": "2026-12-13T00:00:00",
-    "description": "- 밀리 e-ink **2.4.0.0 정식 지원**과 **2.14.3.0 실험 지원**을 함께 묶은 릴리스입니다.\n- 2.4.0.0용 `millie-eink-patches-0.3.0.rvp`와 Manager 피드를 갱신했습니다. 기존 0.2.7의 KitKat TLS·EPUB touch 동작과 지원 범위를 유지합니다.\n- 공식 원본용 `Millie KitKat reader experiment`와 기존 계정 시험판용 `Millie KitKat EPUB update`를 ReVanced `.rvp`와 Morphe `.mpp` 형식으로 제공합니다.\n- 최소 API 19, VM 안전 모드, ARMv7 SQLCipher, Conscrypt, AppCompat·Room·Hangul·표지·EPUB 호환 코드와 파일 캐시 읽기 개선을 포함합니다.\n- 공식 원본용 패치는 API 19에서 로그인 전 키 생성에 막힙니다. 실제 로그인·열람 시험은 기존 계정 시험판용 업데이트에서만 확인했습니다.\n- 2.14.3 실험판의 배치 30초와 연속 터치 평균 250ms 목표는 아직 충족하지 못했습니다. 0.2.7 릴리스 자산은 계속 보존합니다."
+    "description": "- 밀리 e-ink **2.4.0.0 정식 지원**과 **2.14.3.0 실험 지원**을 ReVanced와 Morphe Desktop으로 제공합니다. Manager 피드는 2.4.0.0 전용입니다.\n- 2.14.3.0 공식 원본용 실험 패치에 KitKat 키 생성, 로그인 화면, 서재 한글·표지, EPUB 열람과 페이지 배치·파일 캐시 최적화를 통합했습니다.\n- API 19에서는 AndroidKeyStore가 원본의 복호화 전용 용도와 패딩·다이제스트 제한을 동일하게 강제하지 못합니다. [검증 범위와 주의사항](https://github.com/hegelty/millie-on-kitkat/blob/main/revanced/experimental/kitkat2143/RELEASE-0.3.0.md)을 확인하세요.\n- 이전 0.3.x를 교체한 릴리스입니다. 기존 다운로드는 새 체크섬과 비교하세요. 0.2.7은 유지합니다."
   },
   {
     "version": "0.2.7",

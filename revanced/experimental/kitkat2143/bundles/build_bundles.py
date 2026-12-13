@@ -20,9 +20,8 @@ from experimental.kitkat2143.morphe.build_bundle import DESKTOP_SHA256
 
 PATCH = "Millie KitKat EPUB update"
 STEM = "millie-eink-2.14.3-epub-update"
-ENTRIES = {"classes2.dex": "runtime", "assets/epubViewer/dist/app_eink.js": "viewer"}
+ENTRIES = {"AndroidManifest.xml": "manifest", "classes2.dex": "runtime", "assets/epubViewer/dist/app_eink.js": "viewer"}
 COLUMNS = "bd7eb54d8563eea3460aba4fa4289d40d5f9e3f9c27f972c630b697b1e3809f0"
-TARGET = "368b019bb089230601b464f58727e7d4965f195d6581898b33587bec486b1a7b"
 
 
 def check_file(path, expected):
@@ -67,13 +66,13 @@ def make_delta(before, after, block=4):
 
 def updates(base, target):
     check_file(base, COLUMNS)
-    check_file(target, TARGET)
+    import stock
     with ZipFile(base) as a, ZipFile(target) as b:
         names = payload(a)
         if len(names) != 1363 or names != payload(b):
             raise ValueError("Unexpected input layout")
         changed = {name for name in names if a.read(name) != b.read(name)}
-        if not changed or not changed <= ENTRIES.keys():
+        if changed != ENTRIES.keys() or any(sha256(b.read(name)).hexdigest() != stock.EXPECTED[name] for name in changed):
             raise ValueError(f"Unexpected change set: {sorted(changed)}")
         return {f"epub2143/{key}.delta.gz": make_delta(a.read(name), b.read(name), 12 if key == "viewer" else 4)
                 for name, key in ENTRIES.items()}
@@ -83,7 +82,7 @@ def compile_bundle(out, desktop, entries, *, profile, title, stem):
     patcher = desktop or CLI
     suffix = "mpp" if desktop else "rvp"
     bundle = out / f"{stem}.{suffix}"
-    manifest = f"Manifest-Version: 1.0\r\nName: {title}\r\nVersion: 0.1.0\r\n"
+    manifest = f"Manifest-Version: 1.0\r\nName: {title}\r\nVersion: 0.3.0\r\n"
     if desktop:
         manifest += "Patcher-Version: 2.8.2\r\n"
     files = {**entries, "META-INF/MANIFEST.MF": (manifest + "\r\n").encode()}
@@ -94,6 +93,7 @@ def compile_bundle(out, desktop, entries, *, profile, title, stem):
              "-no-stdlib", "-no-reflect", "-jvm-target", "17",
              *(["-language-version", "2.1"] if desktop else ["-Xskip-prerelease-check"]),
              "-cp", patcher, "-d", classes, HERE / "Delta.kt", HERE / f"{profile}.kt",
+             *([HERE.parents[2] / "src/main/kotlin/me/crema/patches/MillieCore.kt"] if profile == "Stock" else []),
              HERE / ("Morphe.kt" if desktop else "ReVanced.kt"))
         files.update({p.relative_to(classes).as_posix(): p.read_bytes() for p in classes.rglob("*") if p.is_file()})
         if not desktop:
@@ -160,7 +160,7 @@ def test_bundle(bundle, desktop, base, target, title, tools):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path, help="Local columns APK or, with --stock, the official APK")
-    parser.add_argument("target", type=Path, help="Local writer APK or, with --stock, the UI-only build")
+    parser.add_argument("target", type=Path, help="Integrated reader build")
     parser.add_argument("--stock", action="store_true", help="Build the standalone reader profile for the official APK")
     parser.add_argument("--out", type=Path, default=WORK / "epub-bundle")
     parser.add_argument("--morphe", type=Path, help="Also build MPP using the Morphe Desktop 2.6.3 JAR")

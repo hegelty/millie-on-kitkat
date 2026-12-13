@@ -1,11 +1,11 @@
 package me.hegelty.kitkat2143
 
+import me.crema.patches.MillieCore
 import java.security.MessageDigest
 import java.util.Properties
 
 internal const val patchName = "Millie KitKat reader experiment"
-internal const val description = "공식 2.14.3.0에서 API 19와 EPUB 호환성을 시험합니다. 원본 키 정책을 유지하며 KitKat 로그인은 지원하지 않습니다."
-internal const val stock = true
+internal const val description = "공식 2.14.3.0용 KitKat 로그인·서재·EPUB 실험판입니다. API 19에서 키 용도·다이제스트·패딩의 시스템 제한이 약해집니다."
 
 private object Inputs {
     fun read(key: String): ByteArray =
@@ -23,6 +23,11 @@ internal fun update(read: (String) -> ByteArray?): Map<String, ByteArray> {
         "AndroidManifest.xml" to Delta.apply(read("AndroidManifest.xml"), "manifest"),
         "assets/epubViewer/dist/app_eink.js" to Delta.apply(read("assets/epubViewer/dist/app_eink.js"), "viewer"),
     )
+    val asset = "assets/m7a"
+    val original = requireNotNull(read(asset))
+    Inputs.checkHash("before.$asset", original)
+    val updated = Delta.apply(MillieCore.decodeAsset(original).first, "compat")
+    changed[asset] = MillieCore.encodeAsset(updated, original).also { Inputs.checkHash("after.$asset", it) }
     for (path in listOf(
         "classes2.dex", "assets/kitkat-androidx.dex", "lib/armeabi-v7a/libdexposed.so",
         "lib/armeabi-v7a/libconscrypt_jni.so", "lib/armeabi-v7a/libsqlcipher.so",

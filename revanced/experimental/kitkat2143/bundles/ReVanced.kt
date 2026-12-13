@@ -17,10 +17,10 @@ private val raw = ResourcePatchBuilder(PatchType.RAW_RESOURCE).let { builder ->
             }
             // CLI 6 excludes binary XML from the raw input directory.
             // Stage classes.dex after getting the raw output for the final pass.
-            val output = if (stock) checkNotNull(get().otherResources) else null
+            val output = checkNotNull(get().otherResources)
             Delta.verifyPrimary(get("classes.dex"))
             changes.forEach { (path, data) ->
-                val dest = output?.resolve(path) ?: get(path, false)
+                val dest = output.resolve(path)
                 dest.parentFile.mkdirs()
                 dest.writeBytes(data)
             }

@@ -20,9 +20,9 @@ Python 3와 JDK 17 이상이 필요합니다. `java`를 PATH에 등록하거나 
 python3 revanced/build.py
 ```
 
-출력은 [`dist/millie-eink-patches-0.3.1.rvp`](dist/millie-eink-patches-0.3.1.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
+출력은 [`dist/millie-eink-patches-0.3.0.rvp`](dist/millie-eink-patches-0.3.0.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
 
-Morphe Desktop 2.6.3용 번들은 다음 명령으로 같은 커밋에서 생성합니다. 고정된 Desktop JAR와 Kotlin 컴파일러를 검사하며 출력은 `dist/millie-eink-patches-0.3.1.mpp`입니다.
+Morphe Desktop 2.6.3용 번들은 다음 명령으로 같은 커밋에서 생성합니다. 고정된 Desktop JAR와 Kotlin 컴파일러를 검사하며 출력은 `dist/millie-eink-patches-0.3.0.mpp`입니다.
 
 ```sh
 python3 revanced/build_morphe.py
@@ -47,7 +47,7 @@ Manager에서 직접 생성한 APK를 PC로 옮긴 뒤 실행합니다. Python 3
 python3 revanced/verify_apk.py /path/to/original.apk /path/to/patched.apk
 ```
 
-위 명령은 2.4에서 KitKat TLS만 적용한 APK를 검사합니다. 2.4에서 0.3.1 기본 선택을 사용했다면 EPUB touch도 적용되므로 아래처럼 `--touch`를 추가하세요.
+위 명령은 2.4에서 KitKat TLS만 적용한 APK를 검사합니다. 2.4에서 0.3.0 기본 선택을 사용했다면 EPUB touch도 적용되므로 아래처럼 `--touch`를 추가하세요.
 
 ```bash
 python3 revanced/verify_apk.py /path/to/original.apk /path/to/patched.apk --touch
@@ -75,7 +75,7 @@ apksigner verify --verbose /path/to/patched.apk
 | [2.1 입력](payloads/inputs.properties) · [2.4 입력](payloads/2.4.0.0/inputs.properties) | 버전별로 지원하는 입력 파일의 SHA-256 |
 | [SelfTest.kt](src/test/kotlin/me/crema/patches/SelfTest.kt) | 적용 결과와 잘못된 입력에 대한 검사 |
 
-0.3.1의 Manager 번들은 2.4용 차이 데이터만 포함합니다. 다음 2.1 설명은 0.2.6까지의 구현 기록입니다. 2.1용 차이 데이터는 `payloads/`에 있습니다. `classes.dex`에는 MultiDex 설치 후 TLS 초기화를 추가하고, `classes5.dex`에는 업데이트 안내 분기 수정과 Conscrypt 2.5.2의 308개 클래스를 병합했습니다.
+0.3.0의 Manager 번들은 2.4용 차이 데이터만 포함합니다. 다음 2.1 설명은 0.2.6까지의 구현 기록입니다. 2.1용 차이 데이터는 `payloads/`에 있습니다. `classes.dex`에는 MultiDex 설치 후 TLS 초기화를 추가하고, `classes5.dex`에는 업데이트 안내 분기 수정과 Conscrypt 2.5.2의 308개 클래스를 병합했습니다.
 
 2.4용 차이 데이터는 `payloads/2.4.0.0/`에 있습니다. 외부 `classes.dex`에는 `ApplicationMain.multiDex()` 직후의 TLS 초기화와 Conscrypt를 추가했습니다. 0.2.1부터는 KitKat에서 포장된 DEX를 읽는 클래스 로더에 APK 리소스 검색 경로도 연결합니다. 뷰어 초기화 시 Kotlin 메타데이터를 찾지 못해 발생하는 `Built-in class kotlin.Any is not found` 오류를 보완합니다. `classes3.dex.delta.gz`는 `assets/classes3.jet`을 복호화하고 ZIP에서 추출한 내부 DEX에 적용합니다. 수정한 DEX를 다시 ZIP과 기존 AES 컨테이너로 포장합니다. 전체 DEX나 APK는 번들에 포함하지 않습니다.
 

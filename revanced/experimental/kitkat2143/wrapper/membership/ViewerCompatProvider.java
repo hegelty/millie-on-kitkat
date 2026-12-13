@@ -23,6 +23,7 @@ public final class ViewerCompatProvider extends UiCompatProvider {
         installed |= installIfPresent("AppCompat image rendering", () -> DexposedBridge.hookMethod(
                 lookup.loadClass("androidx.appcompat.widget.AppCompatImageHelper")
                         .getDeclaredMethod("hasOverlappingRendering"), XC_MethodReplacement.returnConstant(true)));
+        installed |= installIfPresent("AndroidKeyStore", () -> ReaderKeyCompat.install(context, lookup));
         return installed;
     }
 }

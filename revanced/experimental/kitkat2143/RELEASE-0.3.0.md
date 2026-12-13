@@ -1,44 +1,29 @@
 # Millie e-ink patches 0.3.0
 
-2026-12-13 릴리스입니다. 밀리 e-ink **2.4.0.0 정식 지원**과 **2.14.3.0 실험 지원**을 함께 제공합니다. Manager 배포 피드는 2.4.0.0용 `millie-eink-patches-0.3.0.rvp`를 가리키며, 기존 0.2.7 릴리스 자산은 보존합니다.
+2026-12-13 재배포판입니다. 이전 0.3.x를 교체했습니다. **2.4.0.0 정식 지원**과 **2.14.3.0 실험 지원**을 ReVanced와 Morphe Desktop에서 제공합니다. 원본 APK와 계정 정보는 포함하지 않습니다.
 
-## 릴리스 자산
+## 파일 선택
 
-| 파일 | 대상 입력 | 적용 패치 |
+| 가지고 있는 APK | 사용할 파일 이름 | 설명 |
 | --- | --- | --- |
-| `millie-eink-patches-0.3.0.rvp` | 공식 2.4.0.0 원본 | 0.2.7과 같은 KitKat TLS·EPUB touch 정식 지원 |
-| `millie-eink-2.14.3-reader-experiment.rvp` | 공식 2.14.3.0 원본 | 공식 원본용 KitKat UI·AndroidX·Room·한글·표지·EPUB 호환 시험 |
-| `millie-eink-2.14.3-reader-experiment.mpp` | 공식 2.14.3.0 원본 | 위와 같은 Morphe 형식 |
-| `millie-eink-2.14.3-epub-update.rvp` | 로컬 `columns` 시험판 | 기존 계정 시험판용 EPUB 배치·터치·파일 캐시 개선 |
-| `millie-eink-2.14.3-epub-update.mpp` | 로컬 `columns` 시험판 | 위와 같은 Morphe 형식 |
-| `millie-eink-2.14.3-kitkat-patches.zip` | 검토용 묶음 | 위 네 패치와 해시·안내 |
+| 공식 2.4.0.0 | `millie-eink-patches-0.3.0` | KitKat TLS와 EPUB touch 기본 활성화. Manager 피드도 이 버전을 제공합니다. |
+| 공식 2.14.3.0 | `millie-eink-2.14.3-reader-experiment` | 로그인부터 서재·EPUB까지 통합한 실험판입니다. 기존 시험판이 필요 없습니다. |
+| 예전 로컬 `columns` 시험판 | `millie-eink-2.14.3-epub-update` | 같은 통합판으로 갱신합니다. 공식 원본에는 사용할 수 없습니다. |
 
-ReVanced CLI에서는 `.rvp`, Morphe Desktop에서는 `.mpp`를 사용합니다. 2.4.0.0 정식 지원은 Manager 피드 또는 단일 `millie-eink-patches-0.3.0.rvp`로 적용합니다. 같은 2.14.3 프로필의 ReVanced·Morphe 형식을 이어서 적용하지 않습니다. `epub-update`는 공식 원본에 적용하는 패치가 아니며, 입력 `columns` 시험판의 SHA-256은 `bd7eb54d8563eea3460aba4fa4289d40d5f9e3f9c27f972c630b697b1e3809f0`입니다.
+ReVanced CLI 6.0.0은 `.rvp`, Morphe Desktop 2.6.3은 `.mpp` 한 개만 선택하세요. 같은 이름의 예전 파일은 새 `SHA256SUMS-0.3.0.txt`와 대조하세요. 2.14.3 실험 패치는 직접 선택해야 합니다. Morphe에서는 미서명으로 내보낸 뒤 Android SDK로 ZIP 정렬과 v1 서명을 진행하세요. 기존 설치를 갱신하려면 같은 서명 키가 필요합니다.
 
-## SHA-256
+[원본 확인과 적용 방법](https://github.com/hegelty/millie-on-kitkat/blob/v0.3.0/revanced/experimental/kitkat2143/bundles/README.md) · [2.4 설치 안내](https://github.com/hegelty/millie-on-kitkat/blob/v0.3.0/README.md)
 
-```text
-1a3b4805eed261bce596521435fb57f5c3461ee8993c8c7358ad34e5c34e6f36  millie-eink-patches-0.3.0.rvp
-cc305f26887d3feed97c856c6b6376b13b60d6cb95d1dc19e8487e81dd0cb307  millie-eink-2.14.3-reader-experiment.rvp
-0e756e4caf9aa737adb4e57ef2f0e979bcdf21f437708e2d48d7a78bcf5af4a7  millie-eink-2.14.3-reader-experiment.mpp
-427bdc4c0f4657611e73bf755359acaf0b74f19227663ba8a548b40ffb928fc7  millie-eink-2.14.3-epub-update.rvp
-8cbed75df6b343a64fbbfbf81715e6ecf4ad45400847edf7a25d34f1379011e7  millie-eink-2.14.3-epub-update.mpp
-```
+## 2.14.3 실험 범위
 
-## 확인된 범위
+- Android 4.4.2 ARMv7용 SQLCipher, Conscrypt, 재서명 호환, VM 안전 모드, AndroidX·Room, 로그인 화면·키 생성, 한글과 표지, EPUB 열람·배치·페이지 전환·파일 캐시 최적화를 포함합니다. 키 실패 진단 화면과 시험 전용 설치 속성은 제외했습니다.
+- **키 보호가 약해집니다.** API 19에서 AndroidKeyStore와 RSA 2048을 사용합니다. 원본의 복호화 전용 용도, 다이제스트와 패딩 제한을 시스템에서 동일하게 강제할 수 없으며 같은 UID의 코드가 키로 서명할 수 있습니다. 시험용 계정을 권장합니다. 로그인·구독·도서 이용 권한이 필요합니다.
+- 검색 WebView의 쿠키 설정을 생략하므로 검색 기능은 제한될 수 있습니다. 카르타 G 실기기와 모바일 Manager의 2.14.3 동작은 확인하지 않았습니다.
 
-- 순정 Android 4.4.2 API 19, ARMv7, 루팅 불필요, 단일 APK 조건에서 기동과 열람을 시험했습니다.
-- 2.4.0.0 Manager 번들은 0.2.7과 `META-INF/MANIFEST.MF`만 다르며 기존 정식 지원 검사 결과를 그대로 적용합니다.
-- 기존 계정 시험판에서 로그인 세션 복원, 서재 진입, 다운로드한 43장 EPUB 열기와 페이지 이동을 확인했습니다.
-- ReVanced·Morphe 결과 네 개는 각 목표 APK와 서명 외 1,363개 항목이 일치했고, API 19 서명·정렬과 재적용 거부를 통과했습니다.
-- 인증·구독·DRM·콘텐츠 접근 권한을 우회하거나 변경하는 패치는 포함하지 않습니다.
+## 검증 결과
 
-## 알려진 제한
+- 2.14.3의 두 입력과 두 패처 조합 모두 서명 외 1,363개 항목이 같은 통합 APK와 일치했습니다. API 19 서명과 정렬, 중복 적용 거부를 검사했습니다.
+- 이번 통합 APK를 빈 API 19 ARMv7 AVD에 새로 설치해 원래 런처로 시작했습니다. 재실행 후 64초간 로그인 화면을 확인했습니다. 합성 로그인 1회에서 앱의 거절 안내와 앱 UID의 TCP 송신 3,304바이트·수신 6,735바이트 증가를 관찰했습니다.
+- 실제 계정 로그인·세션 복원·서재 및 43장 EPUB 열람은 이전 시험판에서 검증했습니다. 카르타 G 사양 AVD의 기존 측정은 서재 탭부터 배치 완료 45.034초, 터치 6회 평균 270.7ms였습니다. 이번 통합 APK에서 실제 계정과 속도는 재검증하지 않았습니다.
 
-- 0.3.0은 2.4.0.0 정식 지원과 2.14.3.0 실험 자산을 한 릴리스에 묶은 것입니다. 2.14.3 실험 자산은 Manager 피드에 포함되지 않습니다.
-- 공식 원본 2.14.3.0에 `reader-experiment`를 적용한 APK는 API 19 로그인 전 키 생성에서 멈춥니다.
-- 기존 계정 시험판은 AndroidKeyStore 키의 시스템 수준 용도 제한이 원본 API 23 구현과 다릅니다.
-- 서재 탭부터 43장 완료 30초, 연속 터치 평균 250ms 목표에는 아직 미달합니다.
-- 카르타 G 실기기, 다른 책, 모바일 ReVanced Manager와 제조사별 Dalvik은 이 릴리스에서 검증하지 않았습니다.
-
-입력 선택과 적용 명령, 2.14.3 측정값은 [실험 README](README.md)와 [번들 안내](bundles/README.md)에 정리했습니다. 2.4.0.0 정식 지원 범위는 [검증 기록](../../VERIFICATION.md)을 따릅니다.
+[실험 기록](https://github.com/hegelty/millie-on-kitkat/blob/v0.3.0/revanced/experimental/kitkat2143/README.md)

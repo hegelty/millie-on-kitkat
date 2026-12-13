@@ -1,5 +1,8 @@
-"""Pin all changed entries of the UI-only profile, independent of ZIP metadata."""
+"""Pin all changed entries of the integrated reader profile, independent of ZIP metadata."""
 from hashlib import sha256
+import gzip
+import struct
+from experimental.kitkat2143.wrapper import m7a_compat
 from zipfile import ZipFile
 
 from build import ROOT, WORK
@@ -11,10 +14,11 @@ TITLE = "Millie KitKat reader experiment"
 STEM = "millie-eink-2.14.3-reader-experiment"
 DELTAS = {"AndroidManifest.xml": "manifest", "assets/epubViewer/dist/app_eink.js": "viewer"}
 EXPECTED = {
+    "assets/m7a": m7a_compat.PATCHED,
     "AndroidManifest.xml": "69a5aa3051d9f573431fffeccea97ad8221b8a213554fe7790d34caf1c324536",
     "assets/epubViewer/dist/app_eink.js": "7550996fffcf0c3d235fa469ed9e8867d33473c4d9556978ead1a64c7bbc564f",
-    "assets/kitkat-androidx.dex": "a49817e5877d695fc10df043a413fbd65c33cb68f4aebac36916f0093b801b86",
-    "classes2.dex": "5c0c92fc292bd95684c8fcd356c3a61e21084deb1ea235b6a5a74de25de5ad8a",
+    "assets/kitkat-androidx.dex": "3cd76e9c24b88e9b17de0d6c3ab791b77553d10d421911c4c5a9c863ac06bea5",
+    "classes2.dex": "01d53ae097d59eb3683ea4b022ca00d66030b74e355067fe15b8f7379a76be46",
     "lib/armeabi-v7a/libconscrypt_jni.so": "ea54515c67cd123fd33d398c036849de9a57e0c148052348e828aed6381d72d0",
     "lib/armeabi-v7a/libdexposed.so": "f57ef334467258dd078929f21d2e618d185b42bb89be5bbd0ae3bd526e58cf97",
     "lib/armeabi-v7a/libsqlcipher.so": NATIVE_FILES["libsqlcipher.so"][1],
@@ -43,6 +47,28 @@ def licenses():
     return files
 
 
+def fixed_size_delta(before, after):
+    """Encode only the differing runs of a pair of pinned, same-length inputs."""
+    if len(before) != len(after) or not 0 < len(before) <= 4 * 1024 * 1024:
+        raise ValueError("Unexpected size for fixed-size delta")
+    data = bytearray(b"MDLT01") + sha256(before).digest() + sha256(after).digest()
+    data += struct.pack(">II", len(before), len(after))
+    start = 0
+    while start < len(before):
+        same = before[start] == after[start]
+        end = start + 1
+        while end < len(before) and (before[end] == after[end]) == same:
+            end += 1
+        if same:
+            data += struct.pack(">BII", 0, start, end - start)
+        else:
+            data += struct.pack(">BI", 1, end - start) + after[start:end]
+        if len(data) > 1024:
+            raise ValueError("Refusing a bulk replacement")
+        start = end
+    return gzip.compress(data + b"\xff", mtime=0)
+
+
 def entries(base, target, make_delta):
     data = licenses()
     properties = []
@@ -58,7 +84,14 @@ def entries(base, target, make_delta):
             result = viewer.read(path)
             if sha256(result).hexdigest() != EXPECTED[path]:
                 raise ValueError(f"Unexpected viewer build: {path}")
-            if path in DELTAS:
+            if path == "assets/m7a":
+                original = source.read(path)
+                if sha256(original).hexdigest() != m7a_compat.ORIGINAL:
+                    raise ValueError("Unexpected original asset")
+                properties += [f"before.{path}={m7a_compat.ORIGINAL}", f"after.{path}={EXPECTED[path]}"]
+                data["epub2143/compat.delta.gz"] = fixed_size_delta(
+                    m7a_compat.decrypt(original)[0], m7a_compat.decrypt(result)[0])
+            elif path in DELTAS:
                 data[f"epub2143/{DELTAS[path]}.delta.gz"] = make_delta(source.read(path), result)
             else:
                 if path in old:

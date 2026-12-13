@@ -5,8 +5,6 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
-private const val limit = 1024 * 1024
-
 // This variant of MDLT01 reads arbitrary entries. The 0.2.7 implementation
 // requires a DEX and links unrelated application-specific patch code.
 internal object Delta {
@@ -21,6 +19,7 @@ internal object Delta {
     }
 
     fun apply(source: ByteArray?, resource: String): ByteArray {
+        val limit = if (resource == "compat") 4 * 1024 * 1024 else 1024 * 1024
         require(source != null && source.size in 1..limit) { "Expected $resource in input" }
         val stream = checkNotNull(javaClass.classLoader!!.getResourceAsStream("epub2143/$resource.delta.gz"))
         DataInputStream(GZIPInputStream(stream)).use { input ->

@@ -24,7 +24,7 @@ Android 4.4 기반 전자책 단말기에서 밀리 e-ink 앱을 사용할 수 �
 
 ### 지원 앱 버전
 
-패치 번들 **0.3.1**은 다음 원본 APK를 정식 지원합니다.
+패치 번들 **0.3.0**은 다음 원본 APK를 정식 지원합니다.
 
 | 앱 버전    | 원본 APK                                                                      | 상태 |
 | ------- | --------------------------------------------------------------------------- | ------ |
@@ -32,9 +32,9 @@ Android 4.4 기반 전자책 단말기에서 밀리 e-ink 앱을 사용할 수 �
 
 2.1.0.0은 공식 지원이 종료됐습니다. 해당 버전을 지원한 마지막 번들은 [0.2.6](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.2.6)입니다.
 
-0.3.1 릴리스에는 위 2.4.0.0 정식 지원의 ReVanced·Morphe 번들과 함께, 2.14.3.0용 실험 패치 자산을 별도 파일로 첨부합니다. 2.14.3 실험 자산은 Manager 피드에 포함되지 않으며 기존 계정 시험판에서만 로그인 이후 열람이 검증됐습니다. [0.3.1 릴리스 안내](revanced/experimental/kitkat2143/RELEASE-0.3.1.md)를 확인한 뒤 사용하세요.
+**2.14.3.0 실험 지원**은 [0.3.0 릴리스](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.3.0)에서 별도로 제공합니다. [공식 2.14.3.0 APK](https://apis.millie.co.kr/v1/download/apk/millie-app-2.14.3.0.apk)에 `reader-experiment.rvp` 또는 `reader-experiment.mpp` 한 개를 적용하면 로그인과 서재, EPUB 최적화가 포함됩니다. API 19의 키 보호 제한과 [적용 방법](revanced/experimental/kitkat2143/bundles/README.md)을 먼저 확인하세요. Manager 피드는 2.4.0.0 전용입니다.
 
-Morphe Desktop 2.6.3을 사용한다면 `millie-eink-patches-0.3.1.mpp`를 선택합니다. 기본값으로 KitKat TLS와 EPUB touch가 모두 활성화됩니다.
+Morphe Desktop 2.6.3을 사용한다면 `millie-eink-patches-0.3.0.mpp`를 선택합니다. 기본값으로 KitKat TLS와 EPUB touch가 모두 활성화됩니다.
 
 ### 휴대폰에서 패치하기
 

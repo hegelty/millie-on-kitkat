@@ -13,7 +13,7 @@ import zipfile
 import build
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.3.1"
+VERSION = "0.3.0"
 DESKTOP = build.TOOLS / "morphe-desktop-2.6.3-all.jar"
 SOURCES = (
     ROOT / "src/main/kotlin/me/crema/patches/MillieCore.kt",

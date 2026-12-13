@@ -20,13 +20,7 @@ def prepare(dest):
             + "    protected abstract boolean install(Context context) throws ReflectiveOperationException;\n\n"
             + base[base.index("    @Override public String getType("):])
 
-    # Existing UI experiments register login and session-cookie hooks in
-    # super.registerHooks(). Omit both their registrations and implementations.
-    ui = source("UiCompatProvider.java", "cf49b50585e64ffea6a934a18a5ac8c6700f2fd501d68bc89dc15ddc6a7f34ed")
-    ui = (ui[:ui.index('        installed |= installIfPresent("login guide"')]
-          + ui[ui.index('        installed |= installIfPresent("version hooks"'):
-               ui.index("    private static void installLoginGuide(")]
-          + ui[ui.index("    private static void installNotification("):])
+    ui = (Path(__file__).parent / "membership/UiCompatProvider.java").read_text(encoding="utf-8")
     dest.mkdir()
     (dest / "LocaleProvider.java").write_text(base, encoding="utf-8")
     (dest / "UiCompatProvider.java").write_text(ui, encoding="utf-8")
