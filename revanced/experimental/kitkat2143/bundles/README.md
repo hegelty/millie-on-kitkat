@@ -5,7 +5,7 @@ ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3에서 각각 시험했다. 대상은 
 | 입력 | 패치 이름 | 범위 |
 | --- | --- | --- |
 | 공식 원본 2.14.3.0 | `Millie KitKat reader experiment` | 최소 API 19, VM 안전 모드, ARMv7 SQLCipher, Conscrypt, Dexposed 기반 UI·AndroidX·Room·한글·표지·EPUB 호환 코드, 뷰어와 드로어블 |
-| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 줄 간격 계산 중 CSS 선택자를 반복해서 읽는 작업을 줄인 `selector` 시험판으로 갱신. 서재 복귀 시 JSON 변환기 준비, 글꼴 준비, 문서별 내장 JSON 변환, 경로 조합과 목차 검색, CSS 규칙 순회, 서체와 문서 요소 목록 복사, 첫 페이지 위치 갱신 최적화 포함. 보조 DEX와 외부 EPUB 스크립트만 변경 |
+| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 미리 준비한 읽기 위치 변환기의 참조를 첫 사용 때 해제하는 `writer` 시험판으로 갱신. 서재 복귀 시 JSON 변환기 준비, 글꼴 준비, 문서별 내장 JSON 변환, 경로 조합과 목차 검색, CSS 규칙 순회와 선택자 읽기, 서체와 문서 요소 목록 복사, 첫 페이지 위치 갱신 최적화 포함. 보조 DEX와 외부 EPUB 스크립트만 변경 |
 
 **공식 원본용 패치는 API 19에서 로그인 전에 종료된다.** 원래 런처, 기본 DEX, 보호 자산, 인증·DRM과 키 정책을 보존한다. API 19에 없는 키 생성 API를 대체하지 않는다. 키 요청·키 실패 진단, 로그인 양식·세션 쿠키 훅도 포함하지 않는다. 기존 시험판용 업데이트는 그 시험판의 환경과 제약을 그대로 물려받는다. 어느 번들로도 공식 원본에서 기존 계정 시험판을 만들 수 없다.
 
@@ -68,8 +68,8 @@ python3 "$dir/bundles/build_bundles.py" --stock "$original" "$viewer" \
 기존 시험판용은 아래 두 로컬 APK가 모두 있을 때만 빌드한다. `classes2.dex`와 `assets/epubViewer/dist/app_eink.js`의 변경분만 포함한다. 보조 DEX 전체를 번들에 복사하지 않는다.
 
 ```bash
-selector=work/revanced/millie-2.14.3.0-carta-g-selector.apk
-python3 "$dir/bundles/build_bundles.py" "$columns" "$selector" \
+writer=work/revanced/millie-2.14.3.0-carta-g-writer.apk
+python3 "$dir/bundles/build_bundles.py" "$columns" "$writer" \
   --morphe "$desktop" --android-tools "$tools"
 ```
 
@@ -134,7 +134,7 @@ python3 "$dir/bundles/verify_output.py" "$input" "$out/$stem-mpp.apk"
 
 ### 기존 시험판에 업데이트 설치
 
-`columns`와 `selector`는 `android:testOnly=true`다. 위 검사에 통과하고 기존 설치와 서명 키가 같은 `epub-update` 결과 하나를 선택한다. 아래 예시는 연결된 시험 기기가 한 대일 때 기존 데이터를 유지하며 설치한다. 서명 불일치 오류가 나면 기존 앱을 삭제하지 말고 서명 키를 확인한다.
+`columns`와 `writer`는 `android:testOnly=true`다. 위 검사에 통과하고 기존 설치와 서명 키가 같은 `epub-update` 결과 하나를 선택한다. 아래 예시는 연결된 시험 기기가 한 대일 때 기존 데이터를 유지하며 설치한다. 서명 불일치 오류가 나면 기존 앱을 삭제하지 말고 서명 키를 확인한다.
 
 ```bash
 adb install -r -t "$out/$stem-rvp.apk"
@@ -144,8 +144,9 @@ adb install -r -t "$out/$stem-rvp.apk"
 
 ## 확인한 범위
 
-* [이번 `selector` 빌드](../README.md#2026-12-13-epub-서재-탭부터-배치-완료와-연속-터치까지)는 확인한 `lineSpacing` 콜백에서 CSS 규칙의 `selectorText`를 한 번만 읽는다. 줄 높이 계산과 스타일 적용은 그대로 두고, 같은 규칙을 다시 처리할 때는 선택자를 새로 읽는다. 직전 `lookup` 시험판과 비교해 보조 DEX만 바뀌었다. 두 CLI 모두 `columns`에 `epub-update`를 적용했다.
-* [직전 `lookup` 빌드](../README.md#2026-12-13-epub-목차의-장-검색과-터치-평균-측정)는 배치 중 목차에서 장을 찾을 때 각 항목의 `href`가 그대로면 `/`로 나눈 두 번째 부분을 재사용한다. 매번 원래 순서로 검색해 처음 일치하는 장을 반환한다. 장 목록이 교체되거나 별도 `find`를 쓰면 기존 검색 함수를 호출한다.
+* [이번 `writer` 빌드](../README.md#2026-12-13-epub-페이지-전환과-읽기-위치-변환기의-수명)는 서재에서 미리 준비한 `PageLocation.getToJson` 변환기를 처음 사용할 때 캐시에서 변환기와 읽기·쓰기 설정에 대한 참조를 지운다. 읽기 위치는 그대로 변환하며, 다음 호출에서는 기존 팩토리가 만든 변환기를 다시 캐시할 수 있다. 직전 `selector` 시험판과 비교해 보조 DEX만 바뀌었다. 두 CLI 모두 `columns`에 `epub-update`를 적용했다.
+* [직전 `selector` 빌드](../README.md#2026-12-13-epub-서재-탭부터-배치-완료와-연속-터치까지)는 확인한 `lineSpacing` 콜백에서 CSS 규칙의 `selectorText`를 한 번만 읽는다. 줄 높이 계산과 스타일 적용은 그대로 두고, 같은 규칙을 다시 처리할 때는 선택자를 새로 읽는다.
+* [이전 `lookup` 빌드](../README.md#2026-12-13-epub-목차의-장-검색과-터치-평균-측정)는 배치 중 목차에서 장을 찾을 때 각 항목의 `href`가 그대로면 `/`로 나눈 두 번째 부분을 재사용한다. 매번 원래 순서로 검색해 처음 일치하는 장을 반환한다. 장 목록이 교체되거나 별도 `find`를 쓰면 기존 검색 함수를 호출한다.
 * [이전 `nodes` 빌드](../README.md#2026-12-13-epub-장별-노드-목록-복사와-문서-전달-전-cpu-시간)는 장을 열 때 이미지, 스크립트, 스타일, 대화상자와 링크를 찾는 `querySelectorAll` 결과를 `scope.nodes`로 복사한다. 원래 순서대로 새 배열을 만들고, 각 요소의 처리와 이미지 대기는 유지한다. 변환 함수를 쓸 수 없거나 `NodeList`에 별도 반복자가 있으면 기존 `Array.from`을 사용한다.
 * [이전 `settle` 빌드](../README.md#2026-12-13-epub-글꼴-전송과-첫-페이지-위치-갱신)는 저장 폭과 고정 행 검사를 통과하고 전체 실측을 마친 뒤 대기 중인 요청이 없을 때만 마지막 일반 위치 갱신 타이머의 대기를 250ms에서 0ms로 바꾼다. 스크롤 대기 시간은 유지한다.
 * [이전 `shelf` 빌드](../README.md#2026-12-13-epub-서재-복귀와-재열기-준비)는 첫 준비 시점을 서재의 `onResume`으로 유지했다. 이전 뷰어의 창이 닫히는 중에도 서재에서 JSON 읽기 네 곳과 쓰기 두 곳에 쓸 변환기를 다시 준비한다.
@@ -158,11 +159,11 @@ adb install -r -t "$out/$stem-rvp.apk"
 * 패치 실행 시 기본 DEX의 SHA-256을 공식 원본에 고정한다. [변경분 판독기](Delta.kt)는 원본과 결과의 길이 및 SHA-256을 모두 확인한다. 출력 APK의 전체 항목은 [독립 비교기](../compare_signing_payload.py)로 다시 검사한다.
 * 다음 EPUB 시험판으로 갱신할 때는 검토한 두 APK의 SHA-256을 [빌더](build_bundles.py)의 `COLUMNS`와 `TARGET`에 순서대로 고정하고, 새 두 경로 및 별도 `--out`으로 다시 실행한다. 두 허용 파일 중 하나만 바뀐 경우도 지원한다. 공식 원본용은 새 UI 전용 빌드의 변경 항목을 검토하고 [목표 해시](stock.py)의 해당 항목만 갱신한다. 두 판의 JS 해시는 공유한다. 기존 시험판 보조 DEX가 바뀔 때만 [결과 검사기](verify_output.py)의 해당 해시를 함께 갱신한다.
 
-### CSS 선택자의 중복 읽기를 줄인 로컬 산출물
+### 읽기 위치 변환기의 수명을 조정한 로컬 산출물
 
 | 파일 | SHA-256 |
 | --- | --- |
-| `millie-eink-2.14.3-reader-experiment.rvp` | `a3b6ae59334616b74b99d44c6859238dd5826290ab30e95556c1472f69f4ecd5` |
-| `millie-eink-2.14.3-reader-experiment.mpp` | `295d6e05c1630ff7575db60b676dc67eb6a7585557690f67b0dd66e8e7fc3459` |
-| `millie-eink-2.14.3-epub-update.rvp` | `cb032bdec4126721cff55969b6a51d64a4d2fd7e6c975805d97d69a2697b2c9e` |
-| `millie-eink-2.14.3-epub-update.mpp` | `d1672e3e65e7372bd10f76fccd389a1cb8ef80b5d4cd96a8502bf8990c2ef7c8` |
+| `millie-eink-2.14.3-reader-experiment.rvp` | `90c15dc71d70513a697e9df279f1017bf985389709f8752f87a3785daf128f8e` |
+| `millie-eink-2.14.3-reader-experiment.mpp` | `bff4fb37b34d899e05e4f76aa82d45c930afb4209771452b3ea763116d96eaa2` |
+| `millie-eink-2.14.3-epub-update.rvp` | `e898c07f73b9ece74c87b24dd5d8b38ec7559550a49e4beb2a18de3bd57e639d` |
+| `millie-eink-2.14.3-epub-update.mpp` | `a02ac467ac262b6ddaacfe1bb80027dffd9880742fef4ac9b95b93c5214cd137` |

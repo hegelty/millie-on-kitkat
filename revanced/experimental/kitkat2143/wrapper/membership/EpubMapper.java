@@ -64,6 +64,7 @@ final class EpubMapper {
     static final class Slot {
         private Object mapper, writerConfig, readerConfig;
         private boolean disabled;
+        private boolean releasePreparedWriter;
 
         void remember(Object value, Method writer, Method reader) {
             if (disabled || mapper != null || value == null) return;
@@ -86,6 +87,18 @@ final class EpubMapper {
             }
             disable();
             return null;
+        }
+
+        // Keep the shelf's page-location writer alive up to the opening
+        // write. Leave this slot in the session so late preparation cannot
+        // replace it. A second write can cache a normal factory result.
+        Object forCall(Method writer, Method reader) {
+            Object instance = reuse(writer, reader);
+            if (releasePreparedWriter) {
+                releasePreparedWriter = false;
+                mapper = writerConfig = readerConfig = null;
+            }
+            return instance;
         }
 
         private void disable() {
@@ -172,7 +185,10 @@ final class EpubMapper {
     // A real call always wins. A late job belongs only to the shelf session
     // that requested it or to the reader that adopted that same session.
     void offer(EpubMapper current, String site, Slot ready) {
-        if (!stopped && current == this && !sites.containsKey(site)) sites.put(site, ready);
+        if (!stopped && current == this && !sites.containsKey(site)) {
+            ready.releasePreparedWriter = "PageLocation.getToJson".equals(site);
+            sites.put(site, ready);
+        }
     }
 
     // Each call site gets a fresh default mapper. The worker builds only
@@ -274,7 +290,7 @@ final class EpubMapper {
                 String name = site(Thread.currentThread().getStackTrace());
                 if (name == null) return;
                 Slot slot = active.slot(name);
-                Object instance = slot.reuse(writer, reader);
+                Object instance = slot.forCall(writer, reader);
                 if (instance != null) param.setResult(instance);
                 else param.setObjectExtra(EXTRA, slot);
             }

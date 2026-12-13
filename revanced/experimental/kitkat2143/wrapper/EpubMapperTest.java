@@ -1,5 +1,6 @@
 package me.hegelty.kitkatwrapper;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 /** Host check. Only android.jar and the experiment's bridge.jar are needed. */
@@ -130,6 +131,68 @@ public final class EpubMapperTest {
         check(restarted.slot("BookToc") == ready);
     }
 
+    private static void preparedPageWriter(Method writer, Method reader) throws ReflectiveOperationException {
+        String site = "PageLocation.getToJson";
+        EpubMapper session = new EpubMapper();
+        EpubMapper.Slot prepared = new EpubMapper.Slot();
+        Mapper initial = new Mapper();
+        prepared.remember(initial, writer, reader);
+        session.offer(session, site, prepared);
+        check(session.slot(site) == prepared);
+        // Validation by the preparation code does not consume the first call.
+        check(prepared.reuse(writer, reader) == initial);
+        check(prepared.forCall(writer, reader) == initial);
+        // Check retention directly, without relying on GC or finalization.
+        for (String name : new String[]{"mapper", "writerConfig", "readerConfig"}) {
+            Field field = EpubMapper.Slot.class.getDeclaredField(name);
+            field.setAccessible(true);
+            check(field.get(prepared) == null);
+        }
+        session.offer(session, site, new EpubMapper.Slot());
+        check(session.slot(site) == prepared);
+        check(prepared.forCall(writer, reader) == null);
+        Mapper ordinary = new Mapper();
+        prepared.remember(ordinary, writer, reader);
+        check(prepared.forCall(writer, reader) == ordinary);
+        check(prepared.forCall(writer, reader) == ordinary);
+
+        // The factory won the race. Neither the normal slot nor the rejected
+        // candidate should acquire the release-on-first-use behavior.
+        EpubMapper late = new EpubMapper();
+        EpubMapper.Slot normal = late.slot(site);
+        normal.remember(ordinary, writer, reader);
+        EpubMapper.Slot rejected = new EpubMapper.Slot();
+        rejected.remember(initial, writer, reader);
+        late.offer(late, site, rejected);
+        check(late.slot(site) == normal);
+        for (int i = 0; i < 2; i++) {
+            check(normal.forCall(writer, reader) == ordinary);
+            check(rejected.forCall(writer, reader) == initial);
+        }
+
+        for (String other : new String[]{"PageLocation", "PreloadData.getToJson", "ContentEvent",
+                "Book", "BookMetadata", "BookToc", "PreloadData"}) {
+            EpubMapper.Slot slot = new EpubMapper.Slot();
+            slot.remember(initial, writer, reader);
+            session.offer(session, other, slot);
+            check(session.slot(other).forCall(writer, reader) == initial);
+            check(slot.forCall(writer, reader) == initial);
+        }
+
+        for (boolean changeWriter : new boolean[]{true, false}) {
+            EpubMapper changed = new EpubMapper();
+            EpubMapper.Slot stale = new EpubMapper.Slot();
+            Mapper instance = new Mapper();
+            stale.remember(instance, writer, reader);
+            changed.offer(changed, site, stale);
+            if (changeWriter) instance.writer = new Object();
+            else instance.reader = new Object();
+            check(stale.forCall(writer, reader) == null);
+            stale.remember(ordinary, writer, reader);
+            check(stale.forCall(writer, reader) == null);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         shelfLifecycle();
         preparation();
@@ -152,6 +215,7 @@ public final class EpubMapperTest {
         check(site(DISPATCH, FACTORY) == null);
         Method writer = Mapper.class.getMethod("getWriter");
         Method reader = Mapper.class.getMethod("getReader");
+        preparedPageWriter(writer, reader);
         for (int mode = 0; mode < 6; mode++) {
             EpubMapper session = new EpubMapper();
             EpubMapper.Slot slot = session.slot("PreloadData");
