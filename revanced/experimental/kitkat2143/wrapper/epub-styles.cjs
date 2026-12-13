@@ -42,7 +42,18 @@ module.exports = function installStyleLoop(viewer, scope) {
   }
   // This function belongs to a single layout pass. Its rule loop runs
   // before the normal style passes and can also mutate the live list.
-  if (scope) scope.snapshot = snapshot;
+  if (scope) {
+    scope.snapshot = snapshot;
+    scope.nodes = function (list) {
+      if (list && Object.prototype.toString.call(list) === "[object NodeList]") {
+        const iterator = typeof Symbol !== "undefined" && Symbol.iterator
+          ? list[Symbol.iterator] : undefined;
+        if ((iterator == null && list["@@iterator"] == null) ||
+            (iterator != null && iterator === Array.prototype.values)) return snapshot(list);
+      }
+      return Array.from(list);
+    };
+  }
   return function restoreStyles() {
     if (viewer[method] !== visit) return;
     if (own) viewer[method] = original;

@@ -20,6 +20,33 @@ async function fixture(t, flag) {
   return methods;
 }
 
+test("keep chapter queries and callbacks with and without the layout helper", async t => {
+  const [original, patched] = await fixture(t, "--nodes-fixture");
+  function visit(source, enabled) {
+    const calls = [], copies = [];
+    const node = {get href() { calls.push("href"); return "local"; }};
+    const xml = {
+      querySelector(tag) { calls.push(tag); return xml; },
+      querySelectorAll(tag) { calls.push(tag); return {0: node, length: 1}; }
+    };
+    const scope = enabled ? {nodes(list) { copies.push(list); return Array.from(list); }} : undefined;
+    const methods = vm.runInNewContext(source, {
+      w: value => value, z: null,
+      r: () => ({mark: fn => fn, wrap: (fn, _, owner) => fn.call(owner, {next: 0})}),
+      cb: element => { assert.equal(element, node); calls.push("link callback"); }
+    });
+    const chapter = {api: {kitkatScope: scope}, xml};
+    for (const method of methods.slice(0, 2)) method.value.call(chapter);
+    return {calls, copies};
+  }
+  const baseline = visit(original, false);
+  assert.deepEqual(visit(patched, false), baseline);
+  const fast = visit(patched, true);
+  assert.deepEqual(fast.calls, baseline.calls);
+  assert.equal(fast.copies.length, 9);
+  assert.equal(fast.copies[7], fast.copies[8]);
+});
+
 test("only shorten a measured non-scroll deadline, keeping the original event and promise", async t => {
   const [before, after] = (await fixture(t, "--schedule-fixture")).map(source =>
     vm.runInNewContext('(' + source + ')', {Date: {now: () => 1000}}));

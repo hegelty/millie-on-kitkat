@@ -135,7 +135,57 @@ public final class EpubLayoutBatchTest {
         }
     }
 
+    private static void chapterLists(boolean printFixture) {
+        String spine = "a._initContainer(e)}),t.next=4,Promise.all(this.spine.map(function(i){return i._init()}));"
+                + "(i=this.spine.items.slice()).sort(comparator),m=Math.min(Math.max(Math.floor(i.length/10),1),5)";
+        String staged = EpubLayoutBatch.rewrite(spine);
+        String query = "Array.from(n.querySelectorAll(";
+        StringBuilder calls = new StringBuilder();
+        for (String tag : new String[]{"\"img\"", "\"script\"", "\"script\"", "\"style\"",
+                "'[role=\"dialog\"]'", "\"img\"", "\"a\""}) {
+            calls.append(query).append(tag).append(")),");
+        }
+        String body = "key:\"_appendContents\",value:(z=w(r().mark(function x(){var h,n,i,b=this;"
+                + "return r().wrap(function(t){for(;;)switch(t.prev=t.next){case 0:for("
+                + "h=this.xml.querySelector(\"head\"),n=this.xml.querySelector(\"body\"),"
+                + calls + "i=0;i<1;i++){}return}},x,this)})))},{";
+        String links = "key:\"_initLinkStyles\",value:function(){var a=this,e=this.xml.querySelector(\"head\");"
+                + "if(e){var $=e.querySelectorAll(\"link\");Array.from($).map(function(t){return t.href}),"
+                + "Array.from($).forEach(cb)}}},{key:\"end\"";
+        String local = "var kkNodes=this.api&&this.api.kitkatScope&&this.api.kitkatScope.nodes;";
+        String fast = body.replace("var h", local + "var h").replace("Array.from", "(kkNodes||Array.from)");
+        String result = EpubLayoutBatch.rewrite(body + links + spine);
+        String expected = fast + links.replace("var a", local + "var a").replace("Array.from", "(kkNodes||Array.from)");
+        if (!result.equals(expected + staged) || EpubLayoutBatch.rewrite(result) != result) {
+            throw new AssertionError("chapter node snapshots");
+        }
+        // A different generator helper should not disable the same DOM queries.
+        String variant = body.replace("r().mark(", "r().m(").replace("r().wrap(", "r().w(");
+        String rewritten = expected.replace("r().mark(", "r().m(").replace("r().wrap(", "r().w(");
+        if (!EpubLayoutBatch.rewrite(variant + links + spine).equals(rewritten + staged)) {
+            throw new AssertionError("chapter generator variant");
+        }
+        if (printFixture) {
+            System.out.println("[{" + body + links + "}]");
+            System.out.println("[{" + result.substring(0, result.length() - staged.length()) + "}]");
+        }
+        for (String other : new String[]{body + body, body + "kkNodes", body.replace("style", "head"),
+                body.replace("b=this", "b=other"), body.replace("this.xml", "other.xml"),
+                body.replace(query, "other("), body.replace("querySelectorAll", "querySelector")}) {
+            if (!EpubLayoutBatch.rewrite(other + links + spine).equals(other + links + staged)) {
+                throw new AssertionError("unknown chapter queries");
+            }
+        }
+        for (String other : new String[]{links + links, links.replace("t.href", "t.src"),
+                links.replace("($).map", "(e).map"), links.replace("link", "style")}) {
+            if (!EpubLayoutBatch.rewrite(body + other + spine).equals(fast + other + staged)) {
+                throw new AssertionError("unknown chapter links");
+            }
+        }
+    }
+
     public static void main(String[] args) {
+        chapterLists(args.length == 1 && "--nodes-fixture".equals(args[0]));
         locationDelay(args.length == 1 && "--schedule-fixture".equals(args[0]));
         families(args.length == 1 && "--family-fixture".equals(args[0]));
         combinedRewrite();

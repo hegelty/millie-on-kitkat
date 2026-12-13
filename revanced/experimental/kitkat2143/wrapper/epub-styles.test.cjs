@@ -30,6 +30,7 @@ test("snapshot scoped rules before deletion and reinsertion, only for a recogniz
   const list = {0: first, 1: second, 2: first, length: 3};
   assert.equal(install({_repeatStyleRules() {}}, scope), undefined);
   assert.equal(scope.snapshot, undefined);
+  assert.equal(scope.nodes, undefined);
   const finish = install(viewer, scope);
   const copy = scope.snapshot(list);
   list[0] = {};
@@ -40,6 +41,58 @@ test("snapshot scoped rules before deletion and reinsertion, only for a recogniz
   assert.equal(copy[1], second);
   assert.equal(copy[2], first);
   assert.deepEqual(scope.snapshot(list), [list[0]]);
+  finish();
+});
+
+test("snapshot live NodeLists into independent arrays with or without the array iterator", () => {
+  const scope = () => {};
+  const finish = install(fixture(), scope);
+  assert.equal(typeof scope.snapshot, "function");
+  const nodes = scope.nodes;
+  for (const iterable of [false, true]) {
+    const list = {[Symbol.toStringTag]: "NodeList", length: 0};
+    if (iterable) list[Symbol.iterator] = Array.prototype[Symbol.iterator];
+    const empty = nodes(list);
+    assert.deepEqual(empty, []);
+    assert.notEqual(empty, nodes(list));
+
+    const a = {}, b = {};
+    Object.assign(list, {0: a, 1: b, 2: a, length: 3});
+    const before = nodes(list), again = nodes(list);
+    assert.ok(Array.isArray(before));
+    assert.notEqual(before, again);
+    again.splice(0, 2);
+    list[0] = b;
+    list.length = 1;
+    assert.equal(before.length, 3);
+    assert.equal(before[0], a);
+    assert.equal(before[1], b);
+    assert.equal(before[2], a);
+    const after = nodes(list);
+    assert.equal(after.length, 1);
+    assert.equal(after[0], b);
+    assert.equal(empty.length, 0);
+  }
+  finish();
+});
+
+test("respect custom iterators on NodeLists and other array-like collections", () => {
+  const scope = () => {};
+  const finish = install(fixture(), scope);
+  const nodes = scope.nodes;
+  for (const brand of ["NodeList", "HTMLCollection"]) {
+    const a = {}, b = {};
+    const list = {
+      [Symbol.toStringTag]: brand, length: 1,
+      get 0() { throw new Error("iterator must take precedence"); },
+      *[Symbol.iterator]() { yield b; yield a; }
+    };
+    const result = nodes(list);
+    assert.ok(Array.isArray(result));
+    assert.equal(result.length, 2);
+    assert.equal(result[0], b);
+    assert.equal(result[1], a);
+  }
   finish();
 });
 

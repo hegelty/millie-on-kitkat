@@ -12,9 +12,9 @@ STEM = "millie-eink-2.14.3-reader-experiment"
 DELTAS = {"AndroidManifest.xml": "manifest", "assets/epubViewer/dist/app_eink.js": "viewer"}
 EXPECTED = {
     "AndroidManifest.xml": "69a5aa3051d9f573431fffeccea97ad8221b8a213554fe7790d34caf1c324536",
-    "assets/epubViewer/dist/app_eink.js": "132e319f40b6f5720bf661b0cffc69878e8c4f901a1312e883baea4ed5c79eeb",
+    "assets/epubViewer/dist/app_eink.js": "329fc68ee03ce7a76616c0123eb133d61580655c6cc96066cf4815a9b2ebb663",
     "assets/kitkat-androidx.dex": "a49817e5877d695fc10df043a413fbd65c33cb68f4aebac36916f0093b801b86",
-    "classes2.dex": "d5fe9e0363fc7203471d4063d4414fb3b9ff5d9c00c93ed42402fdc8b4e3743d",
+    "classes2.dex": "9d1d468169d72290d6704d822850db7cfd6c9b6c40d4e0febe08702d762a28ee",
     "lib/armeabi-v7a/libconscrypt_jni.so": "ea54515c67cd123fd33d398c036849de9a57e0c148052348e828aed6381d72d0",
     "lib/armeabi-v7a/libdexposed.so": "f57ef334467258dd078929f21d2e618d185b42bb89be5bbd0ae3bd526e58cf97",
     "lib/armeabi-v7a/libsqlcipher.so": NATIVE_FILES["libsqlcipher.so"][1],

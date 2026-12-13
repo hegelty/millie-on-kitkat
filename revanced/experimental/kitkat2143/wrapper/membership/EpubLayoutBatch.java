@@ -135,6 +135,7 @@ final class EpubLayoutBatch {
         appendSegments(source, edits);
         snapshotFamilies(source, edits);
         finishLocation(source, edits);
+        snapshotNodes(source, edits);
         Matcher scope = SCOPE.matcher(source);
         if (!scope.find()) return edits.apply(source);
         int at = scope.end();
@@ -266,6 +267,54 @@ final class EpubLayoutBatch {
                 + "||s[Symbol.iterator]!==Set.prototype.values||s.forEach!==Set.prototype.forEach)"
                 + "return Array.from(s);var a=[];s.forEach(function(v){a.push(v)});return a})("
                 + argument + ")");
+    }
+
+    // Keep the chapter's original queries, callbacks and image waits. A
+    // native NodeList can use the same indexed snapshot as the style loop.
+    private static final Pattern NODE_LIST = Pattern.compile(
+            "(Array\\.from)\\([\\w$]+\\.querySelectorAll\\((\"img\"|\"script\"|\"style\"|\"a\"|'\\[role=\"dialog\"\\]')\\)\\)");
+    private static final Pattern LINK_LIST = Pattern.compile(
+            "var ([\\w$]+)=[\\w$]+\\.querySelectorAll\\(\"link\"\\);"
+            + "(Array\\.from)\\(\\1\\)\\.map\\(function\\(([\\w$]+)\\)\\{return \\3\\.href\\}\\),"
+            + "(Array\\.from)\\(\\1\\)\\.forEach\\(");
+
+    private static void snapshotNodes(String source, Edits edits) {
+        String key = "key:\"_appendContents\",value:";
+        int start = source.indexOf(key);
+        if (start < 0 || start != source.lastIndexOf(key) || source.contains("kkNodes")) return;
+        int end = source.indexOf("},{key:", start);
+        if (end < 0 || end - start > 5200) return;
+        // The two readers lower their generators differently. Find the
+        // chapter receiver and its XML lookup, independent of the iterator.
+        int body = source.indexOf("(){var ", start);
+        int head = source.indexOf("=this.xml.querySelector(\"head\")", start);
+        if (body < 0 || head < body || head - body > 160 || head >= end
+                || !source.substring(body, head).contains("=this;return ")) return;
+
+        String[] queries = {"\"img\"", "\"script\"", "\"script\"", "\"style\"",
+                "'[role=\"dialog\"]'", "\"img\"", "\"a\""};
+        int[] sites = new int[queries.length];
+        Matcher call = NODE_LIST.matcher(source).region(head, end);
+        for (int i = 0; i < sites.length; i++) {
+            if (!call.find() || !queries[i].equals(call.group(2))) return;
+            sites[i] = call.start(1);
+        }
+        if (call.find()) return;
+        String local = "var kkNodes=this.api&&this.api.kitkatScope&&this.api.kitkatScope.nodes;";
+        String copy = "(kkNodes||Array.from)";
+        edits.insert(body + "(){".length(), local);
+        for (int at : sites) edits.replace(at, at + "Array.from".length(), copy);
+
+        key = "key:\"_initLinkStyles\",value:function(){";
+        start = source.indexOf(key);
+        if (start < 0 || start != source.lastIndexOf(key)) return;
+        end = source.indexOf("},{key:", start);
+        if (end < 0 || end - start > 700) return;
+        Matcher links = LINK_LIST.matcher(source).region(start, end);
+        if (!links.find()) return;
+        edits.insert(start + key.length(), local);
+        edits.replace(links.start(2), links.end(2), copy);
+        edits.replace(links.start(4), links.end(4), copy);
     }
 
     private static void reuseImage(String source, Edits edits) {
