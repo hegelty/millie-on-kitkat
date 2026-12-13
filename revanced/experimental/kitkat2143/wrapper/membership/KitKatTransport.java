@@ -34,6 +34,7 @@ final class KitKatTransport {
                 }
             }
         });
+        KitKatFileCache.install(loader);
     }
 
     static void install(ClassLoader loader) throws ReflectiveOperationException {

@@ -120,6 +120,7 @@ if [ "$#" -ge 8 ]; then
               "$src/membership/EpubLayoutBatch.java" "$src/membership/EpubMapper.java"
               "$src/../../../runtime/ApkResourceInstaller.java" "$src/../../../runtime/EpubTouchCompat.java"
               "$src/membership/KitKatTransport.java"
+              "$src/membership/KitKatFileCache.java"
               "$src/membership/KitKatGlideResources.java" "$src/membership/KitKatHangul.java")
   fi
   if [[ $7 == --dexposed-key-request ]]; then

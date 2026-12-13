@@ -22,7 +22,7 @@ PATCH = "Millie KitKat EPUB update"
 STEM = "millie-eink-2.14.3-epub-update"
 ENTRIES = {"classes2.dex": "runtime", "assets/epubViewer/dist/app_eink.js": "viewer"}
 COLUMNS = "bd7eb54d8563eea3460aba4fa4289d40d5f9e3f9c27f972c630b697b1e3809f0"
-TARGET = "3936e8bbda8650736480b70f958cdda441d0dfb50d667a9bba3f8c7835a8aed3"
+TARGET = "368b019bb089230601b464f58727e7d4965f195d6581898b33587bec486b1a7b"
 
 
 def check_file(path, expected):
