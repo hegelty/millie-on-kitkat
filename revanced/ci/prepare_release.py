@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+from time import sleep
 from urllib.request import urlopen
 
 REPO = Path(__file__).resolve().parents[2]
@@ -34,17 +35,33 @@ def main():
     output = args.output.resolve()
     if output.exists():
         parser.error("Output APK already exists")
-    with urlopen(FEED, timeout=60) as response:
-        public = json.load(response)
     checkout = json.loads((REPO / "patches.json").read_text())
-    if (public["version"] != checkout["version"] or public["download_url"] != checkout["download_url"]
-            or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", checkout["version"])):
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", checkout["version"]):
+        raise ValueError("Invalid bundle version")
+    # Pages deploys alongside this workflow. Never use the previous release.
+    for attempt in range(7):
+        if attempt:
+            sleep(15)
+        with urlopen(FEED, timeout=60) as response:
+            public = json.load(response)
+        if all(public[key] == checkout[key] for key in ("version", "download_url")):
+            break
+    else:
         raise ValueError("The public feed does not match the expected release")
     bundle = f"millie-eink-patches-{checkout['version']}.rvp"
     dist = REPO / "revanced/dist"
-    digest, name = (dist / "SHA256SUMS").read_text().split()
-    if name != bundle or hashlib.sha256((dist / bundle).read_bytes()).hexdigest() != digest:
-        raise ValueError("Distribution bundle does not match SHA256SUMS")
+    expected = {bundle, bundle.removesuffix(".rvp") + ".mpp"}
+    checksums = {}
+    for line in (dist / "SHA256SUMS").read_text().splitlines():
+        digest, name = line.split()
+        if name not in expected or name in checksums:
+            raise ValueError("Unexpected or duplicate distribution entry")
+        if hashlib.sha256((dist / name).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"Distribution checksum mismatch for {name}")
+        checksums[name] = digest
+    if checksums.keys() != expected:
+        raise ValueError("Missing distribution checksum")
+    digest = checksums[bundle]
     cli = json.loads((REPO / "revanced/tools.lock.json").read_text())[CLI]
     profile = json.loads((REPO / "revanced/compatibility.json").read_text())[args.release]
     with TemporaryDirectory(dir=output.parent) as folder:
