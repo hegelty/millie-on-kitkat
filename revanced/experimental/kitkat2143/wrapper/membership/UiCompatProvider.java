@@ -2,7 +2,12 @@ package me.hegelty.kitkatwrapper;
 
 import android.content.Context;
 import android.app.Activity;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
+import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.util.Log;
 import android.view.View;
 import android.widget.Button;
@@ -40,6 +45,7 @@ public class UiCompatProvider extends UpperLocaleProvider {
         onCreate.setAccessible(true);
         DexposedBridge.hookMethod(onCreate, new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
+                if (param.hasThrowable()) return;
                 Activity screen = (Activity) param.thisObject;
                 for (String name : new String[]{"button_login_guide", "image_login_bottom"}) {
                     int id = screen.getResources().getIdentifier(name, "id", "kr.co.millie.eink");
@@ -55,26 +61,64 @@ public class UiCompatProvider extends UpperLocaleProvider {
                         "textField_login_password", "id", "kr.co.millie.eink");
                 int submit = screen.getResources().getIdentifier(
                         "button_login", "id", "kr.co.millie.eink");
-                for (int id : new int[]{identifier, password}) {
-                    EditText field = id == 0 ? null : screen.findViewById(id);
-                    if (field != null) {
-                        // Tab focus alone does not make an editor touch-focusable on KitKat.
-                        field.setFocusableInTouchMode(true);
-                        field.setTextColor(0xffffffff);
-                        field.setHintTextColor(0xffaaaaaa);
-                        field.setBackgroundColor(0xff202020);
-                        field.invalidate();
-                    }
+                if (identifier == 0 || password == 0 || submit == 0) return;
+                EditText user = screen.findViewById(identifier);
+                EditText secret = screen.findViewById(password);
+                Button button = screen.findViewById(submit);
+                if (user == null || secret == null || button == null) return;
+
+                // The original fixed margins leave the password and submit button under the IME.
+                screen.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                        | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+                float density = screen.getResources().getDisplayMetrics().density;
+                int gap = Math.round(12 * density);
+                int logoId = screen.getResources().getIdentifier("image_login_top", "id", screen.getPackageName());
+                View logo = logoId == 0 ? null : screen.findViewById(logoId);
+                if (logo != null) setTopMargin(logo, gap);
+                setTopMargin(user, gap);
+                if (user.getParent() instanceof View) ((View) user.getParent()).setBackgroundColor(0xffffffff);
+
+                Typeface font = Typeface.DEFAULT;
+                try {
+                    font = Typeface.createFromAsset(screen.getAssets(), "fonts/notokr-regular.ttf");
+                } catch (RuntimeException unavailable) {
+                    Log.w("MillieUiCompat", "Login font unavailable");
                 }
-                Button button = submit == 0 ? null : screen.findViewById(submit);
-                if (button != null) {
-                    button.setTextColor(0xffffffff);
-                    button.setBackgroundColor(0xff404040);
-                    button.invalidate();
-                    Log.i("MillieUiCompat", "Login controls styled on API 19");
+                for (EditText field : new EditText[]{user, secret}) {
+                    field.setFocusableInTouchMode(true);
+                    field.setTypeface(font);
+                    field.setTextColor(0xff000000);
+                    field.setHintTextColor(0xff505050);
+                    StateListDrawable background = new StateListDrawable();
+                    int line = Math.max(1, Math.round(density));
+                    background.addState(new int[]{android.R.attr.state_focused}, outline(2 * line));
+                    background.addState(new int[0], outline(line));
+                    field.setBackground(background);
+                    field.setPadding(gap, 0, gap, 0);
+                    field.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
                 }
+                button.setTypeface(font, Typeface.BOLD);
+                button.setTextColor(0xffffffff);
+                button.setBackgroundColor(0xff101010);
+                button.setPadding(gap, 0, gap, 0);
+                Log.i("MillieUiCompat", "Login controls styled on API 19");
             }
         });
+    }
+
+    private static void setTopMargin(View view, int gap) {
+        if (view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
+            params.topMargin = gap;
+            view.setLayoutParams(params);
+        }
+    }
+
+    private static GradientDrawable outline(int stroke) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(0xffffffff);
+        shape.setStroke(stroke, 0xff101010);
+        return shape;
     }
 
     private static void installSearchWebView(ClassLoader loader) throws ReflectiveOperationException {
