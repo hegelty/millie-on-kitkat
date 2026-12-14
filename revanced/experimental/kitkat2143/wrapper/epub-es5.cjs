@@ -70,7 +70,6 @@ const guarded = adaptBridge(original)
     document.title = "kitkat-epub-load-failed";
     return;
   }
-  document.title = "kitkat-epub-load-ready";
 `);
 const {code} = babel.transformSync(guarded, {
   sourceType: "script", babelrc: false, configFile: false, compact: true, comments: false,

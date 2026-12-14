@@ -300,3 +300,19 @@ test("preserve append errors and cancel measurement when the viewer closes", asy
     assert.equal(finish(), false);
   }
 });
+
+test("the progress counter follows completed renders, including shared promises, not prefetch", async () => {
+  const {viewer, items} = fixture();
+  const finish = schedule(viewer);
+  const counts = [];
+  finish.rendered = (n, total) => counts.push([n, total]);
+  await viewer.kitkatPrepareSpine();
+  assert.deepEqual(counts, [[0, 9]]);
+  const first = items[4]._render(viewer.layout);
+  assert.equal(items[4]._render(viewer.layout), first);
+  await first;
+  assert.deepEqual(counts, [[0, 9], [1, 9]]);
+  await Promise.all(items.filter((_, i) => i !== 4).map(item => item._render(viewer.layout)));
+  assert.equal(finish(), true);
+  assert.deepEqual(counts, Array.from({length: 10}, (_, n) => [n, 9]));
+});

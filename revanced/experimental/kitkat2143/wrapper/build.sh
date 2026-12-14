@@ -116,7 +116,7 @@ if [ "$#" -ge 8 ]; then
   if [[ $7 == --dexposed-key-contract ]]; then sources+=("$src/membership/KeyContractProvider.java" "$src/platformprobe/"*.java); fi
   if [[ $7 == --dexposed-viewer ]]; then sources+=("$src/membership/ViewerCompatProvider.java" "$src/membership/ReaderKeyCompat.java"); fi
   if [[ $use_viewer == true ]]; then
-    sources+=("$src/membership/KitKatDecorContent.java"
+    sources+=("$src/membership/KitKatDecorContent.java" "$src/membership/EpubLoadingView.java"
               "$src/membership/EpubLayoutBatch.java" "$src/membership/EpubMapper.java"
               "$src/../../../runtime/ApkResourceInstaller.java" "$src/../../../runtime/EpubTouchCompat.java"
               "$src/membership/KitKatTransport.java"

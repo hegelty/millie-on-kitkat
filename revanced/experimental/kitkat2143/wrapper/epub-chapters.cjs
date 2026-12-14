@@ -59,6 +59,7 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
     saved = savedSpine && savedSpine(viewer, items, index, waitForImage, warmFonts);
     const starts = [];
     let rendered = 0;
+    if (finish.rendered) finish.rendered(0, items.length);
     let failed = false;
     const restore = [];
     // TOC lookups revisit the same hrefs. Keep only the second path
@@ -157,6 +158,7 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
           return run();
         }).then(value => {
           rendered++;
+          if (finish.rendered) finish.rendered(rendered, items.length);
           if (saved) saved.rendered(rendered === items.length, item);
           reset();
           return value;

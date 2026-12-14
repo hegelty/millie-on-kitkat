@@ -23,7 +23,7 @@ function fixture(length, finish) {
     viewer.locations.index = index;
     events.progress();
   }
-  return {calls, progress, load: events.load, app};
+  return {calls, progress, started: events.started, load: events.load, app};
 }
 
 test("long book delivers first and latest progress, then all updates", () => {
@@ -130,4 +130,65 @@ test("saved page sizes keep the first and final progress plus live updates", () 
   f.load();
   f.progress(44);
   assert.deepEqual(f.calls, [1, 43, "load", 44]);
+});
+
+function trace(run) {
+  const titles = [];
+  global.document = {set title(value) { titles.push(value); }};
+  try { run(titles); } finally { delete global.document; }
+}
+
+test("only rendered chapters advance the strip and only a successful load completes it", () => {
+  trace(titles => {
+    const finish = () => true;
+    finish.hasSavedPlan = () => true;
+    const f = fixture(19, finish);
+    f.app.viewer.options = {href: "private"};
+    finish.rendered(0, 19);
+    finish.rendered(1, 19);
+    assert.deepEqual(titles, ["kitkat-epub-opening", "kitkat-epub-resuming"]);
+    f.started();
+    f.started();
+    f.progress(1);
+    for (let i = 2; i <= 19; i++) {
+      finish.rendered(i, 19);
+      f.progress(i);
+    }
+    assert.deepEqual(titles.slice(2), [
+      ...[1,3,5,7,9,11,13,15,17].map(n => "kitkat-epub-layout-" + n + "-19"),
+      "kitkat-epub-finishing"
+    ]);
+    assert.deepEqual(f.calls, [1]);
+    f.load();
+    finish.rendered(1, 19);
+    f.started();
+    assert.equal(titles.at(-1), "kitkat-epub-load-ready");
+    assert.deepEqual(f.calls, [1, 19, "load"]);
+  });
+});
+
+test("no guessed percentages for an uncounted reader and no success on missing locations", () => {
+  trace(titles => {
+    const f = fixture(4);
+    f.started();
+    f.progress(2);
+    f.app.viewer.locations = null;
+    f.load();
+    assert.deepEqual(titles, ["kitkat-epub-opening", "kitkat-epub-layout", "kitkat-epub-load-failed"]);
+  });
+});
+
+test("incomplete, destroyed and superseded readers cannot signal completion", () => {
+  for (const mode of ["failed", "destroyed", "replaced"]) trace(titles => {
+    const finish = () => mode !== "failed";
+    const f = fixture(9, finish);
+    finish.rendered(0, 9);
+    if (mode === "replaced") f.app.viewer = {};
+    if (mode === "destroyed") f.app.viewer.isDestroy = true;
+    finish.rendered(1, 9);
+    f.started();
+    f.load();
+    assert.equal(titles[1], "kitkat-epub-rendering");
+    assert.equal(titles.at(-1), mode === "failed" ? "kitkat-epub-load-failed" : "kitkat-epub-rendering");
+  });
 });

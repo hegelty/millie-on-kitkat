@@ -14,6 +14,32 @@ module.exports = function bindPagination(app, finishChapters, position) {
   let lastLocation, lastBook;
   let duplicate = false;
 
+  // Reuse the title channel already read by the KitKat loading/error UI.
+  // Never send a book name, location or contents, or request another TOC.
+  let done = 0, total = 0, lastPercent = -10;
+  function status(value) {
+    if (typeof document !== "undefined" && app.viewer === viewer && !viewer.isDestroy) {
+      document.title = "kitkat-epub-" + value;
+    }
+  }
+  status("opening");
+  function progress() {
+    if (!total) return status("layout");
+    // The final render still has to reveal hidden columns and resolve the CFI.
+    if (done === total) return status("finishing");
+    const percent = Math.floor(done * 100 / total);
+    if (percent < lastPercent + 10) return;
+    lastPercent = percent;
+    status("layout-" + done + "-" + total);
+  }
+  if (finishChapters) finishChapters.rendered = (count, length) => {
+    if (!loading || viewer.isDestroy || app.viewer !== viewer) return;
+    done = count;
+    total = length;
+    if (started !== undefined) progress();
+    else if (!done) status(viewer.options && viewer.options.href ? "resuming" : "rendering");
+  };
+
   // Compare the exact serialized arguments already prepared for the bridge.
   // These values belong to this load only. Never log or persist them.
   function changed(location, book) {
@@ -32,7 +58,9 @@ module.exports = function bindPagination(app, finishChapters, position) {
   }
 
   viewer.on("started", function () {
-    if (loading && started === undefined) started = Date.now() - start;
+    if (!loading || started !== undefined || app.viewer !== viewer) return;
+    started = Date.now() - start;
+    progress();
   });
   viewer.on("load", function () {
     if (app.viewer !== viewer) return;
@@ -42,7 +70,7 @@ module.exports = function bindPagination(app, finishChapters, position) {
       failed = true;
       loading = false;
       lastLocation = lastBook = undefined;
-      document.title = "kitkat-epub-load-failed";
+      status("load-failed");
       return;
     }
     loading = false;
@@ -54,6 +82,7 @@ module.exports = function bindPagination(app, finishChapters, position) {
       report();
     }
     app.onLoad();
+    status(viewer.package && viewer.locations ? "load-ready" : "load-failed");
     if (started !== undefined && viewer.package && viewer.locations) {
       // Only counts and elapsed milliseconds. No URL, CFI, title or text.
       console.info("KitKat EPUB layout " + [started, Date.now() - start, reports, bridgeTime].join(" "));

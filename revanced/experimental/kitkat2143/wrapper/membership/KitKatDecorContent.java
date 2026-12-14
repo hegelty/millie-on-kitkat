@@ -1,7 +1,6 @@
 package me.hegelty.kitkatwrapper;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.graphics.drawable.Animatable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
@@ -52,27 +51,11 @@ final class KitKatDecorContent {
                 Activity activity = (Activity) param.thisObject;
                 View decor = activity.getWindow().getDecorView();
                 EpubMapper.attach(decor);
-                decor.post(() -> watchLoadingImage(activity));
-                decor.postDelayed(new Runnable() {
-                    int attempts = 0;
-                    @Override public void run() {
-                        if (activity.isFinishing() || activity.isDestroyed()) return;
-                        WebView viewer = findViewer(decor);
-                        String state = viewer == null ? null : viewer.getTitle();
-                        if ("kitkat-epub-load-ready".equals(state)) return;
-                        if ("kitkat-epub-load-failed".equals(state)) {
-                            Log.w("MillieUiCompat", "EPUB load incomplete");
-                            new AlertDialog.Builder(activity)
-                                    .setTitle("책을 열 수 없습니다")
-                                    .setMessage("본문을 불러오지 못했습니다. 서재에서 다시 시도해 주세요.")
-                                    .setPositiveButton("서재로 돌아가기", (dialog, which) -> activity.finish())
-                                    .setOnCancelListener(dialog -> activity.finish())
-                                    .show();
-                        } else if (++attempts < 90) {
-                            decor.postDelayed(this, 1000);
-                        }
-                    }
-                }, 1000);
+                decor.post(() -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    watchLoadingImage(activity);
+                    EpubLoadingView.attach(activity);
+                });
             }
         });
     }
@@ -98,7 +81,7 @@ final class KitKatDecorContent {
         });
     }
 
-    private static WebView findViewer(View view) {
+    static WebView findViewer(View view) {
         if (view instanceof WebView) return (WebView) view;
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
