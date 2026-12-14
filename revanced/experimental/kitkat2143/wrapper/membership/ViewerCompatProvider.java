@@ -1,6 +1,9 @@
 package me.hegelty.kitkatwrapper;
 
 import android.content.Context;
+import android.view.accessibility.AccessibilityNodeInfo;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import com.taobao.android.dexposed.DexposedBridge;
 import com.taobao.android.dexposed.XC_MethodReplacement;
 import me.crema.millietls.ApkResourceInstaller;
@@ -10,6 +13,8 @@ public final class ViewerCompatProvider extends UiCompatProvider {
     @Override protected boolean registerHooks(Context context, ClassLoader lookup) {
         ApkResourceInstaller.install(context);
         boolean installed = super.registerHooks(context, lookup);
+        installed |= installIfPresent("Collection info", () -> installCollection(lookup, false));
+        installed |= installIfPresent("Collection item info", () -> installCollection(lookup, true));
         installed |= installIfPresent("KitKat decor content", KitKatDecorContent::install);
         installed |= installIfPresent("EPUB full screen", () -> KitKatDecorContent.installViewer(lookup));
         installed |= installIfPresent("EPUB touch", () -> KitKatDecorContent.installTouch(lookup));
@@ -25,5 +30,26 @@ public final class ViewerCompatProvider extends UiCompatProvider {
                         .getDeclaredMethod("hasOverlappingRendering"), XC_MethodReplacement.returnConstant(true)));
         installed |= installIfPresent("AndroidKeyStore", () -> ReaderKeyCompat.install(context, lookup));
         return installed;
+    }
+
+    // API 19 has collection metadata, but the overloads accepting a selection
+    // mode or an item's selected flag were added later. Keep the actual grid.
+    private static void installCollection(ClassLoader loader, boolean item) throws ReflectiveOperationException {
+        Class<?> type = loader.loadClass("androidx.core.view.accessibility.AccessibilityNodeInfoCompat$"
+                + (item ? "CollectionItemInfoCompat" : "CollectionInfoCompat"));
+        Method obtain = item
+                ? type.getDeclaredMethod("obtain", int.class, int.class, int.class, int.class, boolean.class, boolean.class)
+                : type.getDeclaredMethod("obtain", int.class, int.class, boolean.class, int.class);
+        Constructor<?> wrapper = type.getDeclaredConstructor(Object.class);
+        wrapper.setAccessible(true);
+        DexposedBridge.hookMethod(obtain, new XC_MethodReplacement() {
+            @Override protected Object replaceHookedMethod(MethodHookParam param) throws Throwable {
+                Object[] a = param.args;
+                Object info = item ? AccessibilityNodeInfo.CollectionItemInfo.obtain(
+                        (Integer) a[0], (Integer) a[1], (Integer) a[2], (Integer) a[3], (Boolean) a[4])
+                        : AccessibilityNodeInfo.CollectionInfo.obtain((Integer) a[0], (Integer) a[1], (Boolean) a[2]);
+                return wrapper.newInstance(info);
+            }
+        });
     }
 }

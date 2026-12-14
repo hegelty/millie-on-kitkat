@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const babel = require("@babel/core");
 const acorn = require("acorn");
 const crypto = require("node:crypto");
+const position = require("./epub-position.cjs");
 const bindPagination = require("./epub-progress.cjs");
 const bookSerializer = require("./epub-book-json.cjs");
 const scheduleChapters = require("./epub-chapters.cjs");
@@ -42,6 +43,8 @@ function readerBundle(bundle) {
 const original = readerBundle(source.toString("utf8"));
 // The reader fires "load" from finally even when it could not load the
 // container. Do not signal a successful load with a fabricated position.
+const request = 'console.log("setLocation : "+t),';
+if (original.split(request).length !== 2) throw new Error("Unexpected location handler");
 const start = "onLoad:function(){";
 if (original.split(start).length !== 2) throw new Error("Unexpected load handler");
 const loadListener = 'this.viewer.on("load",function(){t.onLoad()})';
@@ -51,8 +54,9 @@ const sendProgress = 'window.native.didLoadToLocation(t,e)';
 for (const listener of [loadListener, progressListener, progressMethod, sendProgress]) {
   if (original.split(listener).length !== 2) throw new Error("Unexpected viewer listener");
 }
-const pagination = `(${bindPagination.toString()})(this, (${scheduleChapters.toString()})(this.viewer, ${savedSpine.toString()}, ${waitForImage.toString()}, ${warmFonts.toString()}, kitkatBridgeJSON.prepare, ${installStyleLoop.toString()}))`;
+const pagination = `(${bindPagination.toString()})(this, (${scheduleChapters.toString()})(this.viewer, ${savedSpine.toString()}, ${waitForImage.toString()}, ${warmFonts.toString()}, kitkatBridgeJSON.prepare, ${installStyleLoop.toString()}), ${position.toString()})`;
 const guarded = adaptBridge(original)
+  .replace(request, '(this.viewer.kitkatRequestedLocation&&this.viewer.kitkatRequestedLocation(t)),')
   .replace(loadListener, () => pagination)
   .replace(progressListener, "")
   .replace(progressMethod, 'onProgress:function(shouldReport){')

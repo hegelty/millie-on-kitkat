@@ -16,9 +16,9 @@ DELTAS = {"AndroidManifest.xml": "manifest", "assets/epubViewer/dist/app_eink.js
 EXPECTED = {
     "assets/m7a": m7a_compat.PATCHED,
     "AndroidManifest.xml": "69a5aa3051d9f573431fffeccea97ad8221b8a213554fe7790d34caf1c324536",
-    "assets/epubViewer/dist/app_eink.js": "7550996fffcf0c3d235fa469ed9e8867d33473c4d9556978ead1a64c7bbc564f",
+    "assets/epubViewer/dist/app_eink.js": "cd11f5fe6fa26f382e2ff9b7db0856676258e21fb1cc8a103153325013e86c1c",
     "assets/kitkat-androidx.dex": "3cd76e9c24b88e9b17de0d6c3ab791b77553d10d421911c4c5a9c863ac06bea5",
-    "classes2.dex": "409df0f1e09675f13afd4dad7791da2c3994a87167b5240873dd9370d49fef5b",
+    "classes2.dex": "fc055f8be8daa5b94a43e5b9b01b6809e8efcc06dbdd07291474c2f50a6b1f28",
     "lib/armeabi-v7a/libconscrypt_jni.so": "ea54515c67cd123fd33d398c036849de9a57e0c148052348e828aed6381d72d0",
     "lib/armeabi-v7a/libdexposed.so": "f57ef334467258dd078929f21d2e618d185b42bb89be5bbd0ae3bd526e58cf97",
     "lib/armeabi-v7a/libsqlcipher.so": NATIVE_FILES["libsqlcipher.so"][1],

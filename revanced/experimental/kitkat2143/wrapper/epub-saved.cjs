@@ -10,7 +10,7 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage, warmF
   const requests = [];
   let plan;
   let closed = false;
-  let resetRow;
+  let resetRow, resizeRow;
   let measuredHeight;
   let flight = 0;
   let timersSkipped = 0, columnsBatched = 0, flushMs = 0;
@@ -66,6 +66,7 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage, warmF
       while (undo.length) undo.pop()();
       resetRow = undefined;
     }
+    resizeRow = () => set(viewport.style, "width", items.reduce((sum, item) => sum + item.width, 0) + "px");
     set(viewport.style, "width", size + "px");
     set(viewport.style, "height", height + "px");
     set(viewport.style, "display", "block");
@@ -240,5 +241,5 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage, warmF
     original.forEach(undo => undo());
     original.clear();
   }
-  return {load, render, rendered, close, active: () => !!plan && valid()};
+  return {load, render, rendered, close, resizeRow: () => resetRow && resizeRow(), active: () => !!plan && valid()};
 };

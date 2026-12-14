@@ -186,6 +186,7 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
     complete = null;
     return ready;
   }
+  finish.resizeRow = () => { if (saved) saved.resizeRow(); };
   finish.hasSavedPlan = () => !!complete && !!saved && saved.active();
   finish.interacting = () => !!complete && Date.now() < quietUntil;
   return finish;

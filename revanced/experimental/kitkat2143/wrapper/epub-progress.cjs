@@ -1,7 +1,8 @@
 // Inlined into _initEvent by epub-es5.cjs. Each progress callback sends the
 // full TOC and metadata across the synchronous KitKat JavaScript bridge.
-module.exports = function bindPagination(app, finishChapters) {
+module.exports = function bindPagination(app, finishChapters, position) {
   const viewer = app.viewer;
+  const settle = position && position(viewer, finishChapters);
   const start = Date.now();
   let started;
   let reports = 0;
@@ -37,6 +38,7 @@ module.exports = function bindPagination(app, finishChapters) {
     if (app.viewer !== viewer) return;
     if (!loading) return;
     if (finishChapters && !finishChapters()) {
+      if (settle) settle(false);
       failed = true;
       loading = false;
       lastLocation = lastBook = undefined;
@@ -46,6 +48,7 @@ module.exports = function bindPagination(app, finishChapters) {
     loading = false;
     lastLocation = lastBook = undefined;
     // A failed container load can also emit "load" from finally.
+    if (settle) settle(!!viewer.package && !!viewer.locations);
     if ((pending || duplicate) && viewer.package && viewer.locations) {
       pending = 0;
       report();
