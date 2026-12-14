@@ -1,23 +1,76 @@
-// Run after the last hidden chapter has been revealed, before reporting the
-// completed layout. No book data or position is persisted outside the reader.
-module.exports = function position(viewer, finish) {
+// Follow the opening character through the provisional layout and recheck
+// it when all chapters are visible. Nothing is persisted outside the reader.
+module.exports = function position(viewer, finish, accelerateTurns) {
   let target = viewer.options && viewer.options.href;
-  let timer, loaded = false;
+  let timer, loaded = false, openingLeft;
+  let undoCheck, anchor;
+  // During pagination a provisional column can start at an earlier character.
+  // Keep the requested character only for that exact chapter and column.
+  function openingCfi() {
+    const l = viewer.locations;
+    if (anchor && l && l.index === anchor.index && l.currentPage === anchor.page &&
+        !viewer.isSettingMode && viewer.layout === anchor.layout && viewer.layout.width === anchor.width &&
+        viewer.scrollLeft() === (anchor.page - 1) * anchor.width) return target;
+  }
+  viewer.kitkatOpeningCfi = openingCfi;
   function stop() {
     if (timer) clearTimeout(timer);
     viewer.off("touchstart", cancel);
+    viewer.off("started", started);
+    if (undoCheck) undoCheck();
+    if (viewer.kitkatOpeningCfi === openingCfi) delete viewer.kitkatOpeningCfi;
     if (viewer.kitkatRequestedLocation === requested) delete viewer.kitkatRequestedLocation;
   }
   function cancel() {
-    target = null;
+    target = anchor = null;
     if (loaded) stop();
   }
   viewer.on("touchstart", cancel);
   function requested(value) {
     if (loaded) cancel();
-    else target = value;
+    else { anchor = null; target = value; }
   }
   viewer.kitkatRequestedLocation = requested;
+
+  function resolve(items, width) {
+    anchor = null;
+    if (typeof target !== "string" || !viewer.epubCfi || !viewer.epubCfi.isCfiStr(target)) return;
+    try {
+      const index = viewer.epubCfi.parse(target).chapterIndex;
+      const item = items[index];
+      if (!item || !item.load || !item.DOM.html.offsetWidth) return;
+      const page = viewer.getPage(target);
+      const start = item.DOM.html.offsetLeft;
+      if (page > 0 && (page - 1) * width >= start && page * width <= start + item.width) {
+        anchor = {index, page, width, layout: viewer.layout};
+        return page;
+      }
+    } catch (_) { /* An invalid or not yet rendered range is not a page. */ }
+  }
+
+  // The first render can use fallback glyphs with the previous install's
+  // column counts. Track the saved character while other chapters load.
+  function started() {
+    const {layout, spine, epubDocument: doc} = viewer;
+    if (!target || loaded || !viewer.isSaved || !layout || !layout.isPageMode || layout.isFixed ||
+        layout.divisor !== 1 || !layout.width || !spine || !doc || !doc.defaultView ||
+        doc.defaultView.getComputedStyle(viewer.DOM.viewport).direction !== "ltr") return;
+    const width = layout.width, height = layout.height;
+    let attempts = 0;
+    let previous;
+    function follow() {
+      if (!target || loaded || viewer.isSettingMode || viewer.isDestroy || viewer.spine !== spine ||
+          viewer.layout !== layout || layout.width !== width || layout.height !== height ||
+          !layout.isPageMode || layout.divisor !== 1) return;
+      if (previous !== undefined && viewer.scrollLeft() !== previous) return cancel();
+      const page = resolve(spine.items, width);
+      if (page && (page - 1) * width !== viewer.scrollLeft()) viewer.scrollTo((page - 1) * width);
+      previous = viewer.scrollLeft();
+      if (++attempts < 6) timer = setTimeout(follow, 500 * attempts);
+    }
+    timer = setTimeout(follow, 250);
+  }
+  viewer.on("started", started);
 
   function trailingPage(item, width, doc, size) {
     // KitKat's column layout can count a trailing clear/empty block as a
@@ -31,16 +84,23 @@ module.exports = function position(viewer, finish) {
     if (body.scrollWidth <= boundary || body.scrollWidth > size) return false;
     const range = doc.createRange();
     const left = html.getBoundingClientRect().left;
-    // A final text node in the last column proves it is not blank without
-    // collecting every rectangle of a long text chapter.
+    // Trailing whitespace and empty blocks are common. Look behind them
+    // before asking WebKit to materialize every rectangle in the chapter.
     let last = contents.lastChild;
-    while (last && last.lastChild) last = last.lastChild;
-    if (last && last.nodeType === 3) {
-      range.selectNodeContents(last);
-      // Empty trailing whitespace returns (0,0,0,0). For a chapter to
-      // the left of the screen, that zero is *not* a content coordinate.
-      const box = range.getBoundingClientRect();
-      if (box.width && box.height && box.right - left > boundary) return false;
+    for (let steps = 0; last && steps < 24; steps++) {
+      if (last.lastChild) {
+        last = last.lastChild;
+        continue;
+      }
+      if (last.nodeType === 3 && /\S/.test(last.nodeValue)) {
+        range.selectNodeContents(last);
+        const box = range.getBoundingClientRect();
+        if (box.width && box.height && box.right - left > boundary) return false;
+        if (box.width && box.height) break;
+      }
+      while (last && last !== contents && !last.previousSibling) last = last.parentNode;
+      if (!last || last === contents) break;
+      last = last.previousSibling;
     }
     range.selectNodeContents(contents);
     const boxes = range.getClientRects();
@@ -56,6 +116,8 @@ module.exports = function position(viewer, finish) {
 
   function complete(ok) {
     loaded = true;
+    if (timer) clearTimeout(timer);
+    viewer.off("started", started);
     const {layout, spine, locations, epubDocument: doc} = viewer;
     if (!ok || !layout || !layout.isPageMode || layout.isFixed || layout.divisor !== 1 ||
         !layout.width || !spine || !locations || viewer.isSettingMode || !doc ||
@@ -66,6 +128,12 @@ module.exports = function position(viewer, finish) {
     const items = spine.items;
     if (!Array.isArray(items) || !items.every(item => item && item.DOM && item.load &&
         item.width > 0 && item.width % width === 0 && typeof item.setWidth === "function")) return stop();
+    function active() {
+      return !viewer.isDestroy && !viewer.isSettingMode && viewer.layout === layout &&
+        viewer.locations === locations && viewer.spine === spine && layout.isPageMode &&
+        !layout.isFixed && layout.divisor === 1 && layout.width === width && layout.height === height;
+    }
+    if (accelerateTurns) accelerateTurns(viewer, doc, active);
     // The scroll handler measures again after fonts and images arrive.
     // Apply the same correction to those reads. Don't retain a fixed width.
     for (const item of items) {
@@ -110,15 +178,7 @@ module.exports = function position(viewer, finish) {
       }
       // The opening CFI was resolved before all fonts and preceding columns
       // were available. Only accept it inside the chapter it actually names.
-      if (typeof target === "string" && viewer.epubCfi.isCfiStr(target)) {
-        try {
-          const parsed = viewer.epubCfi.parse(target);
-          const item = items[parsed.chapterIndex];
-          const resolved = viewer.getPage(target);
-          if (item && resolved > 0 && (resolved - 1) * width >= item.DOM.html.offsetLeft &&
-              resolved * width <= item.DOM.html.offsetLeft + item.width) page = resolved;
-        } catch (_) { /* Keep the current column if the supplied range is invalid. */ }
-      }
+      page = resolve(items, width) || page;
       if (!changed && (page - 1) * width === current) return;
       viewer.scrollTo((page - 1) * width);
       viewer.forceUpdate();
@@ -129,13 +189,30 @@ module.exports = function position(viewer, finish) {
     // character even after load. Bound retries and never rewind user input.
     if (!target || typeof window === "undefined") return stop();
     let tries = 0;
-    let left = viewer.scrollLeft();
+    openingLeft = viewer.scrollLeft();
+    // check() can shift the scroll offset itself when a font changes.
+    // Treat only motion inside that call as automatic. An unrelated move
+    // (including a hardware key) still terminates the opening correction.
+    const check = viewer.check;
+    if (typeof check === "function") {
+      const own = Object.prototype.hasOwnProperty.call(viewer, "check");
+      function measure() {
+        const automatic = active() && viewer.scrollLeft() === openingLeft;
+        const result = check.apply(this, arguments);
+        if (automatic && active()) openingLeft = viewer.scrollLeft();
+        return result;
+      }
+      viewer.check = measure;
+      undoCheck = () => {
+        if (viewer.check !== measure) return;
+        if (own) viewer.check = check;
+        else delete viewer.check;
+      };
+    }
     function retry() {
-      if (!target || viewer.isDestroy || viewer.isSettingMode || viewer.layout !== layout ||
-          viewer.locations !== locations || viewer.spine !== spine || !layout.isPageMode ||
-          layout.width !== width || layout.height !== height || viewer.scrollLeft() !== left) return stop();
+      if (!target || !active() || viewer.scrollLeft() !== openingLeft) return stop();
       align();
-      left = viewer.scrollLeft();
+      openingLeft = viewer.scrollLeft();
       if (++tries === 3) stop();
       else timer = setTimeout(retry, 1500 * tries);
     }

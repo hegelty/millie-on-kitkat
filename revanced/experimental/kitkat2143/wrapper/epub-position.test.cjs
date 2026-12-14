@@ -142,3 +142,93 @@ test("empty trailing text at viewport zero is not content in an offscreen chapte
   assert.equal(items[0].width, 536);
   assert.equal(items[0]._getTextWidth(viewer.layout), 536);
 });
+
+test("skip a full chapter range when text before trailing whitespace proves the last column is occupied", () => {
+  const {viewer, items, settle} = fixture();
+  const contents = items[1].DOM.contents;
+  const text = {nodeType: 3, nodeValue: "a"};
+  const paragraph = {lastChild: text, parentNode: contents};
+  text.parentNode = paragraph;
+  const empty = {previousSibling: paragraph};
+  contents.lastChild = {nodeType: 3, nodeValue: "\n", previousSibling: empty};
+  const create = viewer.epubDocument.createRange;
+  viewer.epubDocument.createRange = () => {
+    const range = create();
+    const select = range.selectNodeContents;
+    range.selectNodeContents = function (node) {
+      assert.notEqual(node, contents);
+      select.call(this, node);
+    };
+    range.getBoundingClientRect = function () {
+      assert.equal(this.node, text);
+      return {right: items[1].DOM.html.getBoundingClientRect().left + 900, width: 12, height: 15};
+    };
+    return range;
+  };
+  settle(true);
+  assert.equal(items[1]._getTextWidth(viewer.layout), 1018);
+});
+
+function clock() {
+  const timers = new Map();
+  const install = require("node:vm").runInNewContext("(" + position.toString() + ")", {
+    window: {},
+    setTimeout(f) { timers.set(1, f); return 1; },
+    clearTimeout(id) { timers.delete(id); }
+  });
+  const f = fixture();
+  f.viewer.isSaved = true;
+  f.settle = install(f.viewer, {});
+  f.step = () => {
+    const fn = timers.get(1);
+    timers.clear();
+    if (fn) fn();
+  };
+  return f;
+}
+
+test("follow the requested character during cached pagination until a direct tap", () => {
+  const {viewer, events, step, settle} = clock();
+  viewer.getPage = () => 3;
+  events.started();
+  step();
+  assert.equal(viewer.scrollLeft(), 1072);
+  events.touchstart();
+  viewer.scrollTo(0);
+  step();
+  settle(true);
+  assert.equal(viewer.scrollLeft(), 0);
+});
+
+test("repair a late automatic scroll without rewinding a later key turn", () => {
+  const {viewer, step, settle} = clock();
+  const check = viewer.check = () => viewer.scrollTo(0);
+  settle(true);
+  viewer.check();
+  viewer.getPage = () => 3;
+  step();
+  assert.equal(viewer.scrollLeft(), 1072);
+  viewer.scrollTo(536);
+  viewer.check();
+  step();
+  assert.equal(viewer.scrollLeft(), 0);
+  assert.equal(viewer.check, check);
+});
+
+test("preserve the opening character only on its verified provisional page", () => {
+  const {viewer, events, step, settle} = clock();
+  viewer.getPage = () => 3;
+  events.started();
+  step();
+  Object.assign(viewer.locations, {currentPage: 3, index: 1});
+  assert.equal(viewer.kitkatOpeningCfi(), "saved");
+  viewer.locations.index = 0;
+  assert.equal(viewer.kitkatOpeningCfi(), undefined);
+  viewer.locations.index = 1;
+  viewer.scrollTo(0);
+  assert.equal(viewer.kitkatOpeningCfi(), undefined);
+  step();
+  settle(true);
+  assert.equal(viewer.scrollLeft(), 0);
+  assert.equal(viewer.kitkatOpeningCfi, undefined);
+});
