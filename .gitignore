@@ -3,6 +3,7 @@
 !/.gitignore
 !/.github/
 !/README.md
+!/CONTRIBUTING.md
 !/CHANGELOG.md
 !/patches.json
 !/docs/
