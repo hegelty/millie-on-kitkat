@@ -1,7 +1,7 @@
 // KitKat first discovers some local typefaces when the buffered chapters
 // become visible. Ask the same document's text engine to measure a constant
 // sample while the remaining chapters are loading. Do not insert DOM text.
-module.exports = function warmFonts(viewer, doc) {
+module.exports = function warmFonts(viewer, doc, opening) {
   if (!viewer.url || viewer.options.fontFamily || !doc || !doc.body || !doc.styleSheets) return;
   try {
     const base = doc.createElement("a");
@@ -39,10 +39,62 @@ module.exports = function warmFonts(viewer, doc) {
     canvas.width = canvas.height = 1;
     const context = canvas.getContext("2d");
     if (!context) return;
+    // The measured row already has the book's scoped styles. Give the
+    // font inherited by its opening container the first request, then let
+    // the existing width probes discover all other local faces together.
+    let primary;
+    const contents = opening && opening.DOM && opening.DOM.contents;
+    if (selected.length > 2 && contents && viewer.epubDocument === doc &&
+        viewer.layout && viewer.layout.width > 0 && opening.width >= 16 * viewer.layout.width &&
+        viewer.spine && viewer.spine.items && viewer.spine.items.length >= 18 &&
+        typeof setTimeout === "function" && doc.defaultView) {
+      try {
+        const style = doc.defaultView.getComputedStyle(contents);
+        const name = key(style.fontFamily.split(",")[0]);
+        primary = faces.get(name);
+        if (!used.has(name)) primary = null;
+      } catch (_) { /* Unavailable style. Warm the whole set. */ }
+    }
     for (const family of selected) {
+      if (primary && family !== primary) continue;
       context.font = "16px " + family;
       context.measureText("가A");
     }
+    // Chromium on API 19 has no FontFaceSet.ready. Request a small
+    // mixed-script run while XML is in flight, then revisit unresolved
+    // families only. Never hold up the first display or final pagination.
+    if (viewer.epubDocument !== doc || typeof setTimeout !== "function") return;
+    const deadline = Date.now() + 16000;
+    function ready(family) {
+      const font = "18px " + family;
+      context.font = font + ", monospace";
+      const a = context.measureText("가A1234구글.-신문").width;
+      context.font = font + ", serif";
+      const b = context.measureText("가A1234구글.-신문").width;
+      return !(a >= 0 && b >= 0) || a === b;
+    }
+    let probes = 0;
+    function revisit() {
+      if (viewer.isDestroy || viewer.isLoad || viewer.epubDocument !== doc ||
+          viewer.isSettingMode || viewer.options.fontFamily || Date.now() >= deadline) return;
+      try {
+        for (let i = selected.length - 1; i >= 0; --i) {
+          if (ready(selected[i])) selected.splice(i, 1);
+        }
+        if (selected.length && ++probes < 12) setTimeout(revisit, 420);
+      } catch (_) {
+        // A detached canvas cannot delay the normal reader.
+      }
+    }
+    // Give the inherited face a head start. Only the full saved row can
+    // ask whether the opening face still has different fallback widths.
+    setTimeout(revisit, primary ? 1240 : 20);
+    if (!primary) return;
+    return function pending() {
+      if (viewer.isLoad || viewer.options.fontFamily || selected.indexOf(primary) < 0 ||
+          viewer.epubDocument !== doc || Date.now() >= deadline) return false;
+      try { return !ready(primary); } catch (_) { return false; }
+    };
   } catch (_) {
     // Inaccessible CSSOM, a missing canvas, or an unsupported font descriptor.
     // The normal reader still discovers the fonts during layout.

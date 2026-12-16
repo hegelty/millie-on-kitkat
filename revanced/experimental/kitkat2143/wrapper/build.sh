@@ -162,6 +162,14 @@ if [ "$#" -ge 8 ]; then
       additions+=("--epub-drawables" "$hook/viewer.apk")
       if [[ $7 == --dexposed-viewer || ${MILLIE_EPUB_ES5:-0} == 1 ]]; then
         unzip -p "$apk" assets/epubViewer/dist/app_eink.js | node "$src/epub-es5.cjs" > "$hook/app_eink.js"
+        if [[ $7 == --dexposed-viewer ]]; then
+          unzip -p "$apk" assets/epubViewer/dist/eink_epubjs.js > "$hook/eink_epubjs.js"
+          javac --release 8 -cp "$hook/classes" -d "$work/host" "$src/PrecompileViewer.java"
+          java -cp "$work/host:$hook/classes" me.hegelty.kitkatwrapper.PrecompileViewer \
+            "$hook/eink_epubjs.js" "$hook/app_eink.js"
+          node -e 'require("acorn").parse(require("fs").readFileSync(process.argv[1], "utf8"), {ecmaVersion: 5})' "$hook/app_eink.js"
+          additions+=("--epub-marker" "$hook/eink_epubjs.js")
+        fi
         additions+=("--epub-js" "$hook/app_eink.js")
       fi
     fi

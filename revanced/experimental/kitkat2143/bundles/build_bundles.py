@@ -3,6 +3,7 @@
 import argparse
 import gzip
 from hashlib import sha256
+from io import BytesIO
 import os
 from pathlib import Path
 import secrets
@@ -18,9 +19,14 @@ from build import CLI, TOOLS, WORK, download_tools, java, write_zip
 from experimental.kitkat2143.compare_signing_payload import compare, payload
 from experimental.kitkat2143.morphe.build_bundle import DESKTOP_SHA256
 
+if __package__:
+    from . import stock
+else:
+    import stock
+
 PATCH = "Millie KitKat EPUB update"
 STEM = "millie-eink-2.14.3-epub-update"
-ENTRIES = {"AndroidManifest.xml": "manifest", "classes2.dex": "runtime", "assets/epubViewer/dist/app_eink.js": "viewer"}
+ENTRIES = {**stock.DELTAS, "classes2.dex": "runtime"}
 COLUMNS = "bd7eb54d8563eea3460aba4fa4289d40d5f9e3f9c27f972c630b697b1e3809f0"
 
 
@@ -35,7 +41,7 @@ def check_file(path, expected):
 
 def make_delta(before, after, block=4):
     """Encode MDLT01 with unaligned matches so shifted JS and DEX stay in the input."""
-    if not before or not after or max(len(before), len(after)) > 1024 * 1024:
+    if not before or not after or max(len(before), len(after)) > stock.ENTRY_LIMIT:
         raise ValueError("Unexpected entry size")
     offsets = {before[i:i + block]: i for i in range(len(before) - block + 1)}
     data = bytearray(b"MDLT01") + sha256(before).digest() + sha256(after).digest()
@@ -64,9 +70,46 @@ def make_delta(before, after, block=4):
     return gzip.compress(data + b"\xff", mtime=0)
 
 
+def apply_delta(source, delta):
+    """Replay a regular MDLT01 entry with the same bounds and hashes as Delta.kt."""
+    if not source or len(source) > stock.ENTRY_LIMIT:
+        raise ValueError("Unexpected entry size")
+    with gzip.GzipFile(fileobj=BytesIO(delta)) as stream:
+        def read(size):
+            data = stream.read(size)
+            if len(data) != size:
+                raise ValueError("Truncated delta")
+            return data
+
+        if read(6) != b"MDLT01" or read(32) != sha256(source).digest():
+            raise ValueError("Unexpected delta or already updated input")
+        expected = read(32)
+        before, after = struct.unpack(">II", read(8))
+        if before != len(source) or not 1 <= after <= stock.ENTRY_LIMIT:
+            raise ValueError("Unexpected delta sizes")
+        result = bytearray()
+        while (op := read(1)[0]) != 255:
+            if op not in (0, 1):
+                raise ValueError("Invalid delta operation")
+            offset = int.from_bytes(read(4), "big") if op == 0 else 0
+            size = int.from_bytes(read(4), "big")
+            if not 0 < size <= after - len(result) or (op == 0 and offset + size > before):
+                raise ValueError("Invalid delta range")
+            result += source[offset:offset + size] if op == 0 else read(size)
+        if stream.read(1) or len(result) != after or sha256(result).digest() != expected:
+            raise ValueError("Invalid delta output")
+        return bytes(result)
+
+
+def apply_deltas(read, files, entries):
+    """Stage the regular deltas in stock.DELTAS or ENTRIES before any writes."""
+    inputs = stock.delta_inputs(read, entries)
+    return {path: apply_delta(inputs[path], files[f"epub2143/{key}.delta.gz"])
+            for path, key in entries.items()}
+
+
 def updates(base, target):
     check_file(base, COLUMNS)
-    import stock
     with ZipFile(base) as a, ZipFile(target) as b:
         names = payload(a)
         if len(names) != 1363 or names != payload(b):
@@ -74,7 +117,8 @@ def updates(base, target):
         changed = {name for name in names if a.read(name) != b.read(name)}
         if changed != ENTRIES.keys() or any(sha256(b.read(name)).hexdigest() != stock.EXPECTED[name] for name in changed):
             raise ValueError(f"Unexpected change set: {sorted(changed)}")
-        return {f"epub2143/{key}.delta.gz": make_delta(a.read(name), b.read(name), 12 if key == "viewer" else 4)
+        inputs = stock.delta_inputs(a.read, ENTRIES)
+        return {f"epub2143/{key}.delta.gz": make_delta(inputs[name], b.read(name), 12 if key == "viewer" else 4)
                 for name, key in ENTRIES.items()}
 
 
@@ -171,7 +215,6 @@ def main():
     out = args.out.resolve()
     base, target = args.base.resolve(), args.target.resolve()
     if args.stock:
-        import stock
         check_file(base, stock.ORIGINAL)
         entries = stock.entries(base, target, make_delta)
         profile, title, stem = "Stock", stock.TITLE, stock.STEM

@@ -1,6 +1,9 @@
 package me.hegelty.kitkatwrapper;
 
 import android.app.Activity;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.graphics.Bitmap;
 import android.graphics.drawable.Animatable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
@@ -21,7 +24,7 @@ import java.lang.reflect.Field;
 final class KitKatDecorContent {
     static void installTouch(ClassLoader loader) throws ReflectiveOperationException {
         Class<?> type = loader.loadClass("kr.co.millie.core.epubbase.EPubWebView");
-        // Both bundled and downloaded readers arrive inline in the base page.
+        // The bundled reader has only a timeout marker in the base page.
         DexposedBridge.hookMethod(WebView.class.getDeclaredMethod("loadDataWithBaseURL",
                 String.class, String.class, String.class, String.class, String.class), new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
@@ -31,7 +34,7 @@ final class KitKatDecorContent {
                         ViewConfiguration.getLongPressTimeout(), EpubTouchCompat::rewrite);
                 if (result != script) {
                     param.args[1] = result;
-                    Log.i("MillieUiCompat", "EPUB temporary focus removed");
+                    Log.i("MillieUiCompat", "EPUB touch settings applied");
                 }
             }
         });
@@ -41,6 +44,7 @@ final class KitKatDecorContent {
     // when AndroidX dispatches hardware keys in immersive mode on API 19.
     static void installViewer(ClassLoader loader) throws ReflectiveOperationException {
         Class<?> viewer = loader.loadClass("kr.co.millie.eink.epub.EPubViewActivity");
+        installLoadingFrame(loader, viewer);
         DexposedBridge.hookMethod(viewer.getDeclaredMethod("onCreate", Bundle.class), new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 ((Activity) param.thisObject).requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -58,6 +62,46 @@ final class KitKatDecorContent {
                 });
             }
         });
+    }
+
+    // The e-ink reader already stops this decorative GIF at its first draw.
+    // Use the prepared frame for this exact empty loading slot. This
+    // leaves visibility and the progress text with the original binding.
+    private static void installLoadingFrame(ClassLoader loader, Class<?> viewer) {
+        if (android.os.Build.VERSION.SDK_INT != 19) return;
+        try {
+            Class<?> adapters = loader.loadClass("kr.co.millie.eink.basekit.BindingAdapters");
+            DexposedBridge.hookMethod(adapters.getDeclaredMethod("loadGifRes", ImageView.class, int.class),
+                    new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    ImageView image = (ImageView) param.args[0];
+                    if (image == null || image.getDrawable() != null || !(image.getParent() instanceof ViewGroup)) return;
+                    ViewGroup parent = (ViewGroup) image.getParent();
+                    Context owner = image.getContext();
+                    for (int i = 0; i < 8 && owner instanceof ContextWrapper &&
+                            !(owner instanceof Activity); i++) {
+                        owner = ((ContextWrapper) owner).getBaseContext();
+                    }
+                    if (!viewer.isInstance(owner) || parent.getChildAt(0) != image) return;
+                    if (!(param.args[1] instanceof Integer)) return;
+                    int id = (int) param.args[1];
+                    android.content.res.Resources res = image.getResources();
+                    try {
+                        String pkg = owner.getPackageName();
+                        if (id == 0 || id != res.getIdentifier("progress_loading", "raw", pkg) ||
+                                parent.getId() <= 0 || parent.getId() != res.getIdentifier("bookshelf_loading", "id", pkg)) return;
+                        Bitmap frame = EpubMapper.takeLoadingFrame(id);
+                        if (frame == null) return;
+                        image.setImageBitmap(frame);
+                        param.setResult(null);
+                    } catch (RuntimeException ignored) {
+                        // Keep the app's loader and the pre-draw animation stop.
+                    }
+                }
+            });
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            // Optional on variants with a different binding adapter.
+        }
     }
 
     // The e-ink reader has a separate loading message. Keep the decorative
