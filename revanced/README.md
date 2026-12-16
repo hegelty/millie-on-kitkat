@@ -97,7 +97,7 @@ python3 revanced/make_delta.py original.dex modified.dex output.delta.gz
 
 ## 원격 패치 소스 배포
 
-공개 저장소 `hegelty/millie-on-kitkat`의 기본 브랜치는 `dev`입니다. [개발 및 병합 절차](../CONTRIBUTING.md)에 따라 릴리즈할 때만 `main`에 반영합니다. GitHub Pages는 `main`의 `/docs`를 게시하며, 사용자 지정 도메인은 `millie.hegelty.me`입니다. `docs/CNAME`과 `.nojekyll`을 함께 유지합니다.
+공개 저장소 `hegelty/millie-on-kitkat`의 기본 브랜치는 `main`입니다. 개발 작업은 `dev`에 병합합니다. [개발 및 병합 절차](../CONTRIBUTING.md)에 따라 릴리즈할 때만 `main`에 반영합니다. GitHub Pages는 `main`의 `/docs`를 게시하며, 사용자 지정 도메인은 `millie.hegelty.me`입니다. `docs/CNAME`과 `.nojekyll`을 함께 유지합니다.
 
 Manager에는 `https://millie.hegelty.me/patches.json`을 등록합니다. 번들 파일은 계속 GitHub Raw에서 받으며, APK는 배포하지 않습니다. 기존 루트의 `patches.json` 주소도 다운로드 호환성을 위해 유지합니다.
 
