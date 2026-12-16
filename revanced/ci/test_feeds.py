@@ -67,6 +67,24 @@ class Channels(unittest.TestCase):
         self.assertFalse((self.site / "patches-bundle.json").exists())
         self.assertEqual([row["version"] for row in self.read("v5/patches/history")], ["0.3.0", "0.2.7"])
 
+    def test_morphe_only_update(self):
+        override = {"version": "0.3.2", "description": "Reader", "created_at": "2026-12-16T00:00:00"}
+        metadata = json.loads(self.dev["patches.json"])
+        self.dev["patches.json"] = json.dumps(dict(metadata, morphe=override)).encode()
+        with self.assertRaises(ValueError):  # Old MPP still in checksums
+            feeds.publish(release("0.2.7"), self.site)
+        dist = "revanced/dist/"
+        self.dev[dist + "millie-eink-patches-0.3.2.mpp"] = self.dev.pop(dist + "millie-eink-patches-0.3.0.mpp")
+        sums = dist + "SHA256SUMS"
+        self.dev[sums] = self.dev[sums].replace(b"0.3.0.mpp", b"0.3.2.mpp")
+        feeds.publish(release("0.2.7"), self.site)
+        dev = self.read("dev/patches.json")
+        self.assertNotIn("morphe", dev)
+        self.assertEqual(dev["version"], "0.3.0")
+        bundle = self.read("dev/patches-bundle.json")
+        self.assertTrue(bundle.pop("download_url").endswith("/dev/revanced/dist/millie-eink-patches-0.3.2.mpp"))
+        self.assertEqual(bundle, override)
+
     def test_release_promotion_keeps_dev_url_and_one_history_entry(self):
         index = self.site / "index.html"
         index.write_text('<p id="morphe-stable">pending</p>')

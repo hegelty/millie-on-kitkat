@@ -34,7 +34,7 @@ Android 4.4 기반 전자책 단말기에서 밀리 e-ink 앱을 사용할 수 �
 
 2.1.0.0은 공식 지원이 종료됐습니다. 해당 버전을 지원한 마지막 번들은 [0.2.6](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.2.6)입니다.
 
-**2.14.3.0 실험 지원**은 [0.3.0 프리릴리즈](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.3.0)에서 별도로 제공합니다. [공식 2.14.3.0 APK](https://apis.millie.co.kr/v1/download/apk/millie-app-2.14.3.0.apk)에 `reader-experiment.rvp` 또는 `reader-experiment.mpp` 한 개를 적용하면 로그인과 서재, EPUB 최적화가 포함됩니다. API 19의 키 보호 제한과 [적용 방법](revanced/experimental/kitkat2143/bundles/README.md)을 먼저 확인하세요. Manager 피드는 2.4.0.0 전용입니다.
+**2.14.3.0 실험 지원**은 [0.3.0 프리릴리즈](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.3.0)에서 별도로 제공합니다. [공식 2.14.3.0 APK](https://apis.millie.co.kr/v1/download/apk/millie-app-2.14.3.0.apk)에 `reader-experiment.rvp` 또는 `reader-experiment.mpp` 한 개를 적용하면 로그인과 서재, EPUB 최적화가 포함됩니다. API 19의 키 보호 제한과 [적용 방법](revanced/experimental/kitkat2143/bundles/README.md)을 먼저 확인하세요. Morphe 개발판에서는 아래 소스로도 적용할 수 있습니다.
 
 Morphe Desktop 2.6.3에서 0.3.0 프리릴리즈를 사용한다면 `millie-eink-patches-0.3.0.mpp`를 선택합니다. 기본값으로 KitKat TLS와 EPUB touch가 모두 활성화됩니다.
 
@@ -46,10 +46,12 @@ ReVanced Manager에서 최신 정식 릴리즈를 받으려면 다음 주소를 
 https://millie.hegelty.me/patches.json
 ```
 
-개발판을 사용하려면 아래에서 해당 앱의 주소 하나를 등록하세요. 두 주소 모두 `dev` 브랜치의 최신 **2.4.0.0용** 번들을 제공합니다.
+개발판을 사용하려면 아래에서 해당 앱의 주소 하나를 등록하세요. 두 주소 모두 `dev` 브랜치의 최신 번들을 제공합니다.
 
-- ReVanced Manager 개발판 — <https://millie.hegelty.me/dev/patches.json>
-- Morphe Manager 개발판 — <https://millie.hegelty.me/dev/patches-bundle.json>
+- ReVanced Manager 개발판 (2.4.0.0) — <https://millie.hegelty.me/dev/patches.json>
+- Morphe Manager 개발판 (2.4.0.0 및 2.14.3.0 실험판) — <https://millie.hegelty.me/dev/patches-bundle.json>
+
+Morphe에서 **2.14.3.0**을 사용하려면 소스를 새로고침한 뒤 공식 원본 APK를 선택하고 기본으로 꺼진 `Millie KitKat reader experiment` 하나만 켜세요. 이미 패치한 APK에는 다시 적용할 수 없습니다. API 19에서는 키 보호에 제한이 있어 시험용 계정을 권장합니다.
 
 Morphe 정식 소스는 `.mpp`가 포함된 첫 정식 릴리즈부터 [패치 소스 안내](https://millie.hegelty.me/)에 표시됩니다.
 

@@ -10,7 +10,7 @@ import sys
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from generate_site import REPO, channel, morphe_feed
+from generate_site import REPO, channel
 
 
 def read_ref(ref, path):
@@ -24,14 +24,14 @@ def load_channel(name):
         ref = "refs/tags/" + name
     else:
         raise ValueError(f"Unexpected channel or release tag: {name}")
-    feed, history = channel(json.loads(read_ref(ref, "patches.json")),
+    feed, history, morphe = channel(json.loads(read_ref(ref, "patches.json")),
                             read_ref(ref, "CHANGELOG.md").decode(), name)
     bundle = feed["download_url"].rsplit("/", 1)[1]
     checksums = {}
     entries = read_ref(ref, "revanced/dist/SHA256SUMS").decode().splitlines()
     for row in entries:
         digest, file = row.split()
-        if file not in (bundle, bundle.removesuffix(".rvp") + ".mpp") or file in checksums:
+        if file not in (bundle, morphe["download_url"].rsplit("/", 1)[1]) or file in checksums:
             raise ValueError(f"Unexpected or duplicate distribution entry: {file}")
         data = read_ref(ref, "revanced/dist/" + file)
         if hashlib.sha256(data).hexdigest() != digest:
@@ -43,7 +43,7 @@ def load_channel(name):
         checksums[file] = digest
     if bundle not in checksums or (name == "dev" and len(checksums) != 2):
         raise ValueError(f"Missing bundle checksum for {name}")
-    return feed, history, checksums
+    return feed, history, checksums, morphe
 
 
 def stable_channel(tag):
@@ -56,11 +56,11 @@ def publish(release, target):
     if release["prerelease"] or release["draft"]:
         raise ValueError("Stable feeds require a published, non-prerelease release")
     tag = release["tag_name"]
-    stable, releases, checksums = stable_channel(tag)
+    stable, releases, checksums, morphe = stable_channel(tag)
     assets = {asset["name"] for asset in release["assets"]}
     if stable["download_url"].split("/")[-1] not in assets:
         raise ValueError(f"Missing ReVanced release asset for {tag}")
-    dev, changes, _ = load_channel("dev")
+    dev, changes, _, dev_morphe = load_channel("dev")
     # Manager uses the host's history endpoint for both source URLs.
     by_version = {row["version"]: row for row in releases}
     by_version.update({row["version"]: row for row in changes})
@@ -68,10 +68,9 @@ def publish(release, target):
     outputs = {
         "patches.json": stable,
         "dev/patches.json": dev,
-        "dev/patches-bundle.json": morphe_feed(dev),
+        "dev/patches-bundle.json": dev_morphe,
         "v5/patches/history": [by_version[v] for v in versions],
     }
-    morphe = morphe_feed(stable)
     mpp = morphe["download_url"].split("/")[-1]
     if mpp in assets and mpp in checksums:
         outputs["patches-bundle.json"] = morphe
@@ -89,7 +88,7 @@ def publish(release, target):
         dest = target / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Stable {tag}, dev {dev['version']}")
+    print(f"Stable {tag}, dev ReVanced {dev['version']}, Morphe {dev_morphe['version']}")
 
 
 if __name__ == "__main__":
