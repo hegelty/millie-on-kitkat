@@ -80,7 +80,7 @@ def result(entries, marker, pid, *, collect_gc=False):
     raise RuntimeError("Missing layout record")
 
 
-def measure(device, tap, timeout, *, collect_gc=False):
+def measure(device, tap, timeout, *, collect_gc=False, pointer=None):
     pid = process_id(device)
     if not pid:
         raise RuntimeError("App is not running")
@@ -96,12 +96,16 @@ def measure(device, tap, timeout, *, collect_gc=False):
     with subprocess.Popen(command, stdout=subprocess.PIPE, bufsize=0) as proc:
         try:
             start = time.monotonic()
-            device.shell("input", "tap", *map(str, tap))
-            # This includes starting the shell input tool and waiting for
-            # its return. Input delivery can precede the return, so never
-            # subtract it from either the screen or the layout benchmark.
+            if pointer is None:
+                device.shell("input", "tap", *map(str, tap))
+            else:
+                pointer(*tap)
+            # Delivery can precede the input tool's return. Include the
+            # whole command for both ADB and the dedicated X11 display.
             tap_command = time.monotonic() - start
             metrics = result(lines(proc.stdout, start + timeout), marker.encode(), pid, collect_gc=collect_gc)
+            if pointer is not None:
+                metrics["cover"] = "pointer"
             metrics["tap_command_ms"] = round(tap_command * 1000)
             metrics["tap_to_log_ms"] = round((time.monotonic() - start) * 1000)
         finally:
