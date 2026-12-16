@@ -40,7 +40,7 @@ def main():
     if not tag:
         with urlopen("https://api.github.com/repos/hegelty/millie-on-kitkat/releases/latest", timeout=60) as r:
             tag = json.load(r)["tag_name"]
-    checkout, _, checksums = stable_channel(tag)
+    checkout, _, checksums, _ = stable_channel(tag)
     # Pages deploys alongside this workflow. Never use the previous release.
     for attempt in range(7):
         if attempt:

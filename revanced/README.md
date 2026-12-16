@@ -104,7 +104,7 @@ python3 revanced/make_delta.py original.dex modified.dex output.delta.gz
 | ReVanced Manager | `/patches.json` | `/dev/patches.json` |
 | Morphe Manager | `/patches-bundle.json` | `/dev/patches-bundle.json` |
 
-정식판은 GitHub의 `releases/latest`가 반환한 태그에서 버전과 해시를 읽고 해당 릴리즈 첨부 파일을 가리킵니다. 정식 Morphe 주소는 같은 릴리즈와 체크섬 목록에 `.mpp`가 있어야 게시합니다. 개발판은 `origin/dev`의 버전과 번들을 사용합니다. 두 Manager 모두 2.4.0.0용이며 2.14.3 실험판은 별도로 제공합니다.
+정식판은 GitHub의 `releases/latest`가 반환한 태그에서 버전과 해시를 읽고 해당 릴리즈 첨부 파일을 가리킵니다. 정식 Morphe 주소는 같은 릴리즈와 체크섬 목록에 `.mpp`가 있어야 게시합니다. 개발판은 `origin/dev`의 버전과 번들을 사용합니다. Morphe 개발판에서는 2.4.0.0과 2.14.3.0 실험 패치를 함께 제공합니다. `patches.json`의 선택 항목 `morphe`로 번들 버전과 날짜, 설명을 따로 지정할 수 있습니다.
 
 [ReVanced Manager의 변경 이력 구현](https://github.com/ReVanced/revanced-manager/blob/v2.6.0/app/src/main/java/app/revanced/manager/domain/repository/ChangelogsRepository.kt)은 도메인에서 `/v5/patches/history`를 읽습니다. 두 소스는 이 경로를 공유합니다. [Morphe Manager](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patch-sources.md)에는 JSON 주소를 등록합니다. Android에서는 번들 안에 `classes.dex`가 필요합니다.
 

@@ -45,18 +45,28 @@ def channel(metadata, changelog, ref, version=None):
         url = f"https://{PROJECT}/releases/download/{ref}/{bundle}"
     else:
         raise ValueError("The release tag must match the bundle version")
-    return dict(metadata, description=latest["description"], download_url=url), history
+    feed = dict(metadata, description=latest["description"], download_url=url)
+    override = feed.pop("morphe", None)
+    return feed, history, morphe_feed(feed, override)
 
 
-def morphe_feed(feed):
-    return dict(feed, download_url=feed["download_url"].removesuffix(".rvp") + ".mpp")
+def morphe_feed(feed, override=None):
+    # Build the URL ourselves even when dev updates only the Morphe bundle.
+    if override is None:
+        return dict(feed, download_url=feed["download_url"].removesuffix(".rvp") + ".mpp")
+    if (set(override) != {"version", "created_at", "description"}
+            or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", override["version"])):
+        raise ValueError("Invalid Morphe metadata")
+    datetime.fromisoformat(override["created_at"])
+    base = feed["download_url"].rsplit("/", 1)[0]
+    return dict(override, download_url=f"{base}/millie-eink-patches-{override['version']}.mpp")
 
 
 def generate(repo=REPO, version=None, check=False):
     # A local development build must never promote itself to stable.
-    feed, history = channel(json.loads((repo / "patches.json").read_text(encoding="utf-8")),
+    feed, history, morphe = channel(json.loads((repo / "patches.json").read_text(encoding="utf-8")),
                             (repo / "CHANGELOG.md").read_text(encoding="utf-8"), "dev", version)
-    outputs = {"docs/dev/patches.json": feed, "docs/dev/patches-bundle.json": morphe_feed(feed),
+    outputs = {"docs/dev/patches.json": feed, "docs/dev/patches-bundle.json": morphe,
                "docs/v5/patches/history": history}
     for name, data in outputs.items():
         path = repo / name
