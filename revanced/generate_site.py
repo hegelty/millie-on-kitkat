@@ -8,10 +8,11 @@ import re
 from urllib.parse import urljoin
 
 REPO = Path(__file__).resolve().parent.parent
-BLOB_ROOT = "https://github.com/hegelty/millie-on-kitkat/blob/main/"
+PROJECT = "github.com/hegelty/millie-on-kitkat"
+BLOB_ROOT = f"https://{PROJECT}/blob/"
 
 
-def parse_history(markdown):
+def parse_history(markdown, ref="dev"):
     headings = list(re.finditer(r"^## (\d+\.\d+\.\d+) \((\d{4}-\d{2}-\d{2})\)[ \t]*$", markdown, re.M))
     history = []
     for index, heading in enumerate(headings):
@@ -20,7 +21,7 @@ def parse_history(markdown):
         end = headings[index + 1].start() if index + 1 < len(headings) else len(markdown)
         body = markdown[heading.end():end].strip()
         # Manager renders Markdown outside the repository, so relative links need a base URL.
-        body = re.sub(r"\]\(([^)]+)\)", lambda match: "](" + urljoin(BLOB_ROOT, match[1]) + ")", body)
+        body = re.sub(r"\]\(([^)]+)\)", lambda match: "](" + urljoin(BLOB_ROOT + ref + "/", match[1]) + ")", body)
         if not body:
             raise ValueError(f"Empty changelog for {version}")
         history.append({"version": version, "created_at": created_at, "description": body})
@@ -30,15 +31,33 @@ def parse_history(markdown):
     return history
 
 
-def generate(repo=REPO, version=None, check=False):
-    feed = json.loads((repo / "patches.json").read_text(encoding="utf-8"))
-    history = parse_history((repo / "CHANGELOG.md").read_text(encoding="utf-8"))
-    if history[0]["version"] != feed["version"] or (version and version != feed["version"]):
+def channel(metadata, changelog, ref, version=None):
+    history = parse_history(changelog, ref)
+    latest = history[0]
+    if latest["version"] != metadata["version"] or (version and version != metadata["version"]):
         raise ValueError("Bundle, feed and latest changelog versions must match")
-    if history[0]["created_at"][:10] != feed["created_at"][:10]:
+    if latest["created_at"][:10] != metadata["created_at"][:10]:
         raise ValueError("Feed and latest changelog dates must match")
-    feed["description"] = history[0]["description"]
-    outputs = {"docs/patches.json": feed, "docs/v5/patches/history": history}
+    bundle = f"millie-eink-patches-{latest['version']}.rvp"
+    if ref == "dev":
+        url = f"https://raw.githubusercontent.com/hegelty/millie-on-kitkat/dev/revanced/dist/{bundle}"
+    elif ref == "v" + latest["version"]:
+        url = f"https://{PROJECT}/releases/download/{ref}/{bundle}"
+    else:
+        raise ValueError("The release tag must match the bundle version")
+    return dict(metadata, description=latest["description"], download_url=url), history
+
+
+def morphe_feed(feed):
+    return dict(feed, download_url=feed["download_url"].removesuffix(".rvp") + ".mpp")
+
+
+def generate(repo=REPO, version=None, check=False):
+    # A local development build must never promote itself to stable.
+    feed, history = channel(json.loads((repo / "patches.json").read_text(encoding="utf-8")),
+                            (repo / "CHANGELOG.md").read_text(encoding="utf-8"), "dev", version)
+    outputs = {"docs/dev/patches.json": feed, "docs/dev/patches-bundle.json": morphe_feed(feed),
+               "docs/v5/patches/history": history}
     for name, data in outputs.items():
         path = repo / name
         content = json.dumps(data, ensure_ascii=False, indent=2) + "\n"

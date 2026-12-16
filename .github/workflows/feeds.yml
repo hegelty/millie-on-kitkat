@@ -1,0 +1,29 @@
+name: Check Manager feeds
+
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - 'docs/**'
+      - 'patches.json'
+      - 'CHANGELOG.md'
+      - 'revanced/dist/**'
+      - 'revanced/generate_site.py'
+      - 'revanced/ci/*feeds*.py'
+      - '.github/workflows/feeds.yml'
+      - '.github/workflows/pages.yml'
+  release:
+    types: [published, edited, released, unpublished, deleted]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - run: python3 -m unittest discover -s revanced/ci -p test_feeds.py

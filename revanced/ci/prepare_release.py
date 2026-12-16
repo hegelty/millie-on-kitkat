@@ -4,13 +4,14 @@ import argparse
 import hashlib
 import json
 import os
-import re
 from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from time import sleep
 from urllib.request import urlopen
+
+from publish_feeds import stable_channel
 
 REPO = Path(__file__).resolve().parents[2]
 FEED = "https://millie.hegelty.me/patches.json"
@@ -35,9 +36,9 @@ def main():
     output = args.output.resolve()
     if output.exists():
         parser.error("Output APK already exists")
-    checkout = json.loads((REPO / "patches.json").read_text())
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", checkout["version"]):
-        raise ValueError("Invalid bundle version")
+    with urlopen("https://api.github.com/repos/hegelty/millie-on-kitkat/releases/latest", timeout=60) as r:
+        tag = json.load(r)["tag_name"]
+    checkout, _, checksums = stable_channel(tag)
     # Pages deploys alongside this workflow. Never use the previous release.
     for attempt in range(7):
         if attempt:
@@ -49,26 +50,13 @@ def main():
     else:
         raise ValueError("The public feed does not match the expected release")
     bundle = f"millie-eink-patches-{checkout['version']}.rvp"
-    dist = REPO / "revanced/dist"
-    expected = {bundle, bundle.removesuffix(".rvp") + ".mpp"}
-    checksums = {}
-    for line in (dist / "SHA256SUMS").read_text().splitlines():
-        digest, name = line.split()
-        if name not in expected or name in checksums:
-            raise ValueError("Unexpected or duplicate distribution entry")
-        if hashlib.sha256((dist / name).read_bytes()).hexdigest() != digest:
-            raise ValueError(f"Distribution checksum mismatch for {name}")
-        checksums[name] = digest
-    if checksums.keys() != expected:
-        raise ValueError("Missing distribution checksum")
-    digest = checksums[bundle]
     cli = json.loads((REPO / "revanced/tools.lock.json").read_text())[CLI]
     profile = json.loads((REPO / "revanced/compatibility.json").read_text())[args.release]
     with TemporaryDirectory(dir=output.parent) as folder:
         work = Path(folder)
         original = work / "original.apk"
         patched = work / "patched.apk"
-        download(public["download_url"], work / bundle, digest)
+        download(public["download_url"], work / bundle, checksums[bundle])
         download(cli["url"], work / CLI, cli["sha256"])
         url = f"https://apis.millie.co.kr/v1/download/apk/millie-app-{args.release}.apk"
         download(url, original, profile["sha256"])
