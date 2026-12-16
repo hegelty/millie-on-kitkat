@@ -1,0 +1,52 @@
+name: Publish Manager feeds
+
+on:
+  # The Pages environment accepts deployments from main. Only run main's
+  # publisher, even when a dev push or a release tag triggered the check.
+  workflow_run:
+    workflows: [Check Manager feeds]
+    types: [completed]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manager-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assemble the latest published release and dev feeds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp -R docs "$RUNNER_TEMP/site"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | python3 revanced/ci/publish_feeds.py "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: ${{ runner.temp }}/site
+          include-hidden-files: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
