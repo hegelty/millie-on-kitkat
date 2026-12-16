@@ -232,3 +232,100 @@ test("preserve the opening character only on its verified provisional page", () 
   assert.equal(viewer.scrollLeft(), 0);
   assert.equal(viewer.kitkatOpeningCfi, undefined);
 });
+
+test("the opening lookup can reuse chapter nodes before load and stays scoped to one frame", () => {
+  const {viewer, events} = fixture();
+  const timers = [];
+  const install = require("node:vm").runInNewContext("(" + position.toString() + ")", {
+    window: {}, setTimeout(fn) { timers.push(fn); return timers.length; }, clearTimeout() {}
+  });
+  viewer.isSaved = true;
+  const states = [];
+  const settle = install(viewer, {}, (owner, doc, enabled) => {
+    assert.equal(owner, viewer);
+    assert.equal(doc, viewer.epubDocument);
+    states.push(enabled);
+  });
+  events.started();
+  assert.equal(states.length, 1);
+  assert.equal(states[0](), true);
+  viewer.isSaved = false;
+  assert.equal(states[0](), false);
+  viewer.isSaved = true;
+  settle(true);
+  delete viewer.isSaved;
+  assert.equal(states.length, 1);
+  assert.equal(states[0](), true);
+  viewer.epubDocument = {...viewer.epubDocument};
+  assert.equal(states[0](), false);
+});
+
+test("a measured opening shares one search through started and load", () => {
+  const {viewer, events} = fixture();
+  const enabled = [];
+  function finish() {}
+  const settle = position(viewer, finish, (_, doc, active) => enabled.push(active));
+  finish.beforeOpening();
+  assert.equal(enabled.length, 0);
+  viewer.isSaved = true;
+  viewer.isSettingMode = true;
+  finish.beforeOpening();
+  assert.equal(enabled.length, 0);
+  viewer.isSettingMode = false;
+  finish.beforeOpening();
+  assert.equal(enabled.length, 1);
+  assert.ok(enabled[0]());
+  events.started();
+  settle(true);
+  assert.equal(finish.beforeOpening, undefined);
+  assert.equal(enabled.length, 1);
+  assert.ok(enabled[0]());
+  viewer.layout.width++;
+  assert.equal(enabled[0](), false);
+});
+
+test("a failed or incomplete load deactivates the opening search", () => {
+  for (const fail of [true, false]) {
+    const {viewer, events} = fixture();
+    viewer.isSaved = true;
+    let active;
+    const settle = position(viewer, {}, (v, doc, enabled) => { active = enabled; });
+    events.started();
+    assert.ok(active());
+    if (!fail) viewer.spine.items[0].load = false;
+    settle(!fail);
+    assert.equal(active(), false);
+  }
+});
+
+test("a resize during loading reuses the observer with the final dimensions", () => {
+  const {viewer, items} = fixture();
+  const root = items[0].DOM.contents;
+  function finish() {}
+  viewer.isSaved = true;
+  viewer.layout.height = 724;
+  viewer.epubCfi.getChildNodes = () => [];
+  viewer.epubDocument.defaultView.MutationObserver = class {
+    observe() {}
+    disconnect() {}
+    takeRecords() { return []; }
+  };
+  const settle = position(viewer, finish, require("./epub-turn.cjs"));
+  finish.beforeOpening();
+  let calls = 0;
+  const read = () => viewer.locations.kitkatBlocks(root, () => { calls++; return [root]; });
+  read();
+  read();
+  assert.equal(calls, 1);
+  viewer.layout.height = 700;
+  read();
+  read();
+  assert.equal(calls, 3);
+  settle(true);
+  read();
+  read();
+  assert.equal(calls, 3);
+  viewer.layout.height = 699;
+  read();
+  assert.equal(calls, 4);
+});

@@ -10,13 +10,14 @@ args = sys.argv[1:]
 sqlcipher = None
 drawables = {}
 viewer_script = None
+viewer_marker = None
 native_entries = []
 asset_entries = []
 plain = []
 index = 0
 while index < len(args):
     flag = args[index]
-    if flag in ("--native", "--asset", "--sqlcipher", "--epub-drawables", "--epub-js"):
+    if flag in ("--native", "--asset", "--sqlcipher", "--epub-drawables", "--epub-js", "--epub-marker"):
         path = Path(args[index + 1])
         if flag == "--native":
             native_entries.append((path.name, path))
@@ -24,6 +25,8 @@ while index < len(args):
             asset_entries.append((path.name, path))
         elif flag == "--epub-js":
             viewer_script = path.read_bytes()
+        elif flag == "--epub-marker":
+            viewer_marker = path.read_bytes()
         elif flag == "--epub-drawables":
             with ZipFile(path) as shapes:
                 drawables["res/-k.xml"] = shapes.read("res/drawable/ic_theme.xml")
@@ -38,6 +41,8 @@ while index < len(args):
         index += 1
 
 source, dest, manifest, dex, *positional = map(Path, plain)
+if viewer_marker is not None and (not viewer_marker or not viewer_script):
+    raise ValueError("EPUB marker requires the precompiled viewer")
 if positional:
     native_entries.append(("libdexposed.so", positional[0]))
 if len(positional) >= 2:
@@ -66,6 +71,8 @@ with ZipFile(source) as src, ZipFile(dest, "w") as out:
             data = drawables[entry.filename]
         if viewer_script and entry.filename == "assets/epubViewer/dist/app_eink.js":
             data = viewer_script
+        if viewer_marker and entry.filename == "assets/epubViewer/dist/eink_epubjs.js":
+            data = viewer_marker
         if sqlcipher is not None and entry.filename == "lib/armeabi-v7a/libsqlcipher.so":
             data = sqlcipher.read_bytes()
         out.writestr(copy.copy(entry), data)

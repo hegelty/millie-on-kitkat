@@ -46,3 +46,20 @@ test("reject missing, repeated and already adapted handlers", () => {
     assert.throws(() => adaptBridge(input), /Unexpected EPUB bridge/);
   }
 });
+
+test("reuse only the built-in reader's complete bridge prerequisites", () => {
+  const prepared = adaptBridge.prepared.toString();
+  function run(bundled, remove = "") {
+    return vm.runInNewContext(remove + ";(" + prepared + ")(bundled)", {bundled});
+  }
+  assert.equal(run(true), true);
+  assert.equal(run(false), false);
+  for (const api of ["Map", "Map.prototype.get", "Set", "Set.prototype.has", "Symbol",
+    "Promise", "Promise.allSettled", "Promise.prototype.finally", "Number.isInteger",
+    "Object.assign", "Object.getOwnPropertySymbols", "Array.from", "Array.prototype.find",
+    "Array.prototype.includes", "String.prototype.startsWith", "String.prototype.endsWith",
+    "String.prototype.includes"]) {
+    assert.equal(run(true, api + " = undefined"), false, api);
+  }
+  assert.equal(run(true, "WeakMap = WeakSet = Object.entries = Number.isFinite = undefined"), true);
+});

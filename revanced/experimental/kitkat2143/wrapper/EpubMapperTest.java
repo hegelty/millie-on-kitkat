@@ -34,30 +34,51 @@ public final class EpubMapperTest {
     }
 
     private static void preparation() {
-        EpubMapper session = new EpubMapper();
-        EpubMapper.Slot book = session.slot("Book");
-        check(!session.requestTouch(session.slot("PreloadData")));
-        check(session.requestTouch(book));
-        check(!session.requestTouch(book));
-        EpubMapper.Slot ready = new EpubMapper.Slot();
-        session.offerTouch(session, ready);
-        check(session.slot("ContentEvent") == ready);
+        // A missing or early progress title must not make the actual
+        // event wait for preparation or allow it to replace a real slot.
+        for (boolean earlyTitle : new boolean[]{false, true}) {
+            EpubMapper owner = new EpubMapper();
+            if (earlyTitle) owner.loaded(owner);
+            owner.deferEvent(owner.slot("Book"), () -> { throw new AssertionError(); });
+            EpubMapper.Slot real = owner.slot("ContentEvent");
+            owner.loaded(owner);
+            owner.offerTouch(owner, new EpubMapper.Slot());
+            check(owner.slot("ContentEvent") == real);
+            owner.stop();
+        }
 
-        EpubMapper touched = new EpubMapper();
-        check(touched.requestTouch(touched.slot("Book")));
-        EpubMapper.Slot first = touched.slot("ContentEvent");
-        touched.offerTouch(touched, ready);
-        check(touched.slot("ContentEvent") == first);
-        EpubMapper closed = new EpubMapper();
-        check(closed.requestTouch(closed.slot("Book")));
-        closed.stop();
-        closed.offerTouch(closed, ready);
-        check(closed.slot("ContentEvent") != ready);
-        EpubMapper next = new EpubMapper();
-        closed.offerTouch(next, ready);
-        check(closed.slot("ContentEvent") != ready);
-        check(next.slot("ContentEvent") != ready);
-        check(!next.requestTouch(next.slot("Book")));
+        // A real touch before load or while the job runs wins the slot.
+        for (String mode : new String[]{"normal", "early", "during", "stopped",
+                "replaced", "closed", "late", "noBook", "already"}) {
+            EpubMapper.Shelf window = new EpubMapper.Shelf();
+            EpubMapper owner = window.begin(new Object());
+            EpubMapper next = new EpubMapper();
+            EpubMapper.Slot prepared = new EpubMapper.Slot();
+            EpubMapper.Slot real = null;
+            int[] starts = {0};
+            check(window.take() == owner);
+            if (mode.equals("already")) real = owner.slot("ContentEvent");
+            owner.deferEvent(owner.slot("PreloadData"), () -> { throw new AssertionError(); });
+            if (!mode.equals("noBook")) {
+                EpubMapper.Slot book = owner.slot("Book");
+                owner.deferEvent(book, () -> starts[0]++);
+                owner.deferEvent(book, () -> { throw new AssertionError(); });
+            }
+            check(starts[0] == 0);
+            if (mode.equals("early")) real = owner.slot("ContentEvent");
+            if (mode.equals("stopped")) owner.stop();
+            owner.loaded(mode.equals("replaced") ? next : owner);
+            owner.loaded(owner);
+            boolean ran = mode.equals("normal") || mode.equals("during")
+                    || mode.equals("closed") || mode.equals("late");
+            check(starts[0] == (ran ? 1 : 0));
+            if (mode.equals("during")) real = owner.slot("ContentEvent");
+            if (mode.equals("closed")) owner.stop();
+            owner.offerTouch(mode.equals("late") ? next : owner, prepared);
+            check((owner.slot("ContentEvent") == prepared) == mode.equals("normal"));
+            if (real != null) check(owner.slot("ContentEvent") == real);
+            check(next.slot("ContentEvent") != prepared);
+        }
     }
 
     private static void shelfPreparation() {
@@ -79,6 +100,50 @@ public final class EpubMapperTest {
         shelf.offer(shelf, "BookToc", prepared);
         check(shelf.slot("BookToc") != prepared);
         check(shelf.slot("PreloadData") != prepared);
+    }
+
+    private static void loadingFrameLifecycle() {
+        EpubMapper.Shelf shelf = new EpubMapper.Shelf();
+        Object activity = new Object();
+        check(shelf.binding(null) == null && !shelf.preparingFrame(null));
+        EpubMapper first = shelf.begin(activity);
+        check(shelf.preparingFrame(first) && shelf.binding(null) == first);
+        shelf.pause(activity);
+        check(!shelf.preparingFrame(first) && shelf.binding(null) == first);
+        check(shelf.take() == first && shelf.binding(first) == first);
+        EpubMapper second = shelf.begin(activity);
+        check(shelf.preparingFrame(second) && shelf.binding(first) == second);
+        check(!shelf.preparingFrame(first));
+        first.stop();
+        check(shelf.binding(first) == second);
+        shelf.end(activity);
+        check(!shelf.preparingFrame(second) && shelf.binding(first) == null);
+    }
+
+    private static void firstShelfIcons() {
+        for (String path : new String[]{"attach", "pause", "stop", "replace"}) {
+            EpubMapper.Shelf shelf = new EpubMapper.Shelf();
+            Object activity = new Object();
+            EpubMapper session = shelf.begin(activity);
+            check(!shelf.startIcons(new EpubMapper()));
+            check(shelf.startIcons(session));
+            Object[] first = shelf.loadingIcons(session);
+            check(first != null && first.length == 29);
+            shelf.pause(new Object());
+            check(!shelf.startIcons(session) && shelf.loadingIcons(session) == first);
+            check(shelf.loadingIcons(new EpubMapper()) == null);
+            if ("attach".equals(path)) check(shelf.take() == session);
+            if ("pause".equals(path)) {
+                shelf.pause(activity);
+                check(shelf.preparing(session));
+            }
+            if ("stop".equals(path)) shelf.end(activity);
+            Object replacement = new Object();
+            EpubMapper next = "replace".equals(path) ? shelf.begin(replacement) : null;
+            check(shelf.loadingIcons(session) == null);
+            if (next == null) next = shelf.begin(replacement);
+            check(!shelf.startIcons(next) && shelf.loadingIcons(next) == null);
+        }
     }
 
     private static void shelfLifecycle() {
@@ -195,6 +260,8 @@ public final class EpubMapperTest {
 
     public static void main(String[] args) throws Exception {
         shelfLifecycle();
+        loadingFrameLifecycle();
+        firstShelfIcons();
         preparation();
         shelfPreparation();
         for (String type : new String[]{"Book", "BookMetadata", "BookToc", "PageLocation",

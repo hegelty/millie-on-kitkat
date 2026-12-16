@@ -21,8 +21,8 @@ private object Inputs {
 internal fun update(read: (String) -> ByteArray?): Map<String, ByteArray> {
     val changed = mutableMapOf(
         "AndroidManifest.xml" to Delta.apply(read("AndroidManifest.xml"), "manifest"),
-        "assets/epubViewer/dist/app_eink.js" to Delta.apply(read("assets/epubViewer/dist/app_eink.js"), "viewer"),
     )
+    changed.putAll(Delta.scripts(read))
     val asset = "assets/m7a"
     val original = requireNotNull(read(asset))
     Inputs.checkHash("before.$asset", original)

@@ -12,7 +12,14 @@ public final class EpubLayoutBatchTest {
             return s.replace(focus, "(){}");
         };
         String reader = anchor + timer + focus + batch;
+        String inline = "<script>" + EpubLayoutBatch.BUNDLED + "</script>";
+        String html = "<body>" + inline + "\n<script src=\"./app_eink.js\"></script></body>";
         for (int wait : new int[] {200, 300, 500, 1250}) {
+            String marker = html.replace("=300;", "=" + Math.max(wait, 300) + ";");
+            if (!marker.equals(EpubLayoutBatch.rewriteViewer(html, wait, touch))
+                    || EpubLayoutBatch.rewriteViewer(marker, wait, touch) != marker) {
+                throw new AssertionError("bundled reader timeout");
+            }
             String press = timer.replace("300", String.valueOf(Math.max(wait, 300)));
             String expected = anchor + press + "(){}" + bounded;
             String actual = EpubLayoutBatch.rewriteViewer(reader, wait, sample -> {
@@ -31,7 +38,8 @@ public final class EpubLayoutBatchTest {
                 throw new AssertionError("ambiguous or missing viewer markers");
             }
         }
-        for (String s : new String[]{null, "", reader + focus, timer + focus + batch, anchor + batch,
+        for (String s : new String[]{null, "", inline + inline, inline + anchor, html.replace("2143", "2144"),
+                EpubLayoutBatch.BUNDLED, reader + focus, timer + focus + batch, anchor + batch,
                 reader.replace("x.blur()", "y.blur()"), anchor + "(){x.focus(),"}) {
             if (EpubLayoutBatch.rewriteViewer(s, 500, touch) != s) throw new AssertionError("unknown viewer");
         }
@@ -127,7 +135,7 @@ public final class EpubLayoutBatchTest {
             System.out.println(schedule);
             System.out.println(changed.substring(prefix.length(), changed.length() - suffix.length() - staged.length()));
         }
-        for (String other : new String[]{source + source, source.replace("250", "350"),
+        for (String other : new String[]{source + source, source + source + source, source.replace("250", "350"),
                 source.replace("return scroll?", "return event?"), source.replace("=end:", "=other:"),
                 source.replace("_pendingEvent", "another"), source.replace("_armRelocated", "_move"),
                 source.replace("_scrollDeadline", "_deadline"), source.replace("pendingRelocated", "result")}) {
@@ -198,6 +206,14 @@ public final class EpubLayoutBatchTest {
         if (!result.equals(expected + staged) || EpubLayoutBatch.rewrite(result) != result) {
             throw new AssertionError("chapter node snapshots");
         }
+        // Image reuse matches the bare key. Only the value method qualifies for node snapshots.
+        String image = "key:\"_appendContents\",f.insertAdjacentHTML(\"beforeend\",x),"
+                + "f.querySelectorAll(\"img\"),S(i.getAttribute(\"src\")),f.querySelectorAll(\"a\");";
+        String noise = "key:\"_appendContentsExtra\",value:0},{key:\"_initLinkStyles\",value:function(x){}";
+        if (!EpubLayoutBatch.rewrite(image + noise + body + links + spine).equals(image + noise + expected + staged)
+                || !EpubLayoutBatch.rewrite(body + links + image + spine).equals(expected + image + staged)) {
+            throw new AssertionError("ambiguous image key obscured a unique chapter method");
+        }
         // A different generator helper should not disable the same DOM queries.
         String variant = body.replace("r().mark(", "r().m(").replace("r().wrap(", "r().w(");
         String rewritten = expected.replace("r().mark(", "r().m(").replace("r().wrap(", "r().w(");
@@ -208,8 +224,8 @@ public final class EpubLayoutBatchTest {
             System.out.println("[{" + body + links + "}]");
             System.out.println("[{" + result.substring(0, result.length() - staged.length()) + "}]");
         }
-        for (String other : new String[]{body + body, body + "kkNodes", body.replace("style", "head"),
-                body.replace("b=this", "b=other"), body.replace("this.xml", "other.xml"),
+        for (String other : new String[]{body + body, body + body + body, body + "kkNodes",
+                body.replace("style", "head"), body.replace("b=this", "b=other"), body.replace("this.xml", "other.xml"),
                 body.replace(query, "other("), body.replace("querySelectorAll", "querySelector")}) {
             if (!EpubLayoutBatch.rewrite(other + links + spine).equals(other + links + staged)) {
                 throw new AssertionError("unknown chapter queries");
@@ -229,7 +245,32 @@ public final class EpubLayoutBatchTest {
                 .replace("zn[e.selectorText]", "zn[kkLineSelector]");
     }
 
+    private static void blockSnapshots(boolean printFixture) {
+        String spine = "a._initContainer(e)}),t.next=4,Promise.all(this.spine.map(function(i){return i._init()}));"
+                + "(i=this.spine.items.slice()).sort(comparator),m=Math.min(Math.max(Math.floor(i.length/10),1),5)";
+        String first = "{key:\"_getEpubCFI\",value:function(){var t=Bt.spine.get(this.index).DOM.contents,"
+                + "e=Array.from(t.childNodes).filter(function(t){return t.nodeType!==Node.ELEMENT_NODE||!y(t,\"epub-ignore\")}),"
+                + "n=this._getElementInViewport(e,function(t){return true},false);return n}}";
+        String last = first.replace("_getEpubCFI", "_getLastCfi").replace("},false", "},true");
+        String source = "[" + first + "," + last + "]";
+        String result = EpubLayoutBatch.rewrite(source + spine);
+        String methods = result.substring(0, result.indexOf("]a._initContainer") + 1);
+        if (methods.split("this.kitkatBlocks\\(", -1).length != 3) throw new AssertionError("missing snapshots");
+        for (String pair : new String[]{first, last, first + source, source + last,
+                first + last.replace("!y(", "!z("), first + last.replace("epub-ignore", "other"),
+                first + last.replace("Viewport(e,", "Viewport(t,")}) {
+            if (EpubLayoutBatch.rewrite(pair + spine).contains("kitkatBlocks")) {
+                throw new AssertionError("different reader");
+            }
+        }
+        if (printFixture) {
+            System.out.println(source);
+            System.out.println(methods);
+        }
+    }
+
     public static void main(String[] args) {
+        blockSnapshots(args.length == 1 && "--block-fixture".equals(args[0]));
         spineLookup(args.length == 1 && "--find-fixture".equals(args[0]));
         chapterLists(args.length == 1 && "--nodes-fixture".equals(args[0]));
         locationDelay(args.length == 1 && "--schedule-fixture".equals(args[0]));

@@ -8,7 +8,7 @@ import time
 from measure_epub_layout import Device, measure, process_id, require_focus
 
 
-def settle(before, samples, difference, *, sparse=False):
+def settle(before, samples, difference, *, sparse=False, continuous=False):
     """Keep first change separate from the last frame that needed settling."""
     first = changed = None
     was_small = False
@@ -30,13 +30,18 @@ def settle(before, samples, difference, *, sparse=False):
             return frame, dict(first_ms=None, stable_ms=None, changed_pixels=pixels,
                                sparse_first_ms=round(first * 1000),
                                sparse_stable_ms=round(changed * 1000))
-        if elapsed - changed >= 2.35 and not small:
-            return frame, dict(first_ms=round(first * 1000), stable_ms=round(changed * 1000),
-                               changed_pixels=pixels)
+        ready = (elapsed >= 1.25 and elapsed - changed >= .28 if continuous
+                 else elapsed - changed >= 2.35)
+        if ready and not small:
+            metrics = dict(first_ms=round(first * 1000), stable_ms=round(changed * 1000),
+                           changed_pixels=pixels)
+            if continuous:
+                metrics["interval_ms"] = round(elapsed * 1000)
+            return frame, metrics
     raise RuntimeError("No stable page change. Check position before continuing.")
 
 
-def turn_summary(rows, *, layout=None):
+def turn_summary(rows, *, layout=None, exclude_first=False):
     """Summarize a completed trip using the same stability threshold in both directions."""
     # A larger diagnostic return limit lets us finish inspecting the trip,
     # but does not relax the 100-pixel match used to validate the benchmark.
@@ -46,15 +51,22 @@ def turn_summary(rows, *, layout=None):
         return dict(valid=False, samples=len(rows), uncertain_samples=uncertain)
     times = [row["stable_ms"] for row in rows]
     steps = len(rows) // 2
+    # The opening touch must still produce the right page on the way back.
+    # Drop its latency only, keeping the direction boundary of the full trip.
+    if exclude_first:
+        first, times = times[0], times[1:]
+        steps -= 1
     mean = sum(times) / len(times)
     summary = dict(valid=True, samples=len(times), mean_stable_ms=mean,
-                   next_mean_stable_ms=sum(times[:steps]) / steps,
-                   previous_mean_stable_ms=sum(times[steps:]) / steps,
+                   next_mean_stable_ms=sum(times[:steps]) / steps if steps else None,
+                   previous_mean_stable_ms=sum(times[steps:]) / (len(times) - steps),
                    max_stable_ms=max(times),
                    within_250_ms=sum(ms <= 250 for ms in times),
                    mean_within_250_ms=mean <= 250,
                    within_500_ms=sum(ms <= 500 for ms in times),
                    mean_within_500_ms=mean <= 500)
+    if exclude_first:
+        summary["excluded_first_ms"] = first
     if layout is not None:
         elapsed = layout["tap_to_log_ms"]
         summary.update(tap_to_log_ms=elapsed, shelf_within_30_s=elapsed <= 30000,
@@ -63,20 +75,22 @@ def turn_summary(rows, *, layout=None):
 
 
 def trip(steps, check, capture, difference, tap, report, *, sparse=False, return_limit=100,
-         summary=False, layout=None):
+         summary=False, layout=None, exclude_first=False, continuous=False):
     # Hold only the comparison regions in memory. Never print the images,
     # coordinates, book metadata or accessibility tree.
     pages = []
     rows = []
     after = None
+    previous_start = None
     for index in range(steps * 2):
         check()
         before = capture()
         if after is not None and difference(before, after) > 100:
             raise RuntimeError("Page changed between inputs")
-        time.sleep(.1)
-        if difference(before, capture()) > 100:
-            raise RuntimeError("Unstable page before input")
+        if not continuous or not index:
+            time.sleep(.1)
+            if difference(before, capture()) > 100:
+                raise RuntimeError("Unstable page before input")
         forward = index < steps
         if forward:
             pages.append(before)
@@ -87,9 +101,14 @@ def trip(steps, check, capture, difference, tap, report, *, sparse=False, return
             while time.monotonic() - start < 45:
                 image = capture()
                 yield time.monotonic() - start, image
-                time.sleep(.03)
+                time.sleep(.01 if continuous else .03)
 
-        after, metrics = settle(before, samples(), difference, sparse=sparse)
+        after, metrics = settle(before, samples(), difference, sparse=sparse, continuous=continuous)
+        if continuous:
+            # Include process/focus validation and frame capture between taps.
+            if previous_start is not None:
+                metrics["input_gap_ms"] = round((start - previous_start) * 1000)
+            previous_start = start
         if not forward:
             metrics["return_pixels"] = difference(pages.pop(), after)
         if summary:
@@ -97,13 +116,17 @@ def trip(steps, check, capture, difference, tap, report, *, sparse=False, return
         report(dict(direction="next" if forward else "previous", **metrics))
         if metrics.get("return_pixels", 0) > return_limit:
             raise RuntimeError("Return page differs. Check position before continuing.")
+    if continuous:
+        time.sleep(2.35)
+        if difference(after, capture()) > 100:
+            raise RuntimeError("Page changed after the return trip")
     check()
     if summary:
-        report(dict(summary=turn_summary(rows, layout=layout)))
+        report(dict(summary=turn_summary(rows, layout=layout, exclude_first=exclude_first)))
 
 
-def open_from_shelf(device, tap, chapters):
-    layout = measure(device, tap, 180, collect_gc=True)
+def open_from_shelf(device, tap, chapters, *, pointer=None):
+    layout = measure(device, tap, 180, collect_gc=True, pointer=pointer)
     if chapters is not None and layout["chapters"] != chapters:
         raise RuntimeError("Unexpected chapter count. Check the book before turning pages.")
     return layout
@@ -118,15 +141,23 @@ def main():
     parser.add_argument("--next", nargs=2, type=int, required=True, metavar=("X", "Y"))
     parser.add_argument("--previous", nargs=2, type=int, required=True, metavar=("X", "Y"))
     parser.add_argument("--steps", type=int, choices=range(1, 13), default=6)
-    parser.add_argument("--shelf-tap", nargs=2, type=int, metavar=("X", "Y"),
-                        help="Open a downloaded EPUB using ADB screen coordinates before the first turn. "
-                             "The turn targets and comparison box still use X11 coordinates.")
+    shelf = parser.add_mutually_exclusive_group()
+    shelf.add_argument("--shelf-tap", nargs=2, type=int, metavar=("X", "Y"),
+                       help="Open the EPUB using ADB screen coordinates. Other targets use X11.")
+    shelf.add_argument("--shelf-pointer", nargs=2, type=int, metavar=("X", "Y"),
+                       help="Open the EPUB with the same 45 ms X11 press used to turn pages.")
+    parser.add_argument("--continuous", action="store_true",
+                        help="Allow another press after 1.25 s and at least 280 ms of stability. "
+                             "Check the final page again after 2.35 s.")
     parser.add_argument("--expected-chapters", type=int,
                         help="Stop before turning pages if the shelf tap opens a different chapter count.")
     parser.add_argument("--summary", action="store_true",
                         help="Append tap-to-stable averages and counts within 250 and 500 ms "
                              "as a JSONL summary after a complete trip. "
                              "Sparse changes or returns differing by over 100 pixels invalidate it.")
+    parser.add_argument("--exclude-first", action="store_true",
+                        help="Report the first touch separately and average all subsequent turns. "
+                             "The entire round trip must still be valid. Implies --summary.")
     parser.add_argument("--sparse", action="store_true",
                         help="Report changes of 1401–10000 pixels separately after 4.5 seconds")
     parser.add_argument("--return-limit", type=int, default=100,
@@ -135,8 +166,9 @@ def main():
                         help="Expected pixel count below gray level 170 at the starting position")
     args = parser.parse_args()
     left, top, right, bottom = args.box
-    if args.expected_chapters is not None and (args.shelf_tap is None or args.expected_chapters < 1):
-        parser.error("--expected-chapters requires --shelf-tap and a positive chapter count")
+    cover = args.shelf_tap or args.shelf_pointer
+    if args.expected_chapters is not None and (cover is None or args.expected_chapters < 1):
+        parser.error("--expected-chapters requires a shelf target and a positive chapter count")
     if not 0 <= args.return_limit <= 500:
         parser.error("Return difference limit must be between 0 and 500 pixels")
     if not args.serial.startswith("emulator-") or not os.getenv("DISPLAY"):
@@ -149,10 +181,17 @@ def main():
     pid = process_id(device)
     if not pid:
         raise RuntimeError("App is not running")
+    def press(x, y):
+        subprocess.run([args.xdotool, "mousemove", str(x), str(y), "mousedown", "1",
+                        "sleep", "0.045", "mouseup", "1"], check=True)
+
     layout = None
-    if args.shelf_tap is not None:
-        layout = open_from_shelf(device, args.shelf_tap, args.expected_chapters)
+    if cover is not None:
+        layout = open_from_shelf(device, cover, args.expected_chapters,
+                                 pointer=press if args.shelf_pointer else None)
         print(json.dumps(dict(layout=layout)), flush=True)
+        if args.continuous:
+            time.sleep(4)
 
     def capture():
         return ImageGrab.grab(bbox=tuple(args.box), xdisplay=os.environ["DISPLAY"]).convert("L")
@@ -166,15 +205,14 @@ def main():
         require_focus(device, "EPubViewActivity")
 
     def tap(forward):
-        x, y = args.next if forward else args.previous
-        subprocess.run([args.xdotool, "mousemove", str(x), str(y), "mousedown", "1",
-                        "sleep", "0.045", "mouseup", "1"], check=True)
+        press(*(args.next if forward else args.previous))
 
     check()
     if sum(capture().histogram()[:170]) != args.start_dark:
         raise RuntimeError("Unexpected starting page or window geometry")
     trip(args.steps, check, capture, difference, tap, lambda row: print(json.dumps(row), flush=True),
-         sparse=args.sparse, return_limit=args.return_limit, summary=args.summary, layout=layout)
+         sparse=args.sparse, return_limit=args.return_limit, summary=args.summary or args.exclude_first,
+         layout=layout, exclude_first=args.exclude_first, continuous=args.continuous)
 
 
 if __name__ == "__main__":

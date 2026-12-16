@@ -20,6 +20,54 @@ async function fixture(t, flag) {
   return methods;
 }
 
+test("share a fresh top-level list across forward and reverse CFI scans", async t => {
+  const [original, patched] = await fixture(t, "--block-fixture");
+  for (const source of [original, patched]) {
+    let observer, visits = 0;
+    class Observer {
+      constructor(notify) { this.notify = notify; observer = this; }
+      observe(root) { this.root = root; }
+      takeRecords() { return this.records.splice(0); }
+      disconnect() { this.records = []; }
+    }
+    const child = ignored => ({nodeType: 1, ignored});
+    const a = child(false), b = child(true), text = {nodeType: 3};
+    const root = {childNodes: [a, b, text]};
+    const items = [{DOM: {contents: root}}];
+    const locations = {index: 0, _getElementInViewport(list, test, reverse) {
+      return Array.from(reverse ? list.reverse() : list);
+    }};
+    const Bt = {locations, spine: {items, get: i => items[i]}, epubCfi: {getChildNodes: () => [text]}};
+    const [forward, reverse] = vm.runInNewContext(source, {Bt, Node: {ELEMENT_NODE: 1},
+      y(node, key) { assert.equal(key, "epub-ignore"); visits++; return node.ignored; }});
+    assert.deepEqual(forward.value.call(locations), [a, text]);
+    let active = true;
+    let copies = 0;
+    Bt.kitkatScope = {nodes(list) {
+      assert.equal(list, root.childNodes);
+      copies++;
+      return list.slice();
+    }};
+    require("./epub-turn.cjs")(Bt, {defaultView: {MutationObserver: Observer}}, () => active);
+    delete Bt.kitkatScope;
+    visits = 0;
+    assert.deepEqual(reverse.value.call(locations), [text, a]);
+    assert.deepEqual(Bt.epubCfi.getChildNodes(root), [text]);
+    assert.deepEqual(forward.value.call(locations), [a, text]);
+    assert.equal(visits, source === original ? 4 : 2);
+    b.ignored = false;
+    observer.records.push({});
+    assert.deepEqual(reverse.value.call(locations), [text, b, a]);
+    root.childNodes.shift();
+    observer.notify();
+    assert.deepEqual(forward.value.call(locations), [b, text]);
+    active = false;
+    root.childNodes.pop();
+    assert.deepEqual(forward.value.call(locations), [b]);
+    assert.equal(copies, source === original ? 0 : 3);
+  }
+});
+
 test("read the selector once per rule and preserve the shared line-height cache", async t => {
   const [guarded, patched] = await fixture(t, "--line-fixture");
   function measure(source) {
@@ -223,5 +271,223 @@ test("the rewritten viewer joins the same paths, including empty and relative se
   check("a", {split: () => ["b", "c"]});
   for (const value of [0, null, undefined, {}]) {
     for (const join of [original, fast]) assert.throws(() => join("a", value), {name: "TypeError"});
+  }
+});
+
+async function compileBundle(t, source, kind) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "epub-bundled-"));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const file = path.join(dir, "Fixture.java");
+  fs.writeFileSync(file, `package me.hegelty.kitkatwrapper;
+public class Fixture {
+    public static void main(String[] args) {
+        String input = args[0];
+        if (args[1].equals("nodes")) {
+            System.out.println(PrecompileViewer.collectCfiNodes(input));
+            for (String invalid : new String[] {"", input + input, input.replace("epub-ignore", "ignore")}) {
+                try {
+                    PrecompileViewer.collectCfiNodes(invalid);
+                    throw new AssertionError("invalid CFI node site");
+                } catch (IllegalStateException expected) {}
+            }
+            return;
+        }
+        if (args[1].equals("ticker")) {
+            System.out.println(PrecompileViewer.sleepIdleTicker(input));
+            for (String invalid : new String[] {"", input + input}) {
+                try {
+                    PrecompileViewer.sleepIdleTicker(invalid);
+                    throw new AssertionError("invalid ticker site");
+                } catch (IllegalStateException expected) {}
+            }
+            return;
+        }
+        System.out.println(PrecompileViewer.coalesceOpening(PrecompileViewer.overlapStyles(input)));
+        for (String invalid : new String[] {"", input + input}) {
+            try {
+                PrecompileViewer.overlapStyles(invalid);
+                throw new AssertionError("invalid style site");
+            } catch (IllegalStateException expected) {}
+            try {
+                PrecompileViewer.coalesceOpening(invalid);
+                throw new AssertionError("invalid timer site");
+            } catch (IllegalStateException expected) {}
+        }
+    }
+}`);
+  await execFile("javac", ["--release", "8", "-d", dir,
+    "membership/EpubLayoutBatch.java", "PrecompileViewer.java", file], {cwd: __dirname});
+  const result = await execFile("java", ["-cp", dir, "me.hegelty.kitkatwrapper.Fixture", source, kind]);
+  return result.stdout;
+}
+
+test("pinned CFI collection preserves every descendant index with one output array", async t => {
+  const original = String.raw`({key:"getChildNodes",value:function(t){if(t){for(var e=[],n=t.childNodes.length,r=0;r<n;r++){var i=t.childNodes[r];(i.nodeType!==Node.TEXT_NODE||i.nodeType===Node.TEXT_NODE&&/\S+/g.test(i.textContent))&&e.push(i),i.nodeType===Node.ELEMENT_NODE&&(y(i,"epub-ignore")||e.push.apply(e,Ot(this.getChildNodes(i))))}return e}}})`;
+  const updated = await compileBundle(t, original, "nodes");
+  function reader(source) {
+    const stats = {copies: 0, checks: 0};
+    const entry = vm.runInNewContext(source, {
+      Node: {TEXT_NODE: 3, ELEMENT_NODE: 1},
+      y(n, name) { assert.equal(name, "epub-ignore"); stats.checks++; return n.ignored; },
+      Ot(list) { stats.copies++; return list.slice(); }
+    });
+    return {getChildNodes: entry.value, stats};
+  }
+  const a = reader(original), b = reader(updated);
+  const text = value => ({nodeType: 3, textContent: value});
+  let listReads = 0;
+  const element = (...children) => ({
+    nodeType: 1,
+    get childNodes() { listReads++; return children; }
+  });
+  const hidden = {nodeType: 1, ignored: true, get childNodes() { throw new Error("ignored subtree"); }};
+  const small = element(text("  "), text("가"), {nodeType: 8}, hidden,
+    element(element(text("a")), text("\u00a0"), {nodeType: 4}), text("\u200b"));
+  function check(root) {
+    const copiesBefore = a.stats.copies;
+    const reference = a.getChildNodes(root);
+    const visitedParents = 1 + a.stats.copies - copiesBefore;
+    listReads = 0;
+    const actual = b.getChildNodes(root);
+    assert.equal(listReads, visitedParents);
+    assert.equal(actual.length, reference.length);
+    for (let i = 0; i < actual.length; i++) assert.equal(actual[i], reference[i]);
+    assert.equal(a.stats.checks, b.stats.checks);
+    assert.equal(b.stats.copies, 0);
+    return actual;
+  }
+  assert.equal(b.getChildNodes(null), undefined);
+  check(element());
+  const seen = check(small);
+  assert.equal(seen[2], hidden);
+  assert.equal(seen.length, 8);
+  seen.reverse();
+  small.childNodes[0].textContent = "요";
+  assert.equal(check(small)[0], small.childNodes[0]);
+
+  const long = element();
+  for (let i = 0; i < 1377; i++) {
+    const child = i % 13 ? element(text(String(i))) : hidden;
+    long.childNodes.push(element(child), text("\n"));
+  }
+  const copiesBefore = a.stats.copies;
+  check(long);
+  assert.equal(a.stats.copies - copiesBefore, 2 * 1377 - Math.ceil(1377 / 13));
+  let nested = text("end");
+  for (let i = 0; i < 128; i++) nested = element(nested);
+  assert.equal(check(nested).length, 128);
+});
+
+async function tickerFixture(t) {
+  const input = `(function (Go,Tr,Br,xi,Ei,paint,oa) {
+    var kr;
+    if (Tr._ts&&(paint(),kr=Go.frame),Go.frame>=Ei){Ei+=Br.autoSleep||120;Go.regular()}
+    return [kr,Ei]
+  })`;
+  return vm.runInNewContext(await compileBundle(t, input, "ticker"));
+}
+
+test("the bundled ticker sleeps early only on an idle second frame", async t => {
+  const tick = await tickerFixture(t);
+  function run({frame = 2, first = null, lazy = [], listeners = 1, custom = false, autoSleep = 120, next = 30} = {}) {
+    const calls = [];
+    const clock = {frame, _listeners: new Array(listeners).fill(custom ? () => {} : tick),
+      sleep() { calls.push("sleep"); }, regular() { calls.push("regular"); }};
+    const [drawn, due] = tick(clock, {_ts: 1, _first: first}, {autoSleep}, lazy, next,
+      () => calls.push("paint"), {updateRoot: tick});
+    assert.equal(drawn, frame);
+    assert.equal(due, next + (frame >= next ? autoSleep || 120 : 0));
+    return calls;
+  }
+  assert.deepEqual(run(), ["paint", "sleep"]);
+  for (const options of [{frame: 1}, {frame: 3}, {first: {_ts: 1}}, {first: {_ts: 0}}, {lazy: [{}]},
+    {listeners: 2}, {listeners: 0}, {custom: true}, {autoSleep: 0}, {autoSleep: 20}, {next: 150}]) {
+    assert.deepEqual(run(options), ["paint"]);
+  }
+  assert.deepEqual(run({frame: 30}), ["paint", "regular"]);
+  assert.deepEqual(run({frame: 150, next: 150}), ["paint", "regular"]);
+});
+
+test("new work wakes the idle ticker and keeps the original periodic deadline", async t => {
+  const tick = await tickerFixture(t);
+  const timeline = {_ts: 1, _first: null};
+  let due = 30, scheduled = false;
+  const sleeps = [], frames = [];
+  const clock = {
+    frame: 0, _listeners: [tick],
+    sleep() { scheduled = false; sleeps.push(this.frame); },
+    wake() { scheduled = true; },
+    regular() { if (!timeline._first) this.sleep(); }
+  };
+  function advance() {
+    if (!scheduled) return;
+    // The ticker requests the following frame before dispatching listeners.
+    clock.frame++;
+    [, due] = tick(clock, timeline, {autoSleep: 120}, [], due,
+      () => frames.push(clock.frame), {updateRoot: tick});
+  }
+  clock.wake();
+  advance();
+  advance();
+  advance();
+  assert.deepEqual(frames, [1, 2]);
+  assert.deepEqual(sleeps, [2]);
+  timeline._first = {_ts: 1};
+  clock.wake();
+  advance();
+  assert.deepEqual(frames, [1, 2, 3]);
+  timeline._first = null;
+  for (let i = 0; i < 28; i++) advance();
+  assert.equal(clock.frame, 30);
+  assert.deepEqual(sleeps, [2, 30]);
+  assert.equal(due, 150);
+});
+
+test("the pinned reader preserves the CSS fallback and every unpaired location timer", async t => {
+  const source = `({
+    open:function(t){return t._initFrame()},
+    css:function(t,u){return Promise.allSettled(u.map(function(e){return t._fileUrls.push(e),x({url:e,headers:t.options.headers})}))},
+    update:function(){var t=this;this._relocate(),setTimeout(function(){return t._relocated()},250)},
+    finish:function(t){setTimeout(function(){delete t.isPrepend,delete t.startIndex},250)}
+  })`;
+  const stdout = await compileBundle(t, source, "loading");
+  const timers = [], visits = [];
+  const methods = vm.runInNewContext(stdout, {
+    setTimeout(fn, ms) { timers.push({fn, ms}); },
+    x({url, headers}) { assert.equal(headers, "same"); visits.push(url); return url; }
+  });
+  for (const early of [true, false]) {
+    const viewer = {_initFrame() { visits.push("frame"); }, options: {headers: "same"}, _fileUrls: []};
+    if (early) {
+      let result;
+      viewer.kitkatPrepareSpine = {styles: {
+        start(request) { result = Promise.allSettled([request("sheet")]); },
+        take() { viewer._fileUrls.push("sheet"); return result; }
+      }};
+    }
+    methods.open(viewer);
+    const [response] = await methods.css(viewer, ["sheet"]);
+    assert.equal(response.value, "sheet");
+    assert.deepEqual(viewer._fileUrls, ["sheet"]);
+    assert.deepEqual(visits.splice(0), early ? ["sheet", "frame"] : ["frame", "sheet"]);
+  }
+  const loc = {_relocate() { visits.push(1); }, _relocated() { visits.push(2); }};
+  for (const paired of [undefined, false, true]) {
+    if (paired !== undefined) loc.kitkatOpeningScan = Object.assign(() => () => paired, {locations: loc});
+    methods.update.call(loc);
+    const timer = timers.shift();
+    assert.equal(timer.ms, 250);
+    timer.fn();
+    assert.deepEqual(visits.splice(0), paired ? [1] : [1, 2]);
+  }
+  for (const ready of [undefined, false, true]) {
+    if (ready !== undefined) loc.kitkatReady = Object.assign(final => final && ready, {locations: loc});
+    const viewer = {locations: loc, startIndex: 3};
+    methods.finish(viewer);
+    assert.equal(viewer.startIndex, 3);
+    const timer = timers.shift();
+    assert.equal(timer.ms, ready ? 0 : 250);
+    timer.fn();
+    assert.equal(viewer.startIndex, undefined);
   }
 });

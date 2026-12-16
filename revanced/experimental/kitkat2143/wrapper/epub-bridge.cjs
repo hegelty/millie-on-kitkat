@@ -27,3 +27,15 @@ module.exports = function adaptBridge(source) {
   replaceExact("console.log(this.viewer.locations),", "", 3);
   return source;
 };
+
+// Serialized into the ES5 bootstrap. The marker is local to the generated
+// script and never selected by a downloaded reader's feature list alone.
+module.exports.prepared = function prepared(bundled) {
+  return !!(bundled && typeof Map === "function" && Map.prototype.get &&
+    typeof Set === "function" && Set.prototype.has &&
+    typeof Symbol === "function" && Symbol.iterator &&
+    typeof Promise === "function" && Promise.allSettled && Promise.prototype.finally &&
+    Object.assign && Object.getOwnPropertySymbols && Number.isInteger &&
+    Array.from && Array.prototype.includes && Array.prototype.find &&
+    String.prototype.startsWith && String.prototype.endsWith && String.prototype.includes);
+};

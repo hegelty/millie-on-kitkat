@@ -316,3 +316,102 @@ test("the progress counter follows completed renders, including shared promises,
   assert.equal(finish(), true);
   assert.deepEqual(counts, Array.from({length: 10}, (_, n) => [n, 9]));
 });
+
+function styledBook(count = 19) {
+  const origin = "http://127.0.0.1:9080/";
+  const link = name => origin + "Styles/" + name + ".css";
+  const links = [link("theme"), link("body")];
+  const viewer = {
+    spine: {length: count}, resource: {links}, url: {baseURL: origin + "Text/"},
+    layout: {divisor: 1, isPageMode: true}, _fileUrls: ["container"],
+    options: {href: "saved", chapterPageSize: new Array(count).fill(200)}
+  };
+  return {viewer, links, finish: schedule(viewer)};
+}
+
+test("start local styles in order and consume once at the original parsing step", async () => {
+  const {viewer, links, finish} = styledBook();
+  const requests = [];
+  let resolve;
+  const older = new Promise(ok => { resolve = ok; });
+  const failure = new Error("unavailable stylesheet");
+  const styles = viewer.kitkatPrepareSpine.styles;
+  styles.start(link => {
+    requests.push(link);
+    return link === links[0] ? older : Promise.reject(failure);
+  });
+  styles.start(() => requests.push("duplicate"));
+  assert.deepEqual(requests, links);
+  assert.deepEqual(viewer._fileUrls, ["container"]);
+  viewer._fileUrls.push("first chapter");
+  const result = styles.take(links);
+  assert.deepEqual(viewer._fileUrls, ["container", "first chapter", ...links]);
+  assert.equal(styles.take(links), undefined);
+  resolve("first");
+  assert.deepEqual(await result, [
+    {status: "fulfilled", value: "first"}, {status: "rejected", reason: failure}
+  ]);
+  finish();
+  assert.equal(viewer.kitkatPrepareSpine, undefined);
+});
+
+test("a synchronous style error is raised in order at the original consumption point", () => {
+  const {viewer, links, finish} = styledBook();
+  links.push(links[0]);
+  const styles = viewer.kitkatPrepareSpine.styles;
+  const error = new Error("request failed");
+  let calls = 0;
+  styles.start(() => {
+    if (++calls === 2) throw error;
+    return Promise.reject(new Error("first stylesheet unavailable"));
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(viewer._fileUrls, ["container"]);
+  assert.throws(() => styles.take(links), e => e === error);
+  assert.deepEqual(viewer._fileUrls, ["container", links[0], links[1]]);
+  assert.equal(styles.take(links), undefined);
+  finish();
+});
+
+test("foreign origins, archives, short books and unsupported layouts use the original style loader", () => {
+  for (const prepare of [
+    v => { v.url.baseURL = "https://example.org/Text/"; },
+    v => { v.resource.links[1] = "http://127.0.0.1:90801/body.css"; },
+    v => { v.resource.links[1] = "http://localhost:9080/body.css"; },
+    v => { v.resource.links[1] = "http://127.0.0.1.example.org:9080/body.css"; },
+    v => { v.resource.links[0] = "../style.css"; },
+    v => { v.resource.links.length = 7; }, v => { delete v.resource.links[0]; },
+    v => { v.archive = {}; }, v => { v.options.preload = true; },
+    v => { v.spine.length = v.options.chapterPageSize.length = 17; },
+    v => { v.isDestroy = true; }, v => { v.isSettingMode = true; },
+    v => { v.layout.isFixed = true; }, v => { v.layout.isPageMode = false; },
+    v => { v.layout.divisor = 2; }, v => { v.options.href = ""; },
+    v => { v.options.chapterPageSize.length--; }
+  ]) {
+    const {viewer, links, finish} = styledBook();
+    prepare(viewer);
+    let calls = 0;
+    viewer.kitkatPrepareSpine.styles.start(() => ++calls);
+    assert.equal(calls, 0);
+    assert.equal(viewer.kitkatPrepareSpine.styles.take(links), undefined);
+    finish();
+  }
+});
+
+test("retire early CSS results on changed resources, teardown or a changed link order", () => {
+  for (const change of [
+    v => { v.resource.links.reverse(); }, v => { v.resource.links.shift(); },
+    v => { v.resource = {...v.resource}; }, v => { v.options = {...v.options}; },
+    v => { v.archive = {}; }, v => { v.isDestroy = true; },
+    v => { v.options.headers = {}; }, v => { v.isSettingMode = true; },
+    (v, finish) => finish()
+  ]) {
+    const {viewer, links, finish} = styledBook();
+    const styles = viewer.kitkatPrepareSpine.styles;
+    styles.start(() => "cached");
+    change(viewer, finish);
+    assert.equal(styles.take(links), undefined);
+    assert.deepEqual(viewer._fileUrls, ["container"]);
+    finish();
+  }
+});
