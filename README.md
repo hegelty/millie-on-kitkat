@@ -2,6 +2,8 @@
 
 Android 4.4 기반 전자책 단말기에서 밀리 e-ink 앱을 사용할 수 있도록 호환성을 보완하는 ReVanced 패치입니다.
 
+[배포판 설치 방법](https://github.com/hegelty/millie-on-kitkat/blob/main/README.md#설치-방법) · [최신 릴리즈](https://github.com/hegelty/millie-on-kitkat/releases/latest) · [개발 및 병합 절차](CONTRIBUTING.md)
+
 > [!CAUTION]
 > **원본 APK와 패치된 APK는 배포하지 않습니다.**
 > 사용자는 [저작권법](https://www.law.go.kr/법령/저작권법)에 따라 정당한 권한으로 원본 APK를 직접 획득하고 사용해야 합니다. 이 패치와 분석 자료를 호환 목적 이외에 사용하면 법령을 위반할 소지가 있습니다.
