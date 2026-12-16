@@ -22,11 +22,13 @@ python3 revanced/build.py
 
 출력은 [`dist/millie-eink-patches-0.3.0.rvp`](dist/millie-eink-patches-0.3.0.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
 
-Morphe Desktop 2.6.3용 번들은 다음 명령으로 같은 커밋에서 생성합니다. 고정된 Desktop JAR와 Kotlin 컴파일러를 검사하며 출력은 `dist/millie-eink-patches-0.3.0.mpp`입니다.
+Morphe Manager 및 Desktop 2.6.3용 개발판 번들은 다음 명령으로 같은 커밋에서 생성합니다. 고정된 Desktop JAR와 Kotlin 컴파일러를 검사하며 출력은 `dist/millie-eink-patches-0.3.2.mpp`입니다. 2.4.0.0 기본 패치 두 개와 공식 2.14.3.0 원본용 선택 패치 `Millie KitKat reader experiment`가 들어 있습니다.
 
 ```sh
 python3 revanced/build_morphe.py
 ```
+
+기본 빌드는 저장소에 포함된 같은 버전의 `.mpp`에서 2.14.3.0용 데이터와 라이선스만 읽습니다. 파일명과 내용의 SHA-256을 검사한 다음 JVM 클래스와 Android DEX를 현재 소스로 다시 컴파일합니다. 새 버전을 만들 때는 `--reader-bundle`에 기존 통합 번들이나 같은 데이터를 담은 [reader-experiment 번들](experimental/kitkat2143/bundles/README.md)을 지정하세요. 데이터가 바뀌면 원본 APK 적용 결과를 검증하고 `READER_DIGEST`를 함께 갱신하세요.
 
 이미 포함된 차이 데이터로 번들을 빌드할 때는 APK가 필요하지 않습니다. 패치 적용 검증에는 정당한 권한으로 획득한 원본 APK가 필요합니다.
 

@@ -13,9 +13,12 @@ import zipfile
 import build
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.3.0"
+VERSION = build.MORPHE_VERSION
+READER = ROOT / "experimental/kitkat2143/bundles"
+READER_DIGEST = "5871d2169a9e2dd10eaf2d5cdb1e5d6eeb30402e34af19e9ecdb0ada2ef2c82d"
 DESKTOP = build.TOOLS / "morphe-desktop-2.6.3-all.jar"
 SOURCES = (
+    READER / "Delta.kt", READER / "Stock.kt", READER / "Morphe.kt",
     ROOT / "src/main/kotlin/me/crema/patches/MillieCore.kt",
     ROOT / "morphe/src/main/kotlin/me/crema/patches/MorpheMillie.kt",
 )
@@ -26,6 +29,21 @@ def java(*args):
     if not executable:
         raise RuntimeError("JDK 17+ is required. Add java to PATH or set MILLIE_JAVA to its executable.")
     subprocess.run([executable] + list(map(str, args)), check=True)
+
+
+def reader_entries(bundle):
+    # Reuse only pinned reader data and notices. Both patch entry points
+    # and classes.dex are always compiled from this checkout.
+    entries = {}
+    digest = hashlib.sha256()
+    with zipfile.ZipFile(bundle) as archive:
+        for name in sorted(archive.namelist()):
+            if name.startswith(("epub2143/", "META-INF/licenses/")):
+                entries[name] = archive.read(name)
+                digest.update(name.encode() + b"\0" + hashlib.sha256(entries[name]).digest())
+    if digest.hexdigest() != READER_DIGEST:
+        raise ValueError("Unexpected 2.14.3.0 reader payload or licenses")
+    return entries
 
 
 def payload_entries():
@@ -48,8 +66,13 @@ def payload_entries():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    output = ROOT / "dist" / f"millie-eink-patches-{VERSION}.mpp"
+    parser.add_argument("--reader-bundle", type=Path, default=output,
+                        help="Pinned reader-experiment MPP or existing combined bundle")
+    args = parser.parse_args()
+    entries = reader_entries(args.reader_bundle)
     build.download_tools()
+    entries.update(payload_entries())
     if not DESKTOP.exists():
         raise RuntimeError(f"Missing pinned Morphe Desktop JAR: {DESKTOP}")
     metadata = json.loads((ROOT / "tools.lock.json").read_text())
@@ -64,15 +87,14 @@ def main():
             "-no-stdlib", "-no-reflect", "-language-version", "2.1", "-jvm-target", "17",
             "-classpath", str(DESKTOP), "-d", str(classes), *map(str, SOURCES),
         )
-        entries = payload_entries()
         entries.update({
             path.relative_to(classes).as_posix(): path.read_bytes()
             for path in classes.rglob("*") if path.is_file()
         })
         entries["META-INF/MANIFEST.MF"] = (
-            "Manifest-Version: 1.0\\r\\nName: Millie e-ink patches\\r\\n"
-            "Description: KitKat TLS and EPUB touch for Millie e-ink 2.4.0.0\\r\\n"
-            f"Version: {VERSION}\\r\\nPatcher-Version: 2.8.2\\r\\n\\r\\n"
+            "Manifest-Version: 1.0\r\nName: Millie e-ink patches\r\n"
+            "Description: Millie e-ink 2.4.0.0 and experimental 2.14.3.0\r\n"
+            f"Version: {VERSION}\r\nPatcher-Version: 2.8.2\r\n\r\n"
         ).encode()
         # Desktop loads the JVM classes. Android Manager loads the same
         # patch entry points from DEX, with the patcher supplied by the host.
@@ -86,15 +108,11 @@ def main():
                             if name.endswith(".dex")})
         if not entries.get("classes.dex"):
             raise ValueError("Missing Android patch entry points")
-        output = ROOT / "dist" / f"millie-eink-patches-{VERSION}.mpp"
         output.parent.mkdir(exist_ok=True)
-        build.write_zip(output, entries)
-    revanced = output.parent / f"millie-eink-patches-{VERSION}.rvp"
-    outputs = [revanced, output] if revanced.exists() else [output]
-    (output.parent / "SHA256SUMS").write_text("".join(
-        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
-        for path in outputs
-    ))
+        staged = Path(folder) / output.name
+        build.write_zip(staged, entries)
+        staged.replace(output)
+    build.write_checksums(output.parent)
     print(f"{hashlib.sha256(output.read_bytes()).hexdigest()}  {output}")
 
 
