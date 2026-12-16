@@ -125,3 +125,19 @@ class Channels(unittest.TestCase):
             self.dev[path] = b"\n".join(rows)
             with self.assertRaises(ValueError):
                 feeds.load_channel("dev")
+
+
+class AndroidBundle(unittest.TestCase):
+    def test_dev_reader_and_legacy_entry_points(self):
+        metadata = json.loads((feeds.REPO / "patches.json").read_text())
+        if "morphe" not in metadata:
+            self.skipTest("No independently versioned Morphe bundle on this branch")
+        version = metadata["morphe"]["version"]
+        path = feeds.REPO / "revanced/dist" / f"millie-eink-patches-{version}.mpp"
+        with zipfile.ZipFile(path) as archive:
+            self.assertIn(f"Version: {version}\r\n", archive.read("META-INF/MANIFEST.MF").decode())
+            dex = archive.read("classes.dex")
+            for marker in (b"2.14.3.0", b"2.4.0.0", b"getEpubPatch", b"getMillieKitKatTlsPatchMorphe",
+                           b"getMillieEpubTouchPatchMorphe"):
+                self.assertIn(marker, dex, marker.decode())
+            self.assertTrue(archive.read("epub2143/payload.properties"))

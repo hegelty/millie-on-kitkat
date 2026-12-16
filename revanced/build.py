@@ -18,6 +18,16 @@ WORK = REPO / "work/revanced"
 TOOLS = WORK / "tools"
 CLI = TOOLS / "revanced-cli-6.0.0-all.jar"
 VERSION = "0.3.0"
+MORPHE_VERSION = json.loads((REPO / "patches.json").read_text()).get("morphe", {}).get("version", VERSION)
+
+
+def write_checksums(dist):
+    bundles = [dist / f"millie-eink-patches-{VERSION}.rvp",
+               dist / f"millie-eink-patches-{MORPHE_VERSION}.mpp"]
+    (dist / "SHA256SUMS").write_text("".join(
+        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
+        for path in bundles if path.exists()
+    ))
 
 
 def java(*args):
@@ -101,13 +111,7 @@ def main():
     dist.mkdir(exist_ok=True)
     bundle = dist / f"millie-eink-patches-{VERSION}.rvp"
     write_zip(bundle, entries)
-    outputs = [bundle]
-    morphe = dist / f"millie-eink-patches-{VERSION}.mpp"
-    if morphe.exists():
-        outputs.append(morphe)
-    (dist / "SHA256SUMS").write_text("".join(
-        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in outputs
-    ))
+    write_checksums(dist)
     java("-jar", CLI, "list-patches", "-p", bundle, "-b")
     if args.test_apk:
         tests = WORK / "test-classes"
