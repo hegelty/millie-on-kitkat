@@ -97,23 +97,28 @@ python3 revanced/make_delta.py original.dex modified.dex output.delta.gz
 
 ## 원격 패치 소스 배포
 
-공개 저장소는 `hegelty/millie-on-kitkat`, 기본 브랜치는 `main`입니다. GitHub Pages는 `main`의 `/docs`를 게시하며, 사용자 지정 도메인은 `millie.hegelty.me`입니다. `docs/CNAME`과 `.nojekyll`을 함께 유지합니다.
+기본 브랜치는 `main`이며 개발 작업은 `dev`에 병합합니다. [Pages 배포 작업](../.github/workflows/pages.yml)은 `main`의 `docs/`를 복사하고 [배포 스크립트](ci/publish_feeds.py)로 피드를 다시 생성합니다. 도메인은 `millie.hegelty.me`입니다.
 
-Manager에는 `https://millie.hegelty.me/patches.json`을 등록합니다. 번들 파일은 계속 GitHub Raw에서 받으며, APK는 배포하지 않습니다. 기존 루트의 `patches.json` 주소도 다운로드 호환성을 위해 유지합니다.
+| 패치 소스 | 정식 릴리즈 | 개발판 |
+| --- | --- | --- |
+| ReVanced Manager | `/patches.json` | `/dev/patches.json` |
+| Morphe Manager | `/patches-bundle.json` | `/dev/patches-bundle.json` |
 
-Manager 2.6.0의 [변경 이력 구현](https://github.com/ReVanced/revanced-manager/blob/v2.6.0/app/src/main/java/app/revanced/manager/domain/repository/ChangelogsRepository.kt)은 소스 URL에서 도메인만 추출하고 `/v5/patches/history`를 요청합니다. 따라서 GitHub Raw URL이나 도메인 하위 경로에만 배포하면 번들 상세 화면의 변경 이력이 동작하지 않습니다. `patches.json`에 문서 링크만 추가해도 해결되지 않습니다.
+정식판은 GitHub의 `releases/latest`가 반환한 태그에서 버전과 해시를 읽고 해당 릴리즈 첨부 파일을 가리킵니다. 정식 Morphe 주소는 같은 릴리즈와 체크섬 목록에 `.mpp`가 있어야 게시합니다. 개발판은 `origin/dev`의 버전과 번들을 사용합니다. 두 Manager 모두 2.4.0.0용이며 2.14.3 실험판은 별도로 제공합니다.
 
-[generate_site.py](generate_site.py)는 루트의 `patches.json`과 `CHANGELOG.md`를 읽어 다음 파일을 생성합니다. `build.py`도 빌드 완료 시 이 함수를 실행합니다.
+[ReVanced Manager의 변경 이력 구현](https://github.com/ReVanced/revanced-manager/blob/v2.6.0/app/src/main/java/app/revanced/manager/domain/repository/ChangelogsRepository.kt)은 도메인에서 `/v5/patches/history`를 읽습니다. 두 소스는 이 경로를 공유합니다. [Morphe Manager](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patch-sources.md)에는 JSON 주소를 등록합니다. Android에서는 번들 안에 `classes.dex`가 필요합니다.
 
-- `docs/patches.json`: 최신 번들 정보와 해당 버전의 변경 이력입니다.
-- `docs/v5/patches/history`: 공개 버전별 `version`, `created_at`, `description` 배열입니다.
+루트의 `patches.json`은 기존 GitHub Raw 주소와 빌드 메타데이터용입니다. [generate_site.py](generate_site.py)는 개발판 피드와 변경 이력을 갱신합니다. 정식판은 사이트 배포 시에만 선택하므로 로컬 개발 빌드는 공개 버전을 바꾸지 않습니다.
 
 ```bash
 python3 revanced/generate_site.py
 python3 revanced/generate_site.py --check
+python3 -m unittest discover -s revanced/ci -p test_feeds.py
+git fetch origin --tags
+gh api repos/hegelty/millie-on-kitkat/releases/latest | python3 revanced/ci/publish_feeds.py work/site
 ```
 
-새 번들을 배포할 때는 `CHANGELOG.md`, `patches.json`의 `version`·`created_at`·`download_url`, 번들 파일과 `SHA256SUMS`를 갱신하고 생성된 Pages 파일도 함께 커밋합니다. 날짜는 시간대 접미사가 없는 ISO 8601 형식을 사용합니다. Manager는 버전으로 업데이트 여부를 비교하므로 같은 버전의 번들을 덮어쓰지 마세요. 변경 이력이나 호스팅 정보만 수정하는 경우에는 번들을 다시 빌드할 필요가 없습니다.
+번들을 갱신할 때 버전을 올리고 `CHANGELOG.md`, 루트 `patches.json`, 두 번들과 `SHA256SUMS`도 함께 갱신하세요. 날짜는 시간대 접미사가 없는 ISO 8601 형식입니다. 릴리즈에는 검증한 파일을 그대로 첨부합니다. 소스 변경과 릴리즈 이벤트에 맞춰 배포하며 하루에 한 번 재확인합니다. 필요하면 GitHub Actions의 **Publish Manager feeds**에서 수동으로 실행할 수 있습니다.
 
 ## 참고 자료와 라이선스
 

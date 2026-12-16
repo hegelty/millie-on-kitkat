@@ -24,7 +24,7 @@ Android 4.4 기반 전자책 단말기에서 밀리 e-ink 앱을 사용할 수 �
 
 ### 지원 앱 버전
 
-패치 번들 **0.3.0**은 다음 원본 APK를 정식 지원합니다.
+최신 [정식 릴리즈](https://github.com/hegelty/millie-on-kitkat/releases/latest)는 다음 원본 APK를 지원합니다.
 
 | 앱 버전    | 원본 APK                                                                      | 상태 |
 | ------- | --------------------------------------------------------------------------- | ------ |
@@ -32,17 +32,26 @@ Android 4.4 기반 전자책 단말기에서 밀리 e-ink 앱을 사용할 수 �
 
 2.1.0.0은 공식 지원이 종료됐습니다. 해당 버전을 지원한 마지막 번들은 [0.2.6](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.2.6)입니다.
 
-**2.14.3.0 실험 지원**은 [0.3.0 릴리스](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.3.0)에서 별도로 제공합니다. [공식 2.14.3.0 APK](https://apis.millie.co.kr/v1/download/apk/millie-app-2.14.3.0.apk)에 `reader-experiment.rvp` 또는 `reader-experiment.mpp` 한 개를 적용하면 로그인과 서재, EPUB 최적화가 포함됩니다. API 19의 키 보호 제한과 [적용 방법](revanced/experimental/kitkat2143/bundles/README.md)을 먼저 확인하세요. Manager 피드는 2.4.0.0 전용입니다.
+**2.14.3.0 실험 지원**은 [0.3.0 프리릴리즈](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.3.0)에서 별도로 제공합니다. [공식 2.14.3.0 APK](https://apis.millie.co.kr/v1/download/apk/millie-app-2.14.3.0.apk)에 `reader-experiment.rvp` 또는 `reader-experiment.mpp` 한 개를 적용하면 로그인과 서재, EPUB 최적화가 포함됩니다. API 19의 키 보호 제한과 [적용 방법](revanced/experimental/kitkat2143/bundles/README.md)을 먼저 확인하세요. Manager 피드는 2.4.0.0 전용입니다.
 
-Morphe Desktop 2.6.3을 사용한다면 `millie-eink-patches-0.3.0.mpp`를 선택합니다. 기본값으로 KitKat TLS와 EPUB touch가 모두 활성화됩니다.
+Morphe Desktop 2.6.3에서 0.3.0 프리릴리즈를 사용한다면 `millie-eink-patches-0.3.0.mpp`를 선택합니다. 기본값으로 KitKat TLS와 EPUB touch가 모두 활성화됩니다.
 
 ### 휴대폰에서 패치하기
 
-다음 소스 주소를 복사하세요.
+ReVanced Manager에서 최신 정식 릴리즈를 받으려면 다음 주소를 복사하세요.
 
 ```text
 https://millie.hegelty.me/patches.json
 ```
+
+개발판을 사용하려면 아래에서 해당 앱의 주소 하나를 등록하세요. 두 주소 모두 `dev` 브랜치의 최신 **2.4.0.0용** 번들을 제공합니다.
+
+- ReVanced Manager 개발판 — <https://millie.hegelty.me/dev/patches.json>
+- Morphe Manager 개발판 — <https://millie.hegelty.me/dev/patches-bundle.json>
+
+Morphe 정식 소스는 `.mpp`가 포함된 첫 정식 릴리즈부터 [패치 소스 안내](https://millie.hegelty.me/)에 표시됩니다.
+
+#### ReVanced Manager 설치 순서
 
 1. 휴대폰에 ReVanced Manager를 설치하고, 원본 APK를 저장합니다.
 2. Manager에서 **패치 번들 → 연필 아이콘(우하단) → + 패치 추가 → URL 입력 → 다음**를 누릅니다.
