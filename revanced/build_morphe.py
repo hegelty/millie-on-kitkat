@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Millie e-ink Morphe Desktop patch bundle from pinned inputs."""
+"""Build the Millie e-ink Morphe Desktop and Manager patch bundle from pinned inputs."""
 import argparse
 import hashlib
 import json
@@ -74,6 +74,18 @@ def main():
             "Description: KitKat TLS and EPUB touch for Millie e-ink 2.4.0.0\\r\\n"
             f"Version: {VERSION}\\r\\nPatcher-Version: 2.8.2\\r\\n\\r\\n"
         ).encode()
+        # Desktop loads the JVM classes. Android Manager loads the same
+        # patch entry points from DEX, with the patcher supplied by the host.
+        jvm = Path(folder) / "patches.jar"
+        android = Path(folder) / "android.zip"
+        build.write_zip(jvm, entries)
+        java("-cp", build.TOOLS / "r8-8.13.17.jar", "com.android.tools.r8.D8",
+             "--release", "--min-api", "26", "--classpath", DESKTOP, "--output", android, jvm)
+        with zipfile.ZipFile(android) as archive:
+            entries.update({name: archive.read(name) for name in archive.namelist()
+                            if name.endswith(".dex")})
+        if not entries.get("classes.dex"):
+            raise ValueError("Missing Android patch entry points")
         output = ROOT / "dist" / f"millie-eink-patches-{VERSION}.mpp"
         output.parent.mkdir(exist_ok=True)
         build.write_zip(output, entries)
