@@ -9,7 +9,21 @@ permissions:
   contents: read
 
 jobs:
+  release:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
+    steps:
+      - id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   device:
+    needs: release
     name: Published bundle / Millie 2.4.0.0 / API ${{ matrix.api }} ARMv7
     env:
       RELEASE: 2.4.0.0
@@ -29,6 +43,8 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
       - name: Apply the published default selection and verify the signed APK
+        env:
+          STABLE_TAG: ${{ needs.release.outputs.tag }}
         run: python3 revanced/ci/prepare_release.py "$RELEASE" "$RUNNER_TEMP/release.apk"
       - name: Exercise the installed release on Android
         env:
