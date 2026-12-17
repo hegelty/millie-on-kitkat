@@ -9,6 +9,10 @@
 
 **키 보호 차이**  API 19에서만 기존 AndroidKeyStore에 RSA 2048 키를 만들도록 요청을 변환한다. 원본의 복호화 전용 용도, 다이제스트와 패딩 제한을 시스템에서 강제할 수 없다. 같은 UID의 코드가 키를 서명에도 이용할 수 있다. 시험용 계정을 권장한다. 인증·구독·도서 권한은 그대로 필요하다. 검색 WebView의 쿠키 설정은 생략하므로 검색 기능에는 제한이 있을 수 있다.
 
+### 12월 17일 화면 폭 조정
+
+개발판 0.3.5는 KitKat에서 서재 탭 네 개와 하단 페이지 버튼이 남은 가로 폭을 나눠 쓰고 EPUB 동작 메뉴를 같은 폭의 두 열로 표시한다. 책 본문 글꼴과 기기 밀도는 유지한다. [ReVanced 개발판](https://millie.hegelty.me/dev/patches.json)과 [Morphe 개발판](https://millie.hegelty.me/dev/patches-bundle.json)에서 같은 패치를 선택할 수 있다. [모바일 서명 안내](../../../README.md#kitkat-모바일-서명)를 참고한다.
+
 ### 12월 17일 로그인 입력 수정
 
 로그인 화면이 만들어질 때 두 입력란의 터치 포커스와 커서 표시가 켜진다. 로고와 입력란이 상단 가까이에 표시된다. Morphe 개발판은 [패치 소스](https://millie.hegelty.me/dev/patches-bundle.json)를 새로고침하고 0.3.4 이상에서 공식 원본을 다시 패치한다. 아래 체크섬은 이 커밋에서 만든 개별 시험 번들에 해당한다.
@@ -161,7 +165,7 @@ adb install -r "$out/$stem-rvp.apk"
 
 | 파일 | SHA-256 |
 | --- | --- |
-| `millie-eink-2.14.3-epub-update.mpp` | `29b02da5fff2693f8a41d00206edc9ea90d76eb05fa55fee80a405c095b79aa9` |
-| `millie-eink-2.14.3-epub-update.rvp` | `3ba8d5ec06580a6e276b9ab12bb409a2bcc0d6704b8936205080f1fb4353829c` |
-| `millie-eink-2.14.3-reader-experiment.mpp` | `aa932a8b716f17c3a27221a6d516c57c15305f1337bff9345e9be885fa420ea7` |
-| `millie-eink-2.14.3-reader-experiment.rvp` | `ec353b910b1b8af67ad016b78c59ac0c455a4399ba103c3c0f3e85e17f2c8782` |
+| `millie-eink-2.14.3-epub-update.mpp` | `b5a88d83bbad0dba02aacb0dfc23e33c1646fa1a53e63960aaf704217819d454` |
+| `millie-eink-2.14.3-epub-update.rvp` | `1e2eff89d36bff31d6036e90c88e523fd32880c1776d91e28765331276de6011` |
+| `millie-eink-2.14.3-reader-experiment.mpp` | `17e5ad36e4bb8f830f0f1464b6e7afc2c097011709ca4d3646df8d17a83efd42` |
+| `millie-eink-2.14.3-reader-experiment.rvp` | `c61338a26c8860bbdd9ca86e454e77bf29c87084ad12c688ccfb1acd60e8cd23` |
