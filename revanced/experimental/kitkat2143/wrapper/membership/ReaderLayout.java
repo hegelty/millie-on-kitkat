@@ -115,18 +115,81 @@ final class ReaderLayout {
         }
     }
 
+    // Each page holds three columns and two rows. Use the space measured
+    // between the controls and pager, including on readers with custom bars.
+    private static final View.OnLayoutChangeListener SHELF_SIZE =
+            (view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                ViewGroup grid = (ViewGroup) view;
+                int row = (b - t - grid.getPaddingTop() - grid.getPaddingBottom()) / 2;
+                if (row < dp(grid, 132)) return;
+                for (int i = 0; i < grid.getChildCount(); i++) sizeBook(grid.getChildAt(i), row);
+            };
+
+    private static void sizeBook(View child, int row) {
+        if (!(child instanceof ViewGroup) || ((ViewGroup) child).getChildCount() != 1) return;
+        View card = ((ViewGroup) child).getChildAt(0);
+        int coverHeight = Math.min(row - dp(child, 72), (child.getWidth() - dp(child, 16)) * 10 / 7);
+        int coverWidth = coverHeight * 7 / 10;
+        int cardHeight = coverHeight + dp(child, 48);
+        if (coverWidth <= 0 || (child.getLayoutParams().height == row
+                && card.getLayoutParams().height == cardHeight
+                && card.getLayoutParams().width == coverWidth)) return;
+
+        View cover = find(card, "bookshelf_cell_cover");
+        View image = find(card, "iv_thumbnail");
+        View title = find(card, "tv_book_title");
+        View progress = find(card, "progress_book_reading");
+        View percent = find(card, "bookshelf_cell_reading");
+        if (cover == null || !(image instanceof ImageView) || !(title instanceof TextView)
+                || progress == null || !(percent instanceof TextView)) return;
+
+        // Center the image and the existing download/edit controls in the
+        // same box. The original bottom-aligned wrap_content shifts one only.
+        child.getLayoutParams().height = row;
+        child.requestLayout();
+        card.getLayoutParams().height = cardHeight;
+        card.getLayoutParams().width = coverWidth;
+        cover.getLayoutParams().height = coverHeight;
+        cover.getLayoutParams().width = coverWidth;
+        image.getLayoutParams().height = MATCH_PARENT;
+        width(image, MATCH_PARENT, 0, 0);
+        ((ImageView) image).setScaleType(ImageView.ScaleType.FIT_CENTER);
+        if (progress.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ((ViewGroup.MarginLayoutParams) progress.getLayoutParams()).topMargin = dp(progress, 4);
+        }
+        if (title.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ((ViewGroup.MarginLayoutParams) title.getLayoutParams()).topMargin = dp(title, 6);
+        }
+        width(progress, MATCH_PARENT, 0, 0);
+        caption((TextView) title, 13);
+        caption((TextView) percent, 11);
+        View badge = find(card, "v_badge_not_service");
+        if (badge instanceof TextView) {
+            badge.setPadding(0, 0, 0, 0);
+            ((TextView) badge).setSingleLine(true);
+            ((TextView) badge).setGravity(Gravity.CENTER);
+            width(badge, dp(child, 40), 0, 0);
+        }
+    }
+
+    private static View find(View parent, String name) {
+        int id = parent.getResources().getIdentifier(name, "id", parent.getContext().getPackageName());
+        return id == 0 ? null : parent.findViewById(id);
+    }
+
+    private static void caption(TextView label, int size) {
+        label.setPadding(0, 0, 0, 0);
+        label.setSingleLine(true);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
+        label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        label.getLayoutParams().height = dp(label, 17);
+        width(label, MATCH_PARENT, 0, 0);
+    }
+
     static void apply(Activity screen) {
         String type = screen.getClass().getName();
         if ("kr.co.millie.eink.bookshelf.BookshelfActivity".equals(type)) {
-            View bar = find(screen, "bookshelf_navibar");
-            if (!(bar instanceof ViewGroup) || !(bar.getParent() instanceof ViewGroup)) return;
-            ActionBar title = screen.getActionBar();
-            if (title != null) title.hide();
-            expandShelf(screen, (ViewGroup) bar.getParent());
-            View tabs = find(screen, "linearLayout");
-            if (tabs instanceof LinearLayout && tabs.getParent() == bar) shelfTabs((LinearLayout) tabs);
-            View footer = find(screen, "bookshelf_bottombar");
-            if (footer instanceof ViewGroup) pageButtons((ViewGroup) footer);
+            shelf(screen);
         } else if ("kr.co.millie.eink.epub.EPubViewActivity".equals(type)) {
             View root = find(screen, "epub_base_view");
             if (root == null) return;
@@ -138,6 +201,23 @@ final class ReaderLayout {
             View menu = find(screen, "epub_buttons_content");
             if (menu instanceof LinearLayout) viewerMenu((LinearLayout) menu);
         }
+    }
+
+    static void shelf(Activity screen) {
+        View bar = find(screen, "bookshelf_navibar");
+        if (!(bar instanceof ViewGroup) || !(bar.getParent() instanceof ViewGroup)) return;
+        ActionBar title = screen.getActionBar();
+        if (title != null) title.hide();
+        expandShelf(screen, (ViewGroup) bar.getParent());
+        View grid = find(screen, "bookshelf_list");
+        if (grid instanceof ViewGroup) {
+            grid.removeOnLayoutChangeListener(SHELF_SIZE);
+            grid.addOnLayoutChangeListener(SHELF_SIZE);
+        }
+        View tabs = find(screen, "linearLayout");
+        if (tabs instanceof LinearLayout && tabs.getParent() == bar) shelfTabs((LinearLayout) tabs);
+        View footer = find(screen, "bookshelf_bottombar");
+        if (footer instanceof ViewGroup) pageButtons((ViewGroup) footer);
     }
 
     static void shelfTabs(LinearLayout tabs) {

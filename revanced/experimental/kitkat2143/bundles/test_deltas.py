@@ -27,13 +27,16 @@ class DeltaTests(unittest.TestCase):
         self.assertEqual(verify_output.UPDATE["assets/epubViewer/dist/eink_epubjs.js"], sha256(MARKER).hexdigest())
 
     def test_both_profiles_use_original_scripts(self):
-        original = Archive({f"same/{i}": b"-" for i in range(1354)})
+        original = Archive({f"same/{i}": b"-" for i in range(1359 - len(bundles.ENTRIES))})
+        controls = {"assets/kitkat-androidx.dex", "res/3K.xml", "res/VS.xml", "res/yA.xml"}
+        original.update({path: b"control-v1" for path in controls})
         original.update({stock.LOGIN: b"login-old", "AndroidManifest.xml": b"manifest-v1",
                          "classes2.dex": b"runtime-v1", stock.READER: READER, stock.VIEWER: VIEWER})
         additions = {f"added/{i}": b"+" for i in range(4)}
         columns = Archive({**original, **additions, stock.VIEWER: b"/* columns */" + VIEWER})
         changed = {stock.LOGIN: b"login-new", "AndroidManifest.xml": b"manifest-v2",
                    "classes2.dex": b"runtime-v2", stock.READER: MARKER, stock.VIEWER: MERGED}
+        changed.update({path: b"control-v2" for path in controls})
         target = Archive({**columns, **changed})
         expected = {name: sha256(data).hexdigest() for name, data in (changed | additions).items()}
         with (
@@ -74,6 +77,14 @@ class DeltaTests(unittest.TestCase):
         self.assertEqual(bundles.apply_delta(b"abcd", delta), b"abcd12")
         with self.assertRaisesRegex(ValueError, "bulk replacement"):
             bundles.make_delta(b"abcd", b"abcd123")
+
+    def test_only_pinned_androidx_output_can_replace_most_bytes(self):
+        adapter = b"our compiled widget adapters"
+        with patch.dict(stock.EXPECTED, {"assets/kitkat-androidx.dex": sha256(adapter).hexdigest()}):
+            before = b"old dex"
+            self.assertEqual(bundles.apply_delta(before, bundles.make_delta(before, adapter)), adapter)
+            with self.assertRaisesRegex(ValueError, "bulk replacement"):
+                bundles.make_delta(before, adapter + b"!")
 
     def test_corrupt_or_incomplete_delta_rejected(self):
         raw = gzip.decompress(bundles.make_delta(READER, MARKER))

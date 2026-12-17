@@ -10,4 +10,8 @@ internal fun update(read: (String) -> ByteArray?): Map<String, ByteArray> = mapO
     Delta.loginLayout(read),
     "AndroidManifest.xml" to Delta.apply(read("AndroidManifest.xml"), "manifest"),
     runtime to Delta.apply(read(runtime), "runtime"),
+    "assets/kitkat-androidx.dex" to Delta.apply(read("assets/kitkat-androidx.dex"), "widgets"),
+    "res/3K.xml" to Delta.apply(read("res/3K.xml"), "download"),
+    "res/VS.xml" to Delta.apply(read("res/VS.xml"), "foldmark"),
+    "res/yA.xml" to Delta.apply(read("res/yA.xml"), "close"),
 ) + Delta.scripts(read)

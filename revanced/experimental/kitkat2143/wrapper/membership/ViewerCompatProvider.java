@@ -13,6 +13,12 @@ public final class ViewerCompatProvider extends UiCompatProvider {
     @Override protected boolean registerHooks(Context context, ClassLoader lookup) {
         ApkResourceInstaller.install(context);
         boolean installed = super.registerHooks(context, lookup);
+        installed |= installIfPresent("Core 1.13 KitKat widgets", () -> KitKatWidgets.install(context, lookup));
+        installed |= installIfPresent("KitKat accessibility metadata", () -> KitKatWidgets.installAccessibility(lookup));
+        installed |= installIfPresent("Certificate error display", () -> KitKatWidgets.installErrors(lookup));
+        installed |= installIfPresent("AboutLibraries widgets", () -> loadAdapters(context, lookup,
+                "com.google.android.material.card.MaterialCardView",
+                "com.google.android.material.button.MaterialButton"));
         installed |= installIfPresent("Collection info", () -> installCollection(lookup, false));
         installed |= installIfPresent("Collection item info", () -> installCollection(lookup, true));
         installed |= installIfPresent("KitKat decor content", KitKatDecorContent::install);

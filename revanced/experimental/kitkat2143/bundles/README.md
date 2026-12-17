@@ -5,9 +5,15 @@
 | 입력 | 패치 이름 | 범위 |
 | --- | --- | --- |
 | 공식 원본 2.14.3.0 | `Millie KitKat reader experiment` | 최소 API 19, VM 안전 모드, ARMv7 SQLCipher, Conscrypt, 재서명 호환, AndroidX·Room, 키 생성, 로그인 화면, 서재 한글·표지, EPUB 열람·배치·터치·파일 캐시 |
-| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 매니페스트·보조 DEX·로그인 화면·EPUB 스크립트 갱신. 기존 진단 액티비티와 시험 전용 설치 속성 제거 |
+| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 매니페스트·보조 DEX·위젯·아이콘·로그인 화면·EPUB 스크립트 갱신. 기존 진단 액티비티와 시험 전용 설치 속성 제거 |
 
 **키 보호 차이**  API 19에서만 기존 AndroidKeyStore에 RSA 2048 키를 만들도록 요청을 변환한다. 원본의 복호화 전용 용도, 다이제스트와 패딩 제한을 시스템에서 강제할 수 없다. 같은 UID의 코드가 키를 서명에도 이용할 수 있다. 시험용 계정을 권장한다. 인증·구독·도서 권한은 그대로 필요하다. 검색 WebView의 쿠키 설정은 생략하므로 검색 기능에는 제한이 있을 수 있다.
+
+### 0.3.7 책장과 KitKat 위젯
+
+책장 행과 설정 대화상자에서 라디오 버튼을 만들 때 Android 4.4.2에 없는 `CompoundButton.getButtonDrawable()`을 호출하던 문제를 수정했다. Core 1.13.0의 플랫폼 버전 분기를 복원하고 다운로드·글꼴 화면의 벡터 리소스 세 개를 KitKat용 도형으로 교체했다. 서재는 상단 도구와 하단 페이지 버튼 사이의 높이를 두 행에 나누고 표지와 다운로드 버튼의 중심을 맞춘다.
+
+[API 검사 및 기기 시험](../audit/README.md)에 검사 범위와 재현 방법을 정리했다. 아래 네 개의 단독 번들은 원본과 기존 `columns` 시험판에서 같은 결과물을 생성한다.
 
 ### 0.3.6 상위 창의 좌우 여백
 
@@ -151,7 +157,7 @@ python3 "$dir/bundles/verify_output.py" "$input" "$out/$stem-mpp.apk"
 "$tools/apksigner" verify --min-sdk-version 19 "$out/$stem-mpp.apk"
 ```
 
-[결과 검사기](verify_output.py)는 입력 APK 전체의 SHA-256으로 종류를 구분한다. 서명 항목을 제외하고, 변경·추가 파일은 고정된 해시와 대조하고 나머지는 입력과 대조한다. 공식 원본은 10개 변경·4개 추가, 기존 시험판은 5개 변경을 포함해 1,363개 항목을 검사한다.
+[결과 검사기](verify_output.py)는 입력 APK 전체의 SHA-256으로 종류를 구분한다. 서명 항목을 제외하고, 변경·추가 파일은 고정된 해시와 대조하고 나머지는 입력과 대조한다. 공식 원본은 13개 변경·4개 추가, 기존 시험판은 9개 변경을 포함해 1,363개 항목을 검사한다.
 
 ### 설치
 
@@ -167,11 +173,11 @@ adb install -r "$out/$stem-rvp.apk"
 
 두 입력과 두 패처의 네 조합 모두 서명 외 1,363개 항목이 같은 통합 빌드와 일치했다. 두 패처 모두 재적용을 거부했다. Morphe 개발판에는 API 19 서명과 ZIP 정렬 검사도 실행했다. [기기 검증과 제한](../RELEASE-0.3.0.md), [기존 EPUB 실험 기록](../README.md)을 참고한다.
 
-### 2026-12-17 로그인 입력 수정 시험판 SHA-256
+### 2026-12-18 책장 및 KitKat 위젯 수정 시험판 SHA-256
 
 | 파일 | SHA-256 |
 | --- | --- |
-| `millie-eink-2.14.3-epub-update.mpp` | `e124bbf519c713b470f98ed75d32e8685f2b20891520d343132efc6040278f39` |
-| `millie-eink-2.14.3-epub-update.rvp` | `dce2bcb09a395b9c89c929ef829797fc43849addc2a60ffdfaf06090c71d9f3a` |
-| `millie-eink-2.14.3-reader-experiment.mpp` | `f5cdb81872535a0a0da72d60da94eed7baaef87826d463bf5ccb2d57555ccfc9` |
-| `millie-eink-2.14.3-reader-experiment.rvp` | `ed1f3c3dda1123d00a5cce823d5e6a531e134f35ac9d238484cae5feb5e2b25d` |
+| `millie-eink-2.14.3-epub-update.mpp` | `1177b24a3177e16e80c5163729d21e57c233d1dbded4cc26c06b1af45ab01758` |
+| `millie-eink-2.14.3-epub-update.rvp` | `22619eaffe41d89c3ee13fcf955e856ec6cb15720ecfe066f46163d3cf95a0fe` |
+| `millie-eink-2.14.3-reader-experiment.mpp` | `bd4c6881554be1942e645036a4a61f47b35ad4ff4f420967ba22f2e23e475622` |
+| `millie-eink-2.14.3-reader-experiment.rvp` | `3a7037731802aa842fd55fd79e578b59d9abf647721d334bbe06204a5e2dc8bc` |

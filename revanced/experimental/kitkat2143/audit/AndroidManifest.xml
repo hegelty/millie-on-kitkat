@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="me.hegelty.layouttest">
+    <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
+    <application android:label="Shelf test" />
+    <instrumentation android:name=".Probe" android:targetPackage="kr.co.millie.eink" />
+</manifest>

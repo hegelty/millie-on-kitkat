@@ -26,7 +26,14 @@ else:
 
 PATCH = "Millie KitKat EPUB update"
 STEM = "millie-eink-2.14.3-epub-update"
-ENTRIES = {**stock.DELTAS, "classes2.dex": "runtime"}
+ENTRIES = {
+    **stock.DELTAS,
+    "classes2.dex": "runtime",
+    "assets/kitkat-androidx.dex": "widgets",
+    "res/3K.xml": "download",
+    "res/VS.xml": "foldmark",
+    "res/yA.xml": "close",
+}
 COLUMNS = "bd7eb54d8563eea3460aba4fa4289d40d5f9e3f9c27f972c630b697b1e3809f0"
 
 
@@ -64,7 +71,8 @@ def make_delta(before, after, block=4):
     if start < cursor:
         data += struct.pack(">BI", 1, cursor - start) + after[start:cursor]
         literals += cursor - start
-    if literals > len(after) // 3:
+    # Only the pinned, independently built AndroidX adapter can be mostly new.
+    if literals > len(after) // 3 and sha256(after).hexdigest() != stock.EXPECTED.get("assets/kitkat-androidx.dex"):
         raise ValueError("Refusing a bulk replacement")
     print(f"{literals}/{len(after)} literal bytes")
     return gzip.compress(data + b"\xff", mtime=0)
