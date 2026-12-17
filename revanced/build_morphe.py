@@ -15,7 +15,7 @@ import build
 ROOT = Path(__file__).resolve().parent
 VERSION = build.MORPHE_VERSION
 READER = ROOT / "experimental/kitkat2143/bundles"
-READER_DIGEST = "5871d2169a9e2dd10eaf2d5cdb1e5d6eeb30402e34af19e9ecdb0ada2ef2c82d"
+READER_DIGEST = "b236d5ca6a4ffea50382c454329594c6b84ae01c2e058712c31a70058d354125"
 DESKTOP = build.TOOLS / "morphe-desktop-2.6.3-all.jar"
 SOURCES = (
     READER / "Delta.kt", READER / "Stock.kt", READER / "Morphe.kt",

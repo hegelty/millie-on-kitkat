@@ -75,6 +75,31 @@ def check(device):
     raise RuntimeError("No uninterrupted 60-second series of login form observations")
 
 
+def resume_login(device, pid):
+    """Exercise activity restoration without starting a new app process."""
+    if not login_foreground(device) or process_id(device) != pid:
+        raise RuntimeError("Expected the original login activity")
+    device.shell("am", "start", "-W", "-a", "android.settings.SETTINGS", timeout=60)
+    top = foreground_activity(device.shell("dumpsys", "activity", "activities"))
+    if top is None or top[0] != "com.android.settings":
+        raise RuntimeError("Test device did not open Settings")
+    device.shell("input", "keyevent", "4")
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if login_foreground(device) and process_id(device) == pid:
+            # The resumed activity can precede the new accessibility window.
+            try:
+                tree = layout(device)
+            except (ElementTree.ParseError, subprocess.SubprocessError):
+                pass
+            else:
+                if all(visible(tree, name) for name in (IDENTIFIER, PASSWORD, SUBMIT)):
+                    print("Returned to login in the same process", flush=True)
+                    return
+        time.sleep(0.5)
+    raise RuntimeError("Login did not resume in the same process")
+
+
 def check_keyboard(device, pid):
     """Check touch focus and the IME separately. Injected text works even with no keyboard."""
     def wait_for_keyboard(shown):
@@ -185,6 +210,8 @@ if __name__ == "__main__":
     parser.add_argument("--serial", required=True)
     parser.add_argument("--keyboard", action="store_true",
                         help="Tap each login field twice, dismissing the on-screen keyboard between taps")
+    parser.add_argument("--resume-keyboard", action="store_true",
+                        help="Open Settings, return to login, then test both inputs on a dedicated device")
     parser.add_argument("--submit", action="store_true",
                         help="Submit one synthetic login after the stability check on a dedicated test device")
     args = parser.parse_args()
@@ -194,6 +221,9 @@ if __name__ == "__main__":
     try:
         pid = check(device)
         if args.keyboard:
+            check_keyboard(device, pid)
+        if args.resume_keyboard:
+            resume_login(device, pid)
             check_keyboard(device, pid)
         if args.submit:
             submit(device, pid)
