@@ -48,6 +48,7 @@ public class UiCompatProvider extends UpperLocaleProvider {
             if (app instanceof Application) {
                 ((Application) app).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
                     @Override public void onActivityResumed(Activity screen) {
+                        ReaderLayout.apply(screen);
                         if (!"kr.co.millie.eink.user.LoginActivity".equals(screen.getClass().getName())) return;
                         screen.getWindow().getDecorView().post(() -> {
                             if (!screen.isFinishing() && !screen.isDestroyed()) prepareLogin(screen);

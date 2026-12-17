@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.3.5",
+    "created_at": "2026-12-17T00:00:00",
+    "description": "- ReVanced와 Morphe 개발판에서 2.14.3.0 원본을 선택하고 **Millie KitKat reader experiment** 하나만 켜세요. 2.4.0.0은 기존 설정을 유지합니다.\n- KitKat에서 로그인 입력란의 터치 포커스를 보정하고 서재 탭과 EPUB 메뉴가 화면 폭을 나눠 쓰도록 조정했습니다.\n- API 19에서는 키 보호에 제한이 있습니다. 모바일에서 KitKat용 APK를 만들 때는 v1 서명이 필요합니다."
+  },
+  {
     "version": "0.3.0",
     "created_at": "2026-12-13T00:00:00",
     "description": "- 밀리 e-ink **2.4.0.0 정식 지원**과 **2.14.3.0 실험 지원**을 ReVanced와 Morphe Desktop으로 제공합니다. Manager 피드는 2.4.0.0 전용입니다.\n- 2.14.3.0 공식 원본용 실험 패치에 KitKat 키 생성, 로그인 화면, 서재 한글·표지, EPUB 열람과 페이지 배치·파일 캐시 최적화를 통합했습니다.\n- API 19에서는 AndroidKeyStore가 원본의 복호화 전용 용도와 패딩·다이제스트 제한을 동일하게 강제하지 못합니다. [검증 범위와 주의사항](https://github.com/hegelty/millie-on-kitkat/blob/dev/revanced/experimental/kitkat2143/RELEASE-0.3.0.md)을 확인하세요.\n- 이전 0.3.x를 교체한 릴리스입니다. 기존 다운로드는 새 체크섬과 비교하세요. 0.2.7은 유지합니다."

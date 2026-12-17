@@ -130,16 +130,16 @@ class Channels(unittest.TestCase):
 class AndroidBundle(unittest.TestCase):
     def test_dev_reader_and_legacy_entry_points(self):
         metadata = json.loads((feeds.REPO / "patches.json").read_text())
-        if "morphe" not in metadata:
-            self.skipTest("No independently versioned Morphe bundle on this branch")
-        version = metadata["morphe"]["version"]
-        path = feeds.REPO / "revanced/dist" / f"millie-eink-patches-{version}.mpp"
-        with zipfile.ZipFile(path) as archive:
-            self.assertIn(f"Version: {version}\r\n", archive.read("META-INF/MANIFEST.MF").decode())
-            dex = archive.read("classes.dex")
-            for marker in (b"2.14.3.0", b"2.4.0.0", b"getEpubPatch", b"getMillieKitKatTlsPatchMorphe",
-                           b"getMillieEpubTouchPatchMorphe"):
-                self.assertIn(marker, dex, marker.decode())
-            self.assertTrue(archive.read("epub2143/payload.properties"))
-            self.assertIn(b"res/1b.xml", dex)
-            self.assertTrue(archive.read("epub2143/login.delta.gz"))
+        for extension, info, suffix in (("rvp", metadata, ""), ("mpp", metadata["morphe"], "Morphe")):
+            version = info["version"]
+            path = feeds.REPO / "revanced/dist" / f"millie-eink-patches-{version}.{extension}"
+            with self.subTest(bundle=path.name), zipfile.ZipFile(path) as archive:
+                self.assertIn(f"Version: {version}\r\n", archive.read("META-INF/MANIFEST.MF").decode())
+                dex = archive.read("classes.dex")
+                for marker in ("2.14.3.0", "2.4.0.0", "getEpubPatch", "res/1b.xml",
+                               "getMillieKitKatTlsPatch" + suffix, "getMillieEpubTouchPatch" + suffix):
+                    self.assertIn(marker.encode(), dex, marker)
+                self.assertTrue(archive.read("epub2143/payload.properties"))
+                self.assertTrue(archive.read("epub2143/login.delta.gz"))
+                runtime = archive.read("epub2143/files/classes2.dex.bin")
+                self.assertIn(b"ReaderLayout;", runtime, "Missing KitKat reader layout")
