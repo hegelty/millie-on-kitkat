@@ -14,8 +14,7 @@ import build
 
 ROOT = Path(__file__).resolve().parent
 VERSION = build.MORPHE_VERSION
-READER = ROOT / "experimental/kitkat2143/bundles"
-READER_DIGEST = "f0c9191074185ffa6fba199d084a6775f0c3a5dcbe79b24ae9e8ad4206592f6d"
+READER = build.READER
 DESKTOP = build.TOOLS / "morphe-desktop-2.6.3-all.jar"
 SOURCES = (
     READER / "Delta.kt", READER / "Stock.kt", READER / "Morphe.kt",
@@ -29,21 +28,6 @@ def java(*args):
     if not executable:
         raise RuntimeError("JDK 17+ is required. Add java to PATH or set MILLIE_JAVA to its executable.")
     subprocess.run([executable] + list(map(str, args)), check=True)
-
-
-def reader_entries(bundle):
-    # Reuse only pinned reader data and notices. Both patch entry points
-    # and classes.dex are always compiled from this checkout.
-    entries = {}
-    digest = hashlib.sha256()
-    with zipfile.ZipFile(bundle) as archive:
-        for name in sorted(archive.namelist()):
-            if name.startswith(("epub2143/", "META-INF/licenses/")):
-                entries[name] = archive.read(name)
-                digest.update(name.encode() + b"\0" + hashlib.sha256(entries[name]).digest())
-    if digest.hexdigest() != READER_DIGEST:
-        raise ValueError("Unexpected 2.14.3.0 reader payload or licenses")
-    return entries
 
 
 def payload_entries():
@@ -70,7 +54,7 @@ def main():
     parser.add_argument("--reader-bundle", type=Path, default=output,
                         help="Pinned reader-experiment MPP or existing combined bundle")
     args = parser.parse_args()
-    entries = reader_entries(args.reader_bundle)
+    entries = build.reader_entries(args.reader_bundle)
     build.download_tools()
     entries.update(payload_entries())
     if not DESKTOP.exists():

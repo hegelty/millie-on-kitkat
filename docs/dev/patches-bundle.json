@@ -1,6 +1,6 @@
 {
-  "version": "0.3.4",
-  "created_at": "2026-12-17T22:00:00",
-  "description": "밀리 e-ink 2.14.3.0 실험판의 로그인 레이아웃에 터치 포커스와 커서 표시를 직접 적용합니다. 공식 원본에서 Millie KitKat reader experiment 하나만 켜세요. API 19에서는 키 보호에 제한이 있습니다. 2.4.0.0 지원은 그대로입니다.",
-  "download_url": "https://raw.githubusercontent.com/hegelty/millie-on-kitkat/dev/revanced/dist/millie-eink-patches-0.3.4.mpp"
+  "version": "0.3.5",
+  "created_at": "2026-12-17T00:00:00",
+  "description": "2.14.3.0 원본에서 Millie KitKat reader experiment 하나만 켜세요. 서재와 EPUB 메뉴 폭을 조정했습니다. API 19에서는 키 보호에 제한이 있습니다. Morphe 모바일 결과물은 KitKat 설치에 필요한 v1 서명이 빠질 수 있습니다.",
+  "download_url": "https://raw.githubusercontent.com/hegelty/millie-on-kitkat/dev/revanced/dist/millie-eink-patches-0.3.5.mpp"
 }

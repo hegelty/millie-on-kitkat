@@ -17,8 +17,25 @@ REPO = ROOT.parent
 WORK = REPO / "work/revanced"
 TOOLS = WORK / "tools"
 CLI = TOOLS / "revanced-cli-6.0.0-all.jar"
-VERSION = "0.3.0"
+VERSION = "0.3.5"
 MORPHE_VERSION = json.loads((REPO / "patches.json").read_text()).get("morphe", {}).get("version", VERSION)
+READER = ROOT / "experimental/kitkat2143/bundles"
+READER_DIGEST = "07e737315dcddbf01c66b199f36452f8672fef835f473cacb7ee4dddc9d7ac25"
+
+
+def reader_entries(bundle):
+    # Reuse only pinned reader data and notices. Both patch entry points
+    # and classes.dex are always compiled from this checkout.
+    entries = {}
+    digest = hashlib.sha256()
+    with zipfile.ZipFile(bundle) as archive:
+        for name in sorted(archive.namelist()):
+            if name.startswith(("epub2143/", "META-INF/licenses/")):
+                entries[name] = archive.read(name)
+                digest.update(name.encode() + b"\0" + hashlib.sha256(entries[name]).digest())
+    if digest.hexdigest() != READER_DIGEST:
+        raise ValueError("Unexpected 2.14.3.0 reader payload or licenses")
+    return entries
 
 
 def write_checksums(dist):
@@ -75,10 +92,12 @@ def main():
         shutil.rmtree(output)
     output.mkdir()
     sources = sorted((ROOT / "src/main/kotlin").rglob("*.kt"))
+    sources.extend(READER / name for name in ("Delta.kt", "Stock.kt", "ReVanced.kt"))
     java("-cp", str(TOOLS / "*"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
          "-Xskip-prerelease-check", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
          "-cp", CLI, "-d", output, *sources)
     entries = {p.relative_to(output).as_posix(): p.read_bytes() for p in output.rglob("*") if p.is_file()}
+    entries.update(reader_entries(ROOT / "dist" / f"millie-eink-patches-{MORPHE_VERSION}.mpp"))
     payloads = ROOT / "payloads"
     current = (payloads / "2.4.0.0").glob("*")
     for p in [payloads / "conscrypt.sha256", *current]:
@@ -92,7 +111,7 @@ def main():
         entries["META-INF/licenses/" + p.name] = p.read_bytes()
     entries["META-INF/MANIFEST.MF"] = (
         "Manifest-Version: 1.0\r\nName: Millie e-ink patches\r\n"
-        "Description: KitKat TLS compatibility for Millie e-ink 2.4.0.0\r\n"
+        "Description: Millie e-ink 2.4.0.0 and experimental KitKat reader for 2.14.3.0\r\n"
         f"Version: {VERSION}\r\nAuthor: millie-eink-repatch\r\n\r\n"
     ).encode()
     jvm = WORK / "patches-jvm.jar"
