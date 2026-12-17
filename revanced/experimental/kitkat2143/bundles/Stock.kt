@@ -20,6 +20,7 @@ private object Inputs {
 
 internal fun update(read: (String) -> ByteArray?): Map<String, ByteArray> {
     val changed = mutableMapOf(
+        Delta.loginLayout(read),
         "AndroidManifest.xml" to Delta.apply(read("AndroidManifest.xml"), "manifest"),
     )
     changed.putAll(Delta.scripts(read))
