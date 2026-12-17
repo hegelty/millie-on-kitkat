@@ -37,9 +37,9 @@ Python 3와 JDK 17 이상이 필요합니다. `java`를 PATH에 등록하거나 
 python3 revanced/build.py
 ```
 
-출력은 [`dist/millie-eink-patches-0.3.6.rvp`](dist/millie-eink-patches-0.3.6.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
+출력은 [`dist/millie-eink-patches-0.3.7.rvp`](dist/millie-eink-patches-0.3.7.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
 
-Morphe Manager 및 Desktop 2.6.3용 개발판 번들은 다음 명령으로 같은 커밋에서 생성합니다. 고정된 Desktop JAR와 Kotlin 컴파일러를 검사하며 출력은 `dist/millie-eink-patches-0.3.6.mpp`입니다. 2.4.0.0 기본 패치 두 개와 공식 2.14.3.0 원본용 선택 패치 `Millie KitKat reader experiment`가 들어 있습니다.
+Morphe Manager 및 Desktop 2.6.3용 개발판 번들은 다음 명령으로 같은 커밋에서 생성합니다. 고정된 Desktop JAR와 Kotlin 컴파일러를 검사하며 출력은 `dist/millie-eink-patches-0.3.7.mpp`입니다. 2.4.0.0 기본 패치 두 개와 공식 2.14.3.0 원본용 선택 패치 `Millie KitKat reader experiment`가 들어 있습니다.
 
 ```sh
 python3 revanced/build_morphe.py

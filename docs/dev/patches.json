@@ -1,6 +1,6 @@
 {
-  "download_url": "https://raw.githubusercontent.com/hegelty/millie-on-kitkat/dev/revanced/dist/millie-eink-patches-0.3.6.rvp",
-  "created_at": "2026-12-17T00:00:00",
-  "description": "- 2.14.3.0 실험판에서 KitKat의 상위 창에 좌우 여백이 생길 때 서재와 EPUB 화면이 좁아지는 문제를 보정했습니다.\n- 공식 원본에서 **Millie KitKat reader experiment** 하나만 켜세요. API 19에는 키 보호 제한이 있습니다.",
-  "version": "0.3.6"
+  "download_url": "https://raw.githubusercontent.com/hegelty/millie-on-kitkat/dev/revanced/dist/millie-eink-patches-0.3.7.rvp",
+  "created_at": "2026-12-18T00:00:00",
+  "description": "- KitKat에서 책장 목록을 불러온 뒤 앱이 종료되던 문제와 설정·다운로드·글꼴·오픈소스 안내 화면의 호환성 오류를 수정했습니다.\n- 서재의 두 줄을 화면 높이에 맞추고 다운로드 버튼을 표지 가운데 정렬했습니다.\n- 공식 2.14.3.0 원본에서 **Millie KitKat reader experiment** 하나만 켜세요. API 19에는 키 보호 제한이 있습니다.",
+  "version": "0.3.7"
 }
