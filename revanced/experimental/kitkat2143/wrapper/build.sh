@@ -115,7 +115,7 @@ if [ "$#" -ge 8 ]; then
     sources+=("$src/membership/LaunchActivity.java" "$src/membership/DexposedLaunchActivity.java")
   fi
   if [[ $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then sources+=("$src/membership/LegacyAppCompatProvider.java"); fi
-  if [[ $use_ui_adapters == true ]]; then sources+=("$providers/UiCompatProvider.java" "$src/membership/KitKatNetworkWatcher.java"); fi
+  if [[ $use_ui_adapters == true ]]; then sources+=("$providers/UiCompatProvider.java" "$src/membership/ReaderLayout.java" "$src/membership/KitKatNetworkWatcher.java"); fi
   if [[ $7 == --dexposed-key-contract ]]; then sources+=("$src/membership/KeyContractProvider.java" "$src/platformprobe/"*.java); fi
   if [[ $7 == --dexposed-viewer ]]; then sources+=("$src/membership/ViewerCompatProvider.java" "$src/membership/ReaderKeyCompat.java"); fi
   if [[ $use_viewer == true ]]; then
