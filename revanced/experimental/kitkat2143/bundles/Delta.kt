@@ -22,6 +22,10 @@ internal object Delta {
         }
     }
 
+    private const val LOGIN = "res/1b.xml"
+
+    fun loginLayout(read: (String) -> ByteArray?) = LOGIN to apply(read(LOGIN), "login")
+
     fun scripts(read: (String) -> ByteArray?): Map<String, ByteArray> {
         // The merged viewer uses both original scripts, before the reader becomes a marker.
         val reader = requireNotNull(read(READER)) { "Expected reader in input" }

@@ -97,6 +97,9 @@ if [ "$#" -ge 8 ]; then
   if [[ $7 == --dexposed-viewer ]]; then
     providers="$hook/viewer"
     python3 "$src/prepare_viewer.py" "$providers"
+    unzip -p "$apk" res/1b.xml > "$hook/login.xml"
+    javac --release 11 -cp "$morphe:$platform" -d "$work/host" "$src/LoginLayout.java"
+    java -cp "$morphe:$work/host" LoginLayout "$hook/login.xml" "$hook/login19.xml"
   else
     sources+=("$src/membership/LocaleHook.java")
   fi
@@ -144,6 +147,7 @@ if [ "$#" -ge 8 ]; then
   jar cf "$hook/wrapper.jar" -C "$hook/classes" .
   "$tools/d8" --min-api 19 --lib "$platform" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar" "${conscrypt_inputs[@]}"
   additions=("--native" "$hook/libdexposed.so")
+  if [[ $7 == --dexposed-viewer ]]; then additions+=("--login-layout" "$hook/login19.xml"); fi
   if [[ ${#conscrypt_inputs[@]} -gt 0 ]]; then additions+=("--native" "$hook/libconscrypt_jni.so"); fi
   if [[ $use_ui_adapters == true ]]; then
     core=$(realpath "$9")

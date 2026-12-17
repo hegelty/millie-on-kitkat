@@ -27,13 +27,13 @@ class DeltaTests(unittest.TestCase):
         self.assertEqual(verify_output.UPDATE["assets/epubViewer/dist/eink_epubjs.js"], sha256(MARKER).hexdigest())
 
     def test_both_profiles_use_original_scripts(self):
-        original = Archive({f"same/{i}": b"-" for i in range(1355)})
-        original.update({"AndroidManifest.xml": b"manifest-v1", "classes2.dex": b"runtime-v1",
-                         stock.READER: READER, stock.VIEWER: VIEWER})
+        original = Archive({f"same/{i}": b"-" for i in range(1354)})
+        original.update({stock.LOGIN: b"login-old", "AndroidManifest.xml": b"manifest-v1",
+                         "classes2.dex": b"runtime-v1", stock.READER: READER, stock.VIEWER: VIEWER})
         additions = {f"added/{i}": b"+" for i in range(4)}
         columns = Archive({**original, **additions, stock.VIEWER: b"/* columns */" + VIEWER})
-        changed = {"AndroidManifest.xml": b"manifest-v2", "classes2.dex": b"runtime-v2",
-                   stock.READER: MARKER, stock.VIEWER: MERGED}
+        changed = {stock.LOGIN: b"login-new", "AndroidManifest.xml": b"manifest-v2",
+                   "classes2.dex": b"runtime-v2", stock.READER: MARKER, stock.VIEWER: MERGED}
         target = Archive({**columns, **changed})
         expected = {name: sha256(data).hexdigest() for name, data in (changed | additions).items()}
         with (
@@ -49,6 +49,10 @@ class DeltaTests(unittest.TestCase):
 
         for base, entries, files in ((original, stock.DELTAS, standalone), (columns, bundles.ENTRIES, update)):
             with self.subTest(profile=entries):
+                login = files["epub2143/login.delta.gz"]
+                self.assertEqual(bundles.apply_delta(base[stock.LOGIN], login), target[stock.LOGIN])
+                with self.assertRaisesRegex(ValueError, "already updated"):
+                    bundles.apply_delta(b"other-layout", login)
                 reader = files["epub2143/reader.delta.gz"]
                 viewer = files["epub2143/viewer.delta.gz"]
                 self.assertEqual(reader, bundles.make_delta(READER, MARKER, block=4))

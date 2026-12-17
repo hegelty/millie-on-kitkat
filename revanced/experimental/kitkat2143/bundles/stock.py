@@ -15,8 +15,10 @@ STEM = "millie-eink-2.14.3-reader-experiment"
 READER = "assets/epubViewer/dist/eink_epubjs.js"
 VIEWER = "assets/epubViewer/dist/app_eink.js"
 ENTRY_LIMIT = 1024 * 1024
-DELTAS = {"AndroidManifest.xml": "manifest", READER: "reader", VIEWER: "viewer"}
+LOGIN = "res/1b.xml"
+DELTAS = {"AndroidManifest.xml": "manifest", LOGIN: "login", READER: "reader", VIEWER: "viewer"}
 EXPECTED = {
+    LOGIN: "1c0a494932eb5ff80c4afc7a6e1e23d0f046d9ffdda0e52196249a643ef79633",
     "assets/m7a": m7a_compat.PATCHED,
     "AndroidManifest.xml": "69a5aa3051d9f573431fffeccea97ad8221b8a213554fe7790d34caf1c324536",
     READER: "1e48b69ea0116c284a6155f593ea11608413b8d7947f2ba2f7979f083776e37f",

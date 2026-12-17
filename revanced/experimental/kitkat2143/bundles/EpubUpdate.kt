@@ -7,6 +7,7 @@ private const val runtime = "classes2.dex"
 
 // Both profiles produce the same manifest, without the diagnostic activity.
 internal fun update(read: (String) -> ByteArray?): Map<String, ByteArray> = mapOf(
+    Delta.loginLayout(read),
     "AndroidManifest.xml" to Delta.apply(read("AndroidManifest.xml"), "manifest"),
     runtime to Delta.apply(read(runtime), "runtime"),
 ) + Delta.scripts(read)

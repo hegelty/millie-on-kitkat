@@ -141,3 +141,5 @@ class AndroidBundle(unittest.TestCase):
                            b"getMillieEpubTouchPatchMorphe"):
                 self.assertIn(marker, dex, marker.decode())
             self.assertTrue(archive.read("epub2143/payload.properties"))
+            self.assertIn(b"res/1b.xml", dex)
+            self.assertTrue(archive.read("epub2143/login.delta.gz"))
