@@ -9,6 +9,12 @@
 
 **키 보호 차이**  API 19에서만 기존 AndroidKeyStore에 RSA 2048 키를 만들도록 요청을 변환한다. 원본의 복호화 전용 용도, 다이제스트와 패딩 제한을 시스템에서 강제할 수 없다. 같은 UID의 코드가 키를 서명에도 이용할 수 있다. 시험용 계정을 권장한다. 인증·구독·도서 권한은 그대로 필요하다. 검색 WebView의 쿠키 설정은 생략하므로 검색 기능에는 제한이 있을 수 있다.
 
+### 0.3.6 상위 창의 좌우 여백
+
+서재와 EPUB 뷰어에서 Android의 콘텐츠 영역을 감싸는 상위 뷰까지 확인한다. 양쪽에 공통으로 들어간 여백을 제거하고 상하 여백과 한쪽에만 있는 시스템 바 공간은 유지한다. 화면 밀도와 책 본문 여백 설정은 바꾸지 않는다.
+
+Android 4.4.2 ARMv7 에뮬레이터(1072×1448, 320dpi)에서 로그인 없이 서재 XML을 불러와 시험했다. 상위 뷰에 좌우 84px씩 패딩을 준 조건에서 구분선과 도서 목록 너비가 0.3.5의 904px에서 0.3.6의 1072px로 늘었다. 패딩이 없는 조건에서는 두 버전 모두 1072px였다. 기본 상태창 표시 여부를 전환하고 첫 그리기 직전에도 좌우 패딩을 넣었다. 네 조건에서 모두 서재 상단 바, 목록, 하단 바 너비는 1072px였고 상단 바의 시작점은 상태창 표시 시 y=50, 숨김 시 y=0이었다. 84px은 사진을 참고한 시험값이다. 카르타 펌웨어가 앱에 할당한 창 크기는 별도 확인이 필요하다.
+
 ### 12월 17일 화면 폭 조정
 
 개발판 0.3.5는 KitKat에서 서재 탭 네 개와 하단 페이지 버튼이 남은 가로 폭을 나눠 쓰고 EPUB 동작 메뉴를 같은 폭의 두 열로 표시한다. 책 본문 글꼴과 기기 밀도는 유지한다. [ReVanced 개발판](https://millie.hegelty.me/dev/patches.json)과 [Morphe 개발판](https://millie.hegelty.me/dev/patches-bundle.json)에서 같은 패치를 선택할 수 있다. [모바일 서명 안내](../../../README.md#kitkat-모바일-서명)를 참고한다.
@@ -165,7 +171,7 @@ adb install -r "$out/$stem-rvp.apk"
 
 | 파일 | SHA-256 |
 | --- | --- |
-| `millie-eink-2.14.3-epub-update.mpp` | `b5a88d83bbad0dba02aacb0dfc23e33c1646fa1a53e63960aaf704217819d454` |
-| `millie-eink-2.14.3-epub-update.rvp` | `1e2eff89d36bff31d6036e90c88e523fd32880c1776d91e28765331276de6011` |
-| `millie-eink-2.14.3-reader-experiment.mpp` | `17e5ad36e4bb8f830f0f1464b6e7afc2c097011709ca4d3646df8d17a83efd42` |
-| `millie-eink-2.14.3-reader-experiment.rvp` | `c61338a26c8860bbdd9ca86e454e77bf29c87084ad12c688ccfb1acd60e8cd23` |
+| `millie-eink-2.14.3-epub-update.mpp` | `e124bbf519c713b470f98ed75d32e8685f2b20891520d343132efc6040278f39` |
+| `millie-eink-2.14.3-epub-update.rvp` | `dce2bcb09a395b9c89c929ef829797fc43849addc2a60ffdfaf06090c71d9f3a` |
+| `millie-eink-2.14.3-reader-experiment.mpp` | `f5cdb81872535a0a0da72d60da94eed7baaef87826d463bf5ccb2d57555ccfc9` |
+| `millie-eink-2.14.3-reader-experiment.rvp` | `ed1f3c3dda1123d00a5cce823d5e6a531e134f35ac9d238484cae5feb5e2b25d` |

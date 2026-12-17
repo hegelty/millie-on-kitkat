@@ -17,10 +17,10 @@ REPO = ROOT.parent
 WORK = REPO / "work/revanced"
 TOOLS = WORK / "tools"
 CLI = TOOLS / "revanced-cli-6.0.0-all.jar"
-VERSION = "0.3.5"
+VERSION = "0.3.6"
 MORPHE_VERSION = json.loads((REPO / "patches.json").read_text()).get("morphe", {}).get("version", VERSION)
 READER = ROOT / "experimental/kitkat2143/bundles"
-READER_DIGEST = "07e737315dcddbf01c66b199f36452f8672fef835f473cacb7ee4dddc9d7ac25"
+READER_DIGEST = "14b89f81cff9dbe5d4dfbb70d02d1815906c4fe2661041918ec7cb90b1139193"
 
 
 def reader_entries(bundle):

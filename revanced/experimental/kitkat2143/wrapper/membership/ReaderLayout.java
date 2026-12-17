@@ -6,6 +6,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.view.Window;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -48,15 +50,68 @@ final class ReaderLayout {
         width(view, 0, 0, 0);
     }
 
-    // The two activities use full-width content, not floating dialogs. Do not
-    // change the decor's system bar insets or touch the WebView's page margins.
-    private static void expandToContent(View child) {
-        while (child != null && child.getId() != android.R.id.content && child.getParent() instanceof View) {
-            fill(child);
-            child = (View) child.getParent();
+    // KitKat can put the app's content inside several more containers.
+    // Remove paired horizontal insets only. Keep status and navigation bars,
+    // including a navigation bar on just one side of a landscape window.
+    private static boolean trimFrame(View child, View decor) {
+        boolean changed = false;
+        for (View frame = child; frame != null; ) {
+            int left = frame.getPaddingLeft(), right = frame.getPaddingRight();
+            int gap = Math.min(left, right);
+            if (gap > 0) {
+                frame.setPadding(left - gap, frame.getPaddingTop(), right - gap, frame.getPaddingBottom());
+                changed = true;
+            }
+            if (frame == decor || !(frame.getParent() instanceof View)) break;
+            ViewGroup.LayoutParams params = frame.getLayoutParams();
+            boolean resize = params.width != MATCH_PARENT;
+            if (params instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) params;
+                int start = margins.getMarginStart(), end = margins.getMarginEnd();
+                int margin = Math.min(start, end);
+                if (margin > 0) {
+                    margins.setMarginStart(start - margin);
+                    margins.setMarginEnd(end - margin);
+                    margins.leftMargin = Math.max(0, margins.leftMargin - margin);
+                    margins.rightMargin = Math.max(0, margins.rightMargin - margin);
+                    resize = true;
+                }
+            }
+            if (resize) {
+                params.width = MATCH_PARENT;
+                frame.setLayoutParams(params);
+                changed = true;
+            }
+            frame = (View) frame.getParent();
         }
-        if (child != null && child.getId() == android.R.id.content) {
-            child.setPadding(0, child.getPaddingTop(), 0, child.getPaddingBottom());
+        return changed;
+    }
+
+    private static void expandToWindow(Activity screen, View root) {
+        Window window = screen.getWindow();
+        View decor = window.getDecorView();
+        if (window.getAttributes().width != MATCH_PARENT) {
+            window.setLayout(MATCH_PARENT, window.getAttributes().height);
+        }
+        fill(root);
+        trimFrame(root, decor);
+        // fitSystemWindows may run after onResume. Recheck once before the
+        // first draw, without installing a per-frame listener in the reader.
+        root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                return !trimFrame(root, decor);
+            }
+        });
+    }
+
+    private static void expandShelf(Activity screen, ViewGroup root) {
+        expandToWindow(screen, root);
+        // Both layouts declare the tabs, grid, footer and dividers full width.
+        // Keep the constraints of the empty, loading and search overlays.
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View row = root.getChildAt(i);
+            if (row.getLayoutParams().width == MATCH_PARENT) fill(row);
         }
     }
 
@@ -64,10 +119,10 @@ final class ReaderLayout {
         String type = screen.getClass().getName();
         if ("kr.co.millie.eink.bookshelf.BookshelfActivity".equals(type)) {
             View bar = find(screen, "bookshelf_navibar");
-            if (!(bar instanceof ViewGroup)) return;
+            if (!(bar instanceof ViewGroup) || !(bar.getParent() instanceof ViewGroup)) return;
             ActionBar title = screen.getActionBar();
             if (title != null) title.hide();
-            expandToContent(bar);
+            expandShelf(screen, (ViewGroup) bar.getParent());
             View tabs = find(screen, "linearLayout");
             if (tabs instanceof LinearLayout && tabs.getParent() == bar) shelfTabs((LinearLayout) tabs);
             View footer = find(screen, "bookshelf_bottombar");
@@ -75,7 +130,9 @@ final class ReaderLayout {
         } else if ("kr.co.millie.eink.epub.EPubViewActivity".equals(type)) {
             View root = find(screen, "epub_base_view");
             if (root == null) return;
-            expandToContent(root);
+            expandToWindow(screen, root);
+            View header = find(screen, "epub_navibar");
+            if (header != null) fill(header);
             View bottom = find(screen, "epub_bottombar");
             if (bottom != null) width(bottom, MATCH_PARENT, 8, 8);
             View menu = find(screen, "epub_buttons_content");
