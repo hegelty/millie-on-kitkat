@@ -31,6 +31,9 @@ while index < len(args):
             resources["res/1b.xml"] = path.read_bytes()
         elif flag == "--epub-drawables":
             with ZipFile(path) as shapes:
+                resources["res/3K.xml"] = shapes.read("res/drawable/icon_download_24_2.xml")
+                resources["res/yA.xml"] = shapes.read("res/drawable/viewer_epub_img_close.xml")
+                resources["res/VS.xml"] = shapes.read("res/drawable/foldmark.xml")
                 resources["res/-k.xml"] = shapes.read("res/drawable/ic_theme.xml")
                 resources["res/j7.xml"] = shapes.read("res/drawable/ic_check.xml")
                 resources["res/AY.xml"] = shapes.read("res/drawable/viewer_epub_default_thumb.xml")
@@ -58,6 +61,9 @@ with ZipFile(source) as src, ZipFile(dest, "w") as out:
         raise ValueError("secondary dex entry already present")
     expected = {
         "res/1b.xml": "51852cd3e311e6ecdf4d6666d91b72559d30dc30a1c0a463f80b020b007e6fdf",
+        "res/3K.xml": "34b663104c4d6ba0923b44352f0e0831f4f132dafbdd3b1b19934522bf19889c",
+        "res/yA.xml": "e310c0fa8e6603cb7008c16c217d0b6cf9eb2f92e2049636e3697e84797fd01a",
+        "res/VS.xml": "b9d37d0b1ed9e34d314c05e25f5c724180178befd13e7d5aee13b7cbb7bc2788",
         "res/-k.xml": "09324d38bba3e4c154239eda404acdff334cb155948682a0f6abc1bb767964e6",
         "res/j7.xml": "7031532ade9f7013b81056a1dce8288e624a9d220441a13655bdd74d1036ee38",
         "res/AY.xml": "de40167ce8cd8287be4c9b81c5ccfc019dcc64cf2a031555407c8762ef9b4351",

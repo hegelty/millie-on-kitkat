@@ -117,7 +117,7 @@ if [ "$#" -ge 8 ]; then
   if [[ $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then sources+=("$src/membership/LegacyAppCompatProvider.java"); fi
   if [[ $use_ui_adapters == true ]]; then sources+=("$providers/UiCompatProvider.java" "$src/membership/ReaderLayout.java" "$src/membership/KitKatNetworkWatcher.java"); fi
   if [[ $7 == --dexposed-key-contract ]]; then sources+=("$src/membership/KeyContractProvider.java" "$src/platformprobe/"*.java); fi
-  if [[ $7 == --dexposed-viewer ]]; then sources+=("$src/membership/ViewerCompatProvider.java" "$src/membership/ReaderKeyCompat.java"); fi
+  if [[ $7 == --dexposed-viewer ]]; then sources+=("$src/membership/ViewerCompatProvider.java" "$src/membership/KitKatWidgets.java" "$src/membership/ReaderKeyCompat.java"); fi
   if [[ $use_viewer == true ]]; then
     sources+=("$src/membership/KitKatDecorContent.java" "$src/membership/EpubLoadingView.java"
               "$src/membership/EpubLayoutBatch.java" "$src/membership/EpubMapper.java"
@@ -156,7 +156,7 @@ if [ "$#" -ge 8 ]; then
     echo "9dd54a05fabc8029fbfbbc4a6b74f946d70523e84ee246f7098669423e426708  $savedstate" | sha256sum -c -
     unzip -p "$core" classes.jar > "$hook/core.jar"
     unzip -p "$savedstate" classes.jar > "$hook/savedstate.jar"
-    python3 "$src/ui_adapters.py" "$hook/core.jar" "$hook/savedstate.jar" "$hook/adapters.jar"
+    python3 "$src/ui_adapters.py" "$hook/core.jar" "$hook/savedstate.jar" "$hook/adapters.jar" "$7"
     if [[ $use_viewer == true ]]; then
       # Framework AbsSeekBar inflates its thumb before AppCompat can handle vectors.
       echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="me.hegelty.kitkatwrapper"/>' > "$hook/res-manifest.xml"
@@ -176,6 +176,9 @@ if [ "$#" -ge 8 ]; then
         fi
         additions+=("--epub-js" "$hook/app_eink.js")
       fi
+    fi
+    if [[ $7 == --dexposed-viewer ]]; then
+      javac --release 8 -cp "$platform" -d "$hook/spec" "$src/licenses/"*.java
     fi
     if [[ $7 == --dexposed-key-request || $7 == --dexposed-viewer ]]; then
       javac --release 8 -cp "$platform" -d "$hook/spec" "$src/keyrequest/KeyGenParameterSpec.java"
