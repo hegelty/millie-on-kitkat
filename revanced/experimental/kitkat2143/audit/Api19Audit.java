@@ -93,10 +93,15 @@ public final class Api19Audit {
         return inherited;
     }
 
-    // A local branch test, never a claim about whole-program reachability.
-    // Keep both paths unless a straight-line block compares SDK_INT to a
-    // known integer. Reset facts at merge points and include all handlers.
-    private static Set<Integer> possibleOnKitKat(MethodImplementation body) {
+    static final Map<String, Integer> SDK = Map.of("Landroid/os/Build$VERSION;->SDK_INT:I", KITKAT);
+
+    static Set<Integer> possibleOnKitKat(MethodImplementation body) {
+        return propagate(body, SDK).keySet();
+    }
+
+    // Merge register facts by intersection. Revisit loops if an incoming
+    // constant is lost. Exception handlers start with no assumptions.
+    static Map<Integer, Map<Integer, Integer>> propagate(MethodImplementation body, Map<String, Integer> fields) {
         var instructions = new TreeMap<Integer, Instruction>();
         int offset = 0;
         for (Instruction ins : body.getInstructions()) {
@@ -107,7 +112,8 @@ public final class Api19Audit {
         queue.add(0);
         body.getTryBlocks().forEach(block -> block.getExceptionHandlers()
                 .forEach(h -> queue.add(h.getHandlerCodeAddress())));
-        Set<Integer> entries = new HashSet<>(queue);
+        Map<Integer, Map<Integer, Integer>> incoming = new HashMap<>();
+        queue.forEach(pc -> incoming.put(pc, new HashMap<>()));
         Map<Integer, List<Integer>> targets = new HashMap<>();
         instructions.forEach((pc, ins) -> {
             if (!(ins instanceof OffsetInstruction)) return;
@@ -123,49 +129,60 @@ public final class Api19Audit {
                 default:
                     targets.put(pc, List.of(to));
             }
-            entries.addAll(targets.getOrDefault(pc, List.of()));
         });
-        Set<Integer> visited = new HashSet<>();
         while (!queue.isEmpty()) {
             int pc = queue.remove();
-            Map<Integer, Integer> known = new HashMap<>();
-            while (instructions.containsKey(pc) && visited.add(pc)) {
-                if (entries.contains(pc)) known.clear();
-                Instruction ins = instructions.get(pc);
-                var op = ins.getOpcode();
-                Boolean branch = null;
-                if (op.name.startsWith("if-") && ins instanceof TwoRegisterInstruction) {
-                    var pair = (TwoRegisterInstruction) ins;
-                    Integer a = known.get(pair.getRegisterA()), b = known.get(pair.getRegisterB());
-                    if (a != null && b != null) {
-                        switch (op) {
-                            case IF_GE: branch = a >= b; break;
-                            case IF_GT: branch = a > b; break;
-                            case IF_LT: branch = a < b; break;
-                            case IF_LE: branch = a <= b; break;
-                            case IF_EQ: branch = a.equals(b); break;
-                            case IF_NE: branch = !a.equals(b); break;
-                        }
+            Instruction ins = instructions.get(pc);
+            if (ins == null) continue;
+            var known = new HashMap<>(incoming.get(pc));
+            var op = ins.getOpcode();
+            Boolean branch = null;
+            if (op.name.startsWith("if-") && ins instanceof OneRegisterInstruction) {
+                Integer a = known.get(((OneRegisterInstruction) ins).getRegisterA());
+                Integer b = ins instanceof TwoRegisterInstruction
+                        ? known.get(((TwoRegisterInstruction) ins).getRegisterB()) : Integer.valueOf(0);
+                if (a != null && b != null) {
+                    switch (op) {
+                        case IF_GE: case IF_GEZ: branch = a >= b; break;
+                        case IF_GT: case IF_GTZ: branch = a > b; break;
+                        case IF_LT: case IF_LTZ: branch = a < b; break;
+                        case IF_LE: case IF_LEZ: branch = a <= b; break;
+                        case IF_EQ: case IF_EQZ: branch = a.equals(b); break;
+                        case IF_NE: case IF_NEZ: branch = !a.equals(b); break;
                     }
                 }
-                if (!Boolean.FALSE.equals(branch)) queue.addAll(targets.getOrDefault(pc, List.of()));
-                if (!op.canContinue() || Boolean.TRUE.equals(branch)) break;
-                if (op.setsRegister() && ins instanceof OneRegisterInstruction) {
-                    int register = ((OneRegisterInstruction) ins).getRegisterA();
-                    known.remove(register);
-                    if (op.setsWideRegister()) known.remove(register + 1);
-                    if (op.name.startsWith("const") && !op.setsWideRegister() && ins instanceof NarrowLiteralInstruction) {
-                        known.put(register, ((NarrowLiteralInstruction) ins).getNarrowLiteral());
-                    } else if (op.name.equals("sget") && ins instanceof ReferenceInstruction
-                            && ((ReferenceInstruction) ins).getReference().toString()
-                                    .equals("Landroid/os/Build$VERSION;->SDK_INT:I")) {
-                        known.put(register, KITKAT);
-                    }
-                }
-                pc += ins.getCodeUnits();
             }
+            if (op.setsRegister() && ins instanceof OneRegisterInstruction) {
+                int dest = ((OneRegisterInstruction) ins).getRegisterA();
+                Integer value = null;
+                if (op.name.startsWith("const") && !op.setsWideRegister() && ins instanceof NarrowLiteralInstruction) {
+                    value = ((NarrowLiteralInstruction) ins).getNarrowLiteral();
+                } else if (op.name.startsWith("sget") && ins instanceof ReferenceInstruction) {
+                    value = fields.get(((ReferenceInstruction) ins).getReference().toString());
+                } else if (op.name.startsWith("move") && ins instanceof TwoRegisterInstruction) {
+                    value = known.get(((TwoRegisterInstruction) ins).getRegisterB());
+                }
+                known.remove(dest);
+                if (op.setsWideRegister()) known.remove(dest + 1);
+                else if (value != null) known.put(dest, value);
+            }
+            if (!Boolean.FALSE.equals(branch)) {
+                for (int target : targets.getOrDefault(pc, List.of())) merge(incoming, target, known, queue);
+            }
+            if (op.canContinue() && !Boolean.TRUE.equals(branch)) merge(incoming, pc + ins.getCodeUnits(), known, queue);
         }
-        return visited;
+        return incoming;
+    }
+
+    private static void merge(Map<Integer, Map<Integer, Integer>> incoming, int pc,
+                              Map<Integer, Integer> facts, ArrayDeque<Integer> queue) {
+        var existing = incoming.get(pc);
+        if (existing == null) {
+            incoming.put(pc, new HashMap<>(facts));
+            queue.add(pc);
+        } else if (existing.entrySet().retainAll(facts.entrySet())) {
+            queue.add(pc);
+        }
     }
 
     private int inspect(String path, DexBackedDexFile dex) {

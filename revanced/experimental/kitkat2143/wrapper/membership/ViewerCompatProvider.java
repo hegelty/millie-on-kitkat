@@ -13,6 +13,7 @@ public final class ViewerCompatProvider extends UiCompatProvider {
     @Override protected boolean registerHooks(Context context, ClassLoader lookup) {
         ApkResourceInstaller.install(context);
         boolean installed = super.registerHooks(context, lookup);
+        installed |= installIfPresent("Glide descriptor", () -> KitKatCalls.rewind(lookup));
         installed |= installIfPresent("KitKat insets builder", () -> KitKatWidgets.installInsets(lookup));
         installed |= installIfPresent("Core 1.13 KitKat widgets", () -> KitKatWidgets.install(context, lookup));
         installed |= installIfPresent("KitKat activity options", () -> KitKatWidgets.installOptions(lookup));
@@ -25,6 +26,20 @@ public final class ViewerCompatProvider extends UiCompatProvider {
         installed |= installIfPresent("KitKat platform defaults", () -> KitKatWidgets.installPlatformDefaults(lookup));
         installed |= installIfPresent("KitKat SQLite path", () -> KitKatWidgets.installDatabaseDirectory(lookup));
         installed |= installIfPresent("KitKat accessibility metadata", () -> KitKatWidgets.installAccessibility(lookup));
+        installed |= installIfPresent("KitKat resource inflation", () -> KitKatCalls.resources(lookup));
+        installed |= installIfPresent("KitKat text", () -> KitKatCalls.text(lookup));
+        installed |= installIfPresent("KitKat metrics", () -> KitKatCalls.metrics(lookup));
+        installed |= installIfPresent("KitKat native libraries", () -> KitKatCalls.libraries(lookup));
+        installed |= installIfPresent("KitKat spinner", () -> KitKatCalls.spinner(lookup));
+        installed |= installIfPresent("KitKat Glide themes", () -> KitKatCalls.themes(lookup));
+        installed |= installIfPresent("KitKat font files", () -> KitKatCalls.fonts(lookup));
+        installed |= installIfPresent("KitKat Glide decoders", () -> KitKatCalls.decoders(lookup));
+        installed |= installIfPresent("KitKat layout helpers", () -> KitKatCalls.layouts(lookup));
+        installed |= installIfPresent("KitKat viewer magnifier", () -> KitKatCalls.magnifier(lookup));
+        installed |= installIfPresent("KitKat support utilities", () -> KitKatCalls.support(lookup));
+        installed |= installIfPresent("KitKat VP9 capabilities", () -> KitKatCalls.codec(lookup));
+        installed |= installIfPresent("KitKat HTTP policy", () -> KitKatCalls.networkPolicy(lookup));
+        installed |= installIfPresent("KitKat network label", () -> KitKatCalls.networkLabel(context, lookup));
         installed |= installIfPresent("Certificate error display", () -> KitKatWidgets.installErrors(lookup));
         installed |= installIfPresent("AboutLibraries widgets", () -> loadAdapters(context, lookup,
                 "com.google.android.material.card.MaterialCardView",

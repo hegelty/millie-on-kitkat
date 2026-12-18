@@ -64,7 +64,175 @@ public final class Probe extends Instrumentation {
                 .getDeclaredMethod(method.substring(dot + 1), types).invoke(null, args);
     }
 
+    Object invoke(String name, String method, Class<?>[] types, Object... arguments) throws Exception {
+        Method m = cls(name).getDeclaredMethod(method, types);
+        m.setAccessible(true);
+        return m.invoke(null, arguments);
+    }
+
+    void exercisePaths() {
+        String widget = "androidx.appcompat.widget.AppCompat";
+        exercise("language tags", () -> {
+            Object tag = invoke("androidx.appcompat.app.AppCompatDelegateImpl$Api21Impl", "toLanguageTag",
+                    new Class[]{Locale.class}, Locale.KOREA);
+            check("locale tag", "ko-KR".equals(tag));
+            check("locale parsed", Locale.KOREA.equals(invoke(widget + "TextHelper$Api21Impl",
+                    "forLanguageTag", new Class[]{String.class}, tag)));
+        });
+        exercise("font weight", () -> {
+            android.graphics.Typeface face = (android.graphics.Typeface) invoke(
+                    widget + "TextHelper$Api28Impl", "create",
+                    new Class[]{android.graphics.Typeface.class, int.class, boolean.class}, null, 700, true);
+            check("bold italic", face.isBold() && face.isItalic());
+        });
+        exercise("text metrics", () -> {
+            Class<?> compat = cls("androidx.core.widget.TextViewCompat");
+            Method get = compat.getMethod("getTextMetricsParams", TextView.class);
+            TextView text = new TextView(screen);
+            Object a = get.invoke(null, text), b = get.invoke(null, text);
+            check("equal metrics", a.equals(b) && a.hashCode() == b.hashCode() && !a.toString().isEmpty());
+            text.setTextSize(36);
+            check("different metrics", !a.equals(get.invoke(null, text)));
+        });
+        exercise("spinner theme", () -> {
+            Constructor<?> ctor = cls(widget + "Spinner$DropDownAdapter").getDeclaredConstructor(
+                    SpinnerAdapter.class, android.content.res.Resources.Theme.class);
+            ctor.setAccessible(true);
+            SpinnerAdapter adapter = (SpinnerAdapter) ctor.newInstance(
+                    new ArrayAdapter<>(screen, android.R.layout.simple_spinner_item, new String[]{"item"}),
+                    screen.getTheme());
+            check("adapter", adapter.getCount() == 1);
+        });
+        exercise("configurations", () -> {
+            android.content.res.TypedArray array = screen.obtainStyledAttributes(new int[]{android.R.attr.text});
+            try {
+                invoke("androidx.appcompat.resources.Compatibility$Api21Impl", "getChangingConfigurations",
+                        new Class[]{array.getClass()}, array);
+            } finally {
+                array.recycle();
+            }
+        });
+        exercise("ABI list", () -> {
+            Class<?> t = cls("com.getkeepsafe.relinker.SystemLibraryLoader");
+            Constructor<?> ctor = t.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            Method supported = t.getDeclaredMethod("supportedAbis");
+            supported.setAccessible(true);
+            String[] abis = (String[]) supported.invoke(ctor.newInstance());
+            check("first ABI", abis[0].equals(Build.CPU_ABI));
+        });
+        exercise("APK paths", () -> {
+            Class<?> t = cls("com.getkeepsafe.relinker.ApkLibraryInstaller");
+            Constructor<?> ctor = t.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            Method dirs = t.getDeclaredMethod("sourceDirectories", Context.class);
+            dirs.setAccessible(true);
+            String[] paths = (String[]) dirs.invoke(ctor.newInstance(), screen);
+            check("APK path", paths.length == 1 && paths[0].equals(screen.getApplicationInfo().sourceDir));
+        });
+        exercise("rewind", () -> {
+            Class<?> t = cls("com.bumptech.glide.load.data.ParcelFileDescriptorRewinder");
+            try (ParcelFileDescriptor p = ParcelFileDescriptor.open(
+                    new java.io.File(screen.getApplicationInfo().sourceDir), ParcelFileDescriptor.MODE_READ_ONLY);
+                 java.io.InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(p)) {
+                Object reader = t.getConstructor(ParcelFileDescriptor.class).newInstance(p);
+                check("initial", in.read() == 'P');
+                check("descriptor", t.getMethod("rewindAndGet").invoke(reader) == p);
+                check("rewound", in.read() == 'P');
+                Class<?> erased = cls("com.bumptech.glide.load.data.DataRewinder");
+                check("erased bridge", erased.getMethod("rewindAndGet").invoke(reader) == p && in.read() == 'P');
+                erased.getMethod("cleanup").invoke(reader);
+                check("caller owns fd", in.read() == 'K');
+            }
+        });
+        exercise("bitmap config", () -> {
+            String util = "com.bumptech.glide.util.Util";
+            for (android.graphics.Bitmap.Config cfg : android.graphics.Bitmap.Config.values()) {
+                int count = cfg == android.graphics.Bitmap.Config.ALPHA_8 ? 1 :
+                        cfg == android.graphics.Bitmap.Config.ARGB_8888 ? 4 : 2;
+                check("pixel length", invoke(util, "getBitmapByteSize",
+                        new Class[]{int.class, int.class, cfg.getClass()}, 11, 20, cfg).equals(count * 220));
+            }
+        });
+        exercise("video buffers", () -> {
+            Object decoder = invoke("com.bumptech.glide.load.resource.bitmap.VideoDecoder", "byteBuffer",
+                    new Class[]{cls("com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool")}, (Object) null);
+            Method handles = decoder.getClass().getMethod("handles", Object.class, cls("com.bumptech.glide.load.Options"));
+            check("no API 23 video source", Boolean.FALSE.equals(
+                    handles.invoke(decoder, java.nio.ByteBuffer.allocate(8), null)));
+        });
+        exercise("layout visibility", () -> {
+            ViewGroup layout = (ViewGroup) cls("androidx.constraintlayout.widget.ConstraintLayout")
+                    .getConstructor(Context.class).newInstance(screen);
+            View child = new View(screen);
+            child.setId(41);
+            layout.addView(child);
+            View flow = (View) cls("androidx.constraintlayout.helper.widget.Flow")
+                    .getConstructor(Context.class).newInstance(screen);
+            layout.addView(flow);
+            flow.getClass().getMethod("setReferencedIds", int[].class).invoke(flow, new int[]{41});
+            flow.setVisibility(View.INVISIBLE);
+            check("flow hidden", child.getVisibility() == View.INVISIBLE);
+            flow.setVisibility(View.VISIBLE);
+            check("flow visible", child.getVisibility() == View.VISIBLE);
+        });
+        exercise("trace", () -> check("trace fallback",
+                invoke("androidx.tracing.Trace", "isEnabled", new Class[]{}) instanceof Boolean));
+        exercise("VP9 baseline", () -> {
+            android.media.MediaCodecInfo.CodecProfileLevel[] levels = (android.media.MediaCodecInfo.CodecProfileLevel[])
+                    invoke("com.google.android.exoplayer2.mediacodec.MediaCodecInfo", "estimateLegacyVp9ProfileLevels",
+                            new Class[]{android.media.MediaCodecInfo.CodecCapabilities.class}, (Object) null);
+            check("legacy VP9", levels.length == 1 && levels[0].profile == 1 && levels[0].level == 1);
+        });
+        exercise("Dalvik adapters", () -> {
+            Class<?> retrofit = cls("retrofit2.Platform");
+            for (String key : new String[]{"reflection", "builtInFactories"}) {
+                Field adapter = retrofit.getDeclaredField(key);
+                adapter.setAccessible(true);
+                check(key, adapter.get(null).getClass() == adapter.getType());
+            }
+            Field use = cls("kotlinx.serialization.internal.CachingKt").getDeclaredField("useClassValue");
+            use.setAccessible(true);
+            check("ClassValue disabled", !use.getBoolean(null));
+            check("Android coroutine cache", Boolean.TRUE.equals(invoke(
+                    "kotlinx.coroutines.internal.FastServiceLoaderKt", "getANDROID_DETECTED", new Class[]{})));
+        });
+        exercise("Android platform", () -> {
+            Object platform = invoke("okhttp3.internal.platform.Platform", "get", new Class[]{});
+            check("Android 19 adapter", platform.getClass().getName().equals("okhttp3.internal.platform.AndroidPlatform"));
+            // Query only the local policy. No connection is made.
+            check("cleartext unavailable", Boolean.FALSE.equals(platform.getClass()
+                    .getMethod("isCleartextTrafficPermitted", String.class).invoke(platform, "test.invalid")));
+        });
+        exercise("fragment platform", () -> {
+            Class<?> t = cls("androidx.fragment.app.FragmentTransitionCompat21");
+            Constructor<?> ctor = t.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            Method canHandle = t.getDeclaredMethod("canHandle", Object.class);
+            canHandle.setAccessible(true);
+            check("no platform transitions", Boolean.FALSE.equals(canHandle.invoke(
+                    ctor.newInstance(), new android.transition.Fade())));
+        });
+        exercise("accessibility properties", () -> {
+            View v = new View(screen);
+            for (String prop : new String[]{"AccessibilityHeading", "ScreenReaderFocusable"}) {
+                core("view.ViewCompat.set" + prop, new Class[]{View.class, boolean.class}, v, true);
+                core("view.ViewCompat.is" + prop, new Class[]{View.class}, v);
+            }
+            for (String prop : new String[]{"AccessibilityPaneTitle", "StateDescription"}) {
+                core("view.ViewCompat.set" + prop, new Class[]{View.class, CharSequence.class}, v, "demo");
+                core("view.ViewCompat.get" + prop, new Class[]{View.class}, v);
+            }
+        });
+        exercise("themed drawables", () -> {
+            check("drawable", invoke("com.bumptech.glide.load.resource.drawable.DrawableDecoderCompat",
+                    "loadDrawableV7", new Class[]{Context.class, int.class, android.content.res.Resources.Theme.class},
+                    screen, android.R.drawable.ic_menu_add, screen.getTheme()) != null);
+        });
+    }
+
     void exerciseKitKat() {
+        exercisePaths();
         View view = new View(screen);
         exercise("savedState", () -> {
             Class<?> handle = cls("androidx.lifecycle.SavedStateHandle");
