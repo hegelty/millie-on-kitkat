@@ -318,6 +318,7 @@ final class ReaderLayout {
                         ((ImageView) child).setScaleType(ImageView.ScaleType.FIT_CENTER);
                     } else if (child instanceof TextView) {
                         TextView label = (TextView) child;
+                        passiveLabel(label);
                         share(label);
                         label.setPadding(gap, 0, 0, 0);
                         label.setGravity(Gravity.CENTER_VERTICAL);
