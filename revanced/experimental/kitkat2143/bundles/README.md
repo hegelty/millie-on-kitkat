@@ -9,6 +9,10 @@
 
 **키 보호 차이**  API 19에서만 기존 AndroidKeyStore에 RSA 2048 키를 만들도록 요청을 변환한다. 원본의 복호화 전용 용도, 다이제스트와 패딩 제한을 시스템에서 강제할 수 없다. 같은 UID의 코드가 키를 서명에도 이용할 수 있다. 시험용 계정을 권장한다. 인증·구독·도서 권한은 그대로 필요하다. 검색 WebView의 쿠키 설정은 생략하므로 검색 기능에는 제한이 있을 수 있다.
 
+### 0.3.8 Android 4.4.2 화면 전환과 API 호환성
+
+서재 탭과 책장 이름을 누르면 상위 행의 클릭 동작이 실행된다. 책장 상세 화면에서 표지와 글자 영역을 분리했다. 화면 전환, 인셋, 스크롤, 알림, 언어 처리, 접근성 등에서 API 19용 구현을 사용한다. 호환 어댑터의 정적 검사 결과와 전체 앱의 남은 참조는 [API 검사 보고서](../audit/README.md)에서 확인할 수 있다.
+
 ### 0.3.7 책장과 KitKat 위젯
 
 책장 행과 설정 대화상자에서 라디오 버튼을 만들 때 Android 4.4.2에 없는 `CompoundButton.getButtonDrawable()`을 호출하던 문제를 수정했다. Core 1.13.0의 플랫폼 버전 분기를 복원하고 다운로드·글꼴 화면의 벡터 리소스 세 개를 KitKat용 도형으로 교체했다. 서재는 상단 도구와 하단 페이지 버튼 사이의 높이를 두 행에 나누고 표지와 다운로드 버튼의 중심을 맞춘다.
@@ -177,7 +181,7 @@ adb install -r "$out/$stem-rvp.apk"
 
 | 파일 | SHA-256 |
 | --- | --- |
-| `millie-eink-2.14.3-epub-update.mpp` | `1177b24a3177e16e80c5163729d21e57c233d1dbded4cc26c06b1af45ab01758` |
-| `millie-eink-2.14.3-epub-update.rvp` | `22619eaffe41d89c3ee13fcf955e856ec6cb15720ecfe066f46163d3cf95a0fe` |
-| `millie-eink-2.14.3-reader-experiment.mpp` | `bd4c6881554be1942e645036a4a61f47b35ad4ff4f420967ba22f2e23e475622` |
-| `millie-eink-2.14.3-reader-experiment.rvp` | `3a7037731802aa842fd55fd79e578b59d9abf647721d334bbe06204a5e2dc8bc` |
+| `millie-eink-2.14.3-epub-update.mpp` | `920026e2e4efde15d8bcdec3f6055c126bfca5aa3ca2790f575e5e7b5a0c5060` |
+| `millie-eink-2.14.3-epub-update.rvp` | `7a682ee8cfdd21e14e17c0ade8d73d739f2ca703a6e372599a98162341ab7ae1` |
+| `millie-eink-2.14.3-reader-experiment.mpp` | `d87643193fa81c8a91ca51950a187d3b8700d4e2a090481fa231016da136133b` |
+| `millie-eink-2.14.3-reader-experiment.rvp` | `866e594281fab789a509de31fc9b8532f67e1bbf896422c2e57d29cb729064b7` |

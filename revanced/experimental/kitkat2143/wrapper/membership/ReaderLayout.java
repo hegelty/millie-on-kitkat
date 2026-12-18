@@ -125,6 +125,27 @@ final class ReaderLayout {
                 for (int i = 0; i < grid.getChildCount(); i++) sizeBook(grid.getChildAt(i), row);
             };
 
+    private static final View.OnLayoutChangeListener SHELF_ROWS =
+            (view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                ViewGroup list = (ViewGroup) view;
+                for (int i = 0; i < list.getChildCount(); i++) {
+                    View row = list.getChildAt(i);
+                    View title = find(row, "tv_title");
+                    View count = find(row, "tv_count");
+                    if (title instanceof TextView && count instanceof TextView) {
+                        passiveLabel((TextView) title);
+                        passiveLabel((TextView) count);
+                    }
+                }
+            };
+
+    private static void observe(Activity screen, String name, View.OnLayoutChangeListener listener) {
+        View list = find(screen, name);
+        if (!(list instanceof ViewGroup)) return;
+        list.removeOnLayoutChangeListener(listener);
+        list.addOnLayoutChangeListener(listener);
+    }
+
     private static void sizeBook(View child, int row) {
         if (!(child instanceof ViewGroup) || ((ViewGroup) child).getChildCount() != 1) return;
         View card = ((ViewGroup) child).getChildAt(0);
@@ -177,7 +198,17 @@ final class ReaderLayout {
         return id == 0 ? null : parent.findViewById(id);
     }
 
+    // On KitKat even a label without a listener can be clickable and take
+    // the tap away from its parent. Leave real buttons and input fields alone.
+    private static void passiveLabel(TextView label) {
+        if (label.hasOnClickListeners() || label instanceof android.widget.EditText) return;
+        label.setClickable(false);
+        label.setLongClickable(false);
+        label.setFocusable(false);
+    }
+
     private static void caption(TextView label, int size) {
+        passiveLabel(label);
         label.setPadding(0, 0, 0, 0);
         label.setSingleLine(true);
         label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
@@ -190,6 +221,9 @@ final class ReaderLayout {
         String type = screen.getClass().getName();
         if ("kr.co.millie.eink.bookshelf.BookshelfActivity".equals(type)) {
             shelf(screen);
+        } else if ("kr.co.millie.eink.bookshelf.BookShelfDetailActivity".equals(type)) {
+            if (screen.getActionBar() != null) screen.getActionBar().hide();
+            observe(screen, "bookshelf_list", SHELF_SIZE);
         } else if ("kr.co.millie.eink.epub.EPubViewActivity".equals(type)) {
             View root = find(screen, "epub_base_view");
             if (root == null) return;
@@ -209,11 +243,8 @@ final class ReaderLayout {
         ActionBar title = screen.getActionBar();
         if (title != null) title.hide();
         expandShelf(screen, (ViewGroup) bar.getParent());
-        View grid = find(screen, "bookshelf_list");
-        if (grid instanceof ViewGroup) {
-            grid.removeOnLayoutChangeListener(SHELF_SIZE);
-            grid.addOnLayoutChangeListener(SHELF_SIZE);
-        }
+        observe(screen, "bookshelf_list", SHELF_SIZE);
+        observe(screen, "rv_book_shelf", SHELF_ROWS);
         View tabs = find(screen, "linearLayout");
         if (tabs instanceof LinearLayout && tabs.getParent() == bar) shelfTabs((LinearLayout) tabs);
         View footer = find(screen, "bookshelf_bottombar");
@@ -234,6 +265,7 @@ final class ReaderLayout {
                 fill(item);
                 if (item instanceof TextView) {
                     TextView text = (TextView) item;
+                    passiveLabel(text);
                     text.setSingleLine(true);
                     text.setGravity(Gravity.CENTER);
                     text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);

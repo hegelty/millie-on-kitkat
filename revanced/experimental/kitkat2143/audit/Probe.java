@@ -45,7 +45,208 @@ public final class Probe extends Instrumentation {
             throw new AssertionError(what);
     }
 
+    interface Check {
+        void run() throws Exception;
+    }
+
+    void exercise(String name, Check action) {
+        try {
+            action.run();
+            Log.i(tag, name + " ok");
+        } catch (Throwable t) {
+            report(name, t);
+        }
+    }
+
+    Object core(String method, Class<?>[] types, Object... args) throws Exception {
+        int dot = method.lastIndexOf('.');
+        return cls("androidx.core." + method.substring(0, dot))
+                .getDeclaredMethod(method.substring(dot + 1), types).invoke(null, args);
+    }
+
+    void exerciseKitKat() {
+        View view = new View(screen);
+        exercise("savedState", () -> {
+            Class<?> handle = cls("androidx.lifecycle.SavedStateHandle");
+            Object state = handle.getConstructor().newInstance();
+            Object provider = handle.getMethod("savedStateProvider").invoke(state);
+            Object saved = cls("androidx.savedstate.SavedStateRegistry$SavedStateProvider")
+                    .getMethod("saveState").invoke(provider);
+            check("saved state", saved instanceof Bundle);
+        });
+        exercise("transitions", () -> {
+            for (String name : new String[]{"getReferrer", "postponeEnterTransition", "startPostponedEnterTransition"})
+                core("app.ActivityCompat." + name, new Class[]{Activity.class}, screen);
+        });
+        exercise("appOps", () -> check("no permission mapping",
+                core("app.AppOpsManagerCompat.permissionToOp", new Class[]{String.class},
+                        "android.permission.CAMERA") == null));
+        exercise("storage", () -> check("external storage", Environment.getExternalStorageState().equals(
+                core("os.EnvironmentCompat.getStorageState", new Class[]{java.io.File.class},
+                        Environment.getExternalStorageDirectory()))));
+        exercise("languageTags", () -> {
+            Object list = core("os.LocaleListCompat.forLanguageTags", new Class[]{String.class}, "ko-KR,en-US");
+            check("language list", Locale.KOREA.equals(list.getClass().getMethod("get", int.class).invoke(list, 0)));
+        });
+        exercise("nestedChild", () -> {
+            core("view.ViewCompat.setNestedScrollingEnabled", new Class[]{View.class, boolean.class}, view, true);
+            check("ordinary view", Boolean.FALSE.equals(core("view.ViewCompat.startNestedScroll",
+                    new Class[]{View.class, int.class}, view, 2)));
+            core("view.ViewCompat.stopNestedScroll", new Class[]{View.class}, view);
+        });
+        exercise("nestedParent", () -> check("ordinary parent", Boolean.FALSE.equals(
+                core("view.ViewParentCompat.onStartNestedScroll",
+                        new Class[]{ViewParent.class, View.class, View.class, int.class},
+                        new FrameLayout(screen), view, view, 2))));
+        exercise("insets", () -> {
+            Class<?> type = cls("androidx.core.view.WindowInsetsCompat");
+            Object value = type.getConstructor(type).newInstance((Object) null);
+            for (String name : new String[]{"onApplyWindowInsets", "dispatchApplyWindowInsets"})
+                check(name, core("view.ViewCompat." + name, new Class[]{View.class, type}, view, value) == value);
+            android.graphics.Rect rect = new android.graphics.Rect(1, 1, 2, 2);
+            Object result = core("view.ViewCompat.computeSystemWindowInsets",
+                    new Class[]{View.class, type, android.graphics.Rect.class}, view, value, rect);
+            // Core 1.13 on API < 21 returns the same value without writing to outLocalInsets.
+            check("unchanged insets", result == value && rect.equals(new android.graphics.Rect(1, 1, 2, 2)));
+            Class<?> builder = cls(type.getName() + "$Builder");
+            Object copy = builder.getConstructor(type).newInstance(value);
+            check("copy insets", builder.getMethod("build").invoke(copy) != null);
+        });
+        exercise("display", () -> {
+            Object modes = core("view.DisplayCompat.getSupportedModes", new Class[]{Context.class, Display.class},
+                    screen, screen.getWindowManager().getDefaultDisplay());
+            check("display mode", Array.getLength(modes) == 1);
+        });
+        exercise("notifications", () -> {
+            Class<?> type = cls("androidx.core.app.NotificationCompat$Builder");
+            Object builder = type.getConstructor(Context.class, String.class).newInstance(screen, "probe");
+            type.getMethod("setGroup", String.class).invoke(builder, "books");
+            type.getMethod("setSortKey", String.class).invoke(builder, "first");
+            Notification value = (Notification) type.getMethod("build").invoke(builder);
+            check("notification group", "books".equals(core("app.NotificationCompat.getGroup",
+                    new Class[]{Notification.class}, value)));
+            check("notification order", "first".equals(core("app.NotificationCompat.getSortKey",
+                    new Class[]{Notification.class}, value)));
+        });
+        exercise("localeMatch", () -> check("Korean scripts", Boolean.TRUE.equals(
+                core("os.LocaleListCompat.matchesLanguageAndScript", new Class[]{Locale.class, Locale.class},
+                        Locale.KOREAN, Locale.KOREA))));
+        exercise("gridMetadata", () -> {
+            Class<?> grid = cls("androidx.core.view.accessibility.AccessibilityNodeInfoCompat$CollectionInfoCompat");
+            Object info = grid.getDeclaredMethod("obtain", int.class, int.class, boolean.class, int.class)
+                    .invoke(null, 2, 3, false, 1);
+            check("KitKat selection mode", Integer.valueOf(0).equals(grid.getMethod("getSelectionMode").invoke(info)));
+        });
+        exercise("cellMetadata", () -> {
+            Class<?> cell = cls("androidx.core.view.accessibility.AccessibilityNodeInfoCompat$CollectionItemInfoCompat");
+            Object info = cell.getDeclaredMethod("obtain", int.class, int.class, int.class, int.class,
+                    boolean.class, boolean.class).invoke(null, 1, 1, 2, 1, false, true);
+            check("KitKat item selection", Boolean.FALSE.equals(cell.getMethod("isSelected").invoke(info)));
+        });
+        exercise("customAccessibility", () -> {
+            Class<?> command = cls("androidx.core.view.accessibility.AccessibilityViewCommand");
+            int action = (Integer) core("view.ViewCompat.addAccessibilityAction",
+                    new Class[]{View.class, CharSequence.class, command}, view, "test", null);
+            check("no custom action", action == View.NO_ID);
+        });
+        exercise("progressLayers", () -> {
+            Class<?> helper = cls("androidx.appcompat.widget.AppCompatProgressBarHelper");
+            Constructor<?> create = helper.getDeclaredConstructor(ProgressBar.class);
+            create.setAccessible(true);
+            Method tile = helper.getDeclaredMethod("tileify", android.graphics.drawable.Drawable.class, boolean.class);
+            tile.setAccessible(true);
+            android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(
+                    new android.graphics.drawable.Drawable[]{new android.graphics.drawable.ColorDrawable(0xff000000)});
+            layers.setId(0, android.R.id.progress);
+            Object result = tile.invoke(create.newInstance(new ProgressBar(screen)), layers, false);
+            check("progress layer", ((android.graphics.drawable.LayerDrawable) result).getId(0) == android.R.id.progress);
+        });
+        exercise("measurement", () -> {
+            Class<?> helper = cls("androidx.appcompat.widget.AppCompatTextViewAutoSizeHelper");
+            Constructor<?> create = helper.getDeclaredConstructor(TextView.class);
+            create.setAccessible(true);
+            Object sizing = create.newInstance(new TextView(screen));
+            Method init = helper.getDeclaredMethod("initTempTextPaint", int.class);
+            init.setAccessible(true);
+            init.invoke(sizing, 20);
+            Method measure = helper.getDeclaredMethod("createLayout", CharSequence.class,
+                    android.text.Layout.Alignment.class, int.class, int.class);
+            measure.setAccessible(true);
+            android.text.StaticLayout result = (android.text.StaticLayout) measure.invoke(sizing,
+                    "책장", android.text.Layout.Alignment.ALIGN_NORMAL, 200, 2);
+            check("auto-size width", result.getWidth() == 200 && result.getLineCount() == 1);
+        });
+        exercise("platformDefaults", () -> {
+            Method dirs = cls("androidx.core.content.FileProvider$Api21Impl")
+                    .getDeclaredMethod("getExternalMediaDirs", Context.class);
+            dirs.setAccessible(true);
+            check("no external media roots", Array.getLength(dirs.invoke(null, screen)) == 0);
+            Method power = cls("androidx.appcompat.app.AppCompatDelegateImpl$Api21Impl")
+                    .getDeclaredMethod("isPowerSaveMode", PowerManager.class);
+            power.setAccessible(true);
+            check("no power saver", Boolean.FALSE.equals(power.invoke(null, screen.getSystemService(Context.POWER_SERVICE))));
+        });
+        exercise("services", () -> {
+            Object manager = core("content.ContextCompat.getSystemService",
+                    new Class[]{Context.class, Class.class}, screen, android.view.WindowManager.class);
+            check("window service", manager instanceof WindowManager);
+        });
+        exercise("options", () -> {
+            Object options = core("app.ActivityOptionsCompat.makeBasic", new Class[]{});
+            check("no activity transition", options.getClass().getMethod("toBundle").invoke(options) == null);
+        });
+        exercise("notificationSound", () -> {
+            Class<?> type = cls("androidx.core.app.NotificationCompat$Builder");
+            Object builder = type.getConstructor(Context.class, String.class).newInstance(screen, "probe");
+            android.net.Uri uri = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI;
+            type.getMethod("setSound", android.net.Uri.class).invoke(builder, uri);
+            type.getMethod("setSound", android.net.Uri.class, int.class).invoke(builder, uri, 5);
+            Notification result = (Notification) type.getMethod("build").invoke(builder);
+            check("notification sound", uri.equals(result.sound) && result.audioStreamType == 5);
+        });
+        exercise("notificationManager", () -> {
+            Class<?> manager = cls("androidx.core.app.NotificationManagerCompat");
+            Object service = manager.getMethod("from", Context.class).invoke(null, screen);
+            check("no active notifications",
+                    ((List<?>) manager.getMethod("getActiveNotifications").invoke(service)).isEmpty());
+            check("filter unknown", Integer.valueOf(0).equals(
+                    manager.getMethod("getCurrentInterruptionFilter").invoke(service)));
+        });
+        exercise("accessibilityWindow", () -> check("no window metadata",
+                core("view.accessibility.AccessibilityWindowInfoCompat.obtain", new Class[]{}) == null));
+        exercise("attributes", () -> {
+            Class<?> type = cls("androidx.appcompat.widget.TintTypedArray");
+            Object values = type.getMethod("obtainStyledAttributes", Context.class, android.util.AttributeSet.class, int[].class)
+                    .invoke(null, screen, null, new int[]{android.R.attr.textColorPrimary});
+            try {
+                type.getMethod("getType", int.class).invoke(values, 0);
+                type.getMethod("getChangingConfigurations").invoke(values);
+            } finally {
+                type.getMethod("recycle").invoke(values);
+            }
+        });
+        exercise("sqlite", () -> {
+            Class<?> helper = cls("androidx.sqlite.db.SupportSQLiteCompat$Api21Impl");
+            java.io.File path = (java.io.File) helper.getDeclaredMethod("getNoBackupFilesDir", Context.class)
+                    .invoke(helper.getField("INSTANCE").get(null), screen);
+            check("no_backup directory", path.isDirectory() && path.getName().equals("no_backup"));
+        });
+        exercise("animation", () -> {
+            Object animator = core("view.ViewCompat.animate", new Class[]{View.class}, view);
+            for (String method : new String[]{"translationZ", "translationZBy", "z", "zBy"})
+                check(method, animator.getClass().getMethod(method, float.class).invoke(animator, 1f) == animator);
+        });
+        exercise("scrollView", () -> {
+            View scroll = (View) cls("androidx.core.widget.NestedScrollView")
+                    .getConstructor(Context.class).newInstance(screen);
+            scroll.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
+            scroll.layout(0, 0, 128, 128);
+            scroll.draw(new android.graphics.Canvas());
+        });
+    }
+
     void exerciseWidgets() {
+        exerciseKitKat();
         try {
             EdgeEffect effect = new EdgeEffect(screen);
             cls("androidx.core.widget.EdgeEffectCompat")
@@ -420,6 +621,15 @@ public final class Probe extends Instrumentation {
                     int count = rows.getChildCount();
                     Log.i(tag, "list count " + count);
                     check("attached shelf", count == 6);
+                    ViewGroup tabs = (ViewGroup) find("linearLayout");
+                    for (int i = 0; i < tabs.getChildCount(); i++) {
+                        ViewGroup tab = (ViewGroup) tabs.getChildAt(i);
+                        check("passive tab label", !tab.getChildAt(0).isClickable());
+                    }
+                    for (String name : new String[]{"tv_title", "tv_count"}) {
+                        View label = rows.getChildAt(0).findViewById(id(name));
+                        check("passive shelf " + name, label != null && !label.isClickable());
+                    }
                     rows.getChildAt(0).findViewById(id("rv_select")).performClick();
                 } catch (Throwable e) {
                     report("shelf selection", e);
