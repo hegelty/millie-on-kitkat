@@ -9,6 +9,10 @@
 
 **키 보호 차이**  API 19에서만 기존 AndroidKeyStore에 RSA 2048 키를 만들도록 요청을 변환한다. 원본의 복호화 전용 용도, 다이제스트와 패딩 제한을 시스템에서 강제할 수 없다. 같은 UID의 코드가 키를 서명에도 이용할 수 있다. 시험용 계정을 권장한다. 인증·구독·도서 권한은 그대로 필요하다. 검색 WebView의 쿠키 설정은 생략하므로 검색 기능에는 제한이 있을 수 있다.
 
+### 0.3.9 EPUB 메뉴와 KitKat 호환성
+
+EPUB 뷰어에서 아이콘과 글자 모두 해당 메뉴를 연다. 앱이 사용하는 글꼴, 이미지 디코더, 파일 위치 재설정과 화면 배치에 KitKat용 처리를 추가했다. 시스템의 평문 전송 정책을 조회할 수 없는 API 19에서 OkHttp는 평문 HTTP를 거절한다. HTTPS 인증서 검증은 그대로다. [3,296개 참조의 분류와 로그인된 AVD 검증 결과](../audit/README.md)를 참고한다.
+
 ### 0.3.8 Android 4.4.2 화면 전환과 API 호환성
 
 서재 탭과 책장 이름을 누르면 상위 행의 클릭 동작이 실행된다. 책장 상세 화면에서 표지와 글자 영역을 분리했다. 화면 전환, 인셋, 스크롤, 알림, 언어 처리, 접근성 등에서 API 19용 구현을 사용한다. 호환 어댑터의 정적 검사 결과와 전체 앱의 남은 참조는 [API 검사 보고서](../audit/README.md)에서 확인할 수 있다.
@@ -177,11 +181,11 @@ adb install -r "$out/$stem-rvp.apk"
 
 두 입력과 두 패처의 네 조합 모두 서명 외 1,363개 항목이 같은 통합 빌드와 일치했다. 두 패처 모두 재적용을 거부했다. Morphe 개발판에는 API 19 서명과 ZIP 정렬 검사도 실행했다. [기기 검증과 제한](../RELEASE-0.3.0.md), [기존 EPUB 실험 기록](../README.md)을 참고한다.
 
-### 2026-12-18 책장 및 KitKat 위젯 수정 시험판 SHA-256
+### 2026-12-18 개발판 0.3.9 단독 번들 SHA-256
 
 | 파일 | SHA-256 |
 | --- | --- |
-| `millie-eink-2.14.3-epub-update.mpp` | `920026e2e4efde15d8bcdec3f6055c126bfca5aa3ca2790f575e5e7b5a0c5060` |
-| `millie-eink-2.14.3-epub-update.rvp` | `7a682ee8cfdd21e14e17c0ade8d73d739f2ca703a6e372599a98162341ab7ae1` |
-| `millie-eink-2.14.3-reader-experiment.mpp` | `d87643193fa81c8a91ca51950a187d3b8700d4e2a090481fa231016da136133b` |
-| `millie-eink-2.14.3-reader-experiment.rvp` | `866e594281fab789a509de31fc9b8532f67e1bbf896422c2e57d29cb729064b7` |
+| `millie-eink-2.14.3-epub-update.mpp` | `fa179959d843832d52160d23538bd99d64f5fcf5e67e0ddc9477fda12062db95` |
+| `millie-eink-2.14.3-epub-update.rvp` | `94e7c71ebf7d0059fe2cb95d46247cf0280de6d6b45810df46cf99a6560a578d` |
+| `millie-eink-2.14.3-reader-experiment.mpp` | `d013e7872ff833a50552ca4d4073fc36b63ed95fa8106f802e54c1fa42ceeae1` |
+| `millie-eink-2.14.3-reader-experiment.rvp` | `083082c2f55f6935198ca1cbc1b2f0b807d6013a33491d5296c82c4b37f7248b` |

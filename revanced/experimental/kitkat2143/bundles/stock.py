@@ -24,7 +24,7 @@ EXPECTED = {
     READER: "1e48b69ea0116c284a6155f593ea11608413b8d7947f2ba2f7979f083776e37f",
     VIEWER: "3ee04bfb11ba3ac12010a16fe98ead11e86893f3a89e29faacb9a487cd0b3adc",
     "assets/kitkat-androidx.dex": "2abb6b6ebdbbf964552dcb2cd54f0d0e8184e7d24c9ed45c5333cfab77319561",
-    "classes2.dex": "2a680fe2a8e866e342b694e04cd41179bbf5cb4428e1b7121f88f5caa3a46f73",
+    "classes2.dex": "d335d0ce8f5ef1f888390b16f087df61ce6dc01644bb7821961ce1295e8a234f",
     "lib/armeabi-v7a/libconscrypt_jni.so": "ea54515c67cd123fd33d398c036849de9a57e0c148052348e828aed6381d72d0",
     "lib/armeabi-v7a/libdexposed.so": "f57ef334467258dd078929f21d2e618d185b42bb89be5bbd0ae3bd526e58cf97",
     "lib/armeabi-v7a/libsqlcipher.so": NATIVE_FILES["libsqlcipher.so"][1],
