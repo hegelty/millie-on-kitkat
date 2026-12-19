@@ -4,6 +4,7 @@ module.exports = function position(viewer, finish, accelerateTurns) {
   let target = viewer.options && viewer.options.href;
   let timer, loaded = false, openingLeft;
   let undoCheck, anchor;
+  let pendingSearch;
   // During pagination a provisional column can start at an earlier character.
   // Keep the requested character only for that exact chapter and column.
   function openingCfi() {
@@ -48,6 +49,36 @@ module.exports = function position(viewer, finish, accelerateTurns) {
     } catch (_) { /* An invalid or not yet rendered range is not a page. */ }
   }
 
+  function searchContext(layout, spine, doc) {
+    const width = layout.width, height = layout.height;
+    const {locations, epubCfi} = viewer;
+    return () => !viewer.isDestroy && !viewer.isSettingMode && viewer.layout === layout &&
+      viewer.epubDocument === doc && viewer.epubCfi === epubCfi && viewer.locations === locations &&
+      viewer.spine === spine && layout.isPageMode && !layout.isFixed &&
+      layout.divisor === 1 && layout.width === width && layout.height === height;
+  }
+
+  // A measured row has a verified direction before display() resolves its
+  // first CFI. Share nodes from that lookup onwards without reading styles
+  // again while the opening chapter is being appended.
+  function prepareSearch() {
+    const {layout, spine, epubDocument: doc} = viewer;
+    if (target && !loaded && viewer.isSaved && accelerateTurns && !pendingSearch &&
+        layout && spine && doc && doc.defaultView && viewer.locations && viewer.epubCfi &&
+        Array.isArray(spine.items) && spine.items.every(item => item && item.DOM)) {
+      const {locations, epubCfi} = viewer;
+      const current = searchContext(layout, spine, doc);
+      if (!current()) return;
+      // The observer owns nodes, not dimensions. Once the completed layout
+      // has been validated, retarget its guard without stacking wrappers.
+      pendingSearch = () => viewer.epubDocument === doc && viewer.spine === spine &&
+        viewer.locations === locations && viewer.epubCfi === epubCfi;
+      accelerateTurns(viewer, doc, () => loaded ? !!acceptedSearch && acceptedSearch() :
+        current() && viewer.isSaved);
+    }
+  }
+  if (typeof finish === "function") finish.beforeOpening = prepareSearch;
+
   // The first render can use fallback glyphs with the previous install's
   // column counts. Track the saved character while other chapters load.
   function started() {
@@ -56,6 +87,7 @@ module.exports = function position(viewer, finish, accelerateTurns) {
         layout.divisor !== 1 || !layout.width || !spine || !doc || !doc.defaultView ||
         doc.defaultView.getComputedStyle(viewer.DOM.viewport).direction !== "ltr") return;
     const width = layout.width, height = layout.height;
+    prepareSearch();
     let attempts = 0;
     let previous;
     function follow() {
@@ -114,8 +146,10 @@ module.exports = function position(viewer, finish, accelerateTurns) {
     return end > boundary - width;
   }
 
+  let acceptedSearch;
   function complete(ok) {
     loaded = true;
+    if (finish && finish.beforeOpening === prepareSearch) delete finish.beforeOpening;
     if (timer) clearTimeout(timer);
     viewer.off("started", started);
     const {layout, spine, locations, epubDocument: doc} = viewer;
@@ -128,12 +162,9 @@ module.exports = function position(viewer, finish, accelerateTurns) {
     const items = spine.items;
     if (!Array.isArray(items) || !items.every(item => item && item.DOM && item.load &&
         item.width > 0 && item.width % width === 0 && typeof item.setWidth === "function")) return stop();
-    function active() {
-      return !viewer.isDestroy && !viewer.isSettingMode && viewer.layout === layout &&
-        viewer.locations === locations && viewer.spine === spine && layout.isPageMode &&
-        !layout.isFixed && layout.divisor === 1 && layout.width === width && layout.height === height;
-    }
-    if (accelerateTurns) accelerateTurns(viewer, doc, active);
+    const active = searchContext(layout, spine, doc);
+    if (pendingSearch && pendingSearch()) acceptedSearch = active;
+    if (accelerateTurns && !acceptedSearch) accelerateTurns(viewer, doc, active);
     // The scroll handler measures again after fonts and images arrive.
     // Apply the same correction to those reads. Don't retain a fixed width.
     for (const item of items) {

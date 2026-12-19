@@ -55,6 +55,24 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(stats["tap_to_log_ms"], 57500)
         self.assertEqual(stats["layout_ms"], 45123)
 
+    def test_pointer_press_is_inside_the_clock_and_replaces_the_shell_tap(self):
+        device = Mock(command=["adb"])
+        pid = "u0 123 kr.co.millie.eink"
+        focus = "mCurrentFocus=Window{u0 kr.co.millie.eink/."
+        device.shell.side_effect = [pid, focus + "BookshelfActivity}", "", focus + "EPubViewActivity}", pid]
+        now = [1]
+        def press(x, y):
+            self.assertEqual((x, y), (635, 1075))
+            now[0] += .049
+        with patch("measure_epub_layout.secrets.token_hex", return_value="opened"), \
+                patch("measure_epub_layout.lines", return_value=[self.marker, self.chapters, self.layout]), \
+                patch("measure_epub_layout.subprocess.Popen"), \
+                patch("measure_epub_layout.time.monotonic", side_effect=lambda: now[0]):
+            stats = measure(device, (635, 1075), 120, pointer=press)
+        self.assertEqual(stats["tap_command_ms"], 49)
+        self.assertEqual(stats["tap_to_log_ms"], 49)
+        self.assertEqual(stats["cover"], "pointer")
+
     def test_optional_gc_counts_only_reported_pauses_in_this_open(self):
         alloc = b"D/dalvikvm(  123): GC_FOR_ALLOC freed <1K, 12% free 124K/140K, paused 83ms, total 84ms"
         concurrent = b"D/dalvikvm(123): GC_CONCURRENT freed 1K, 12% free 124K/140K, paused 9ms+14ms, total 505ms"

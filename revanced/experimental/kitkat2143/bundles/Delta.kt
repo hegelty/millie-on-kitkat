@@ -8,6 +8,10 @@ import java.util.zip.GZIPInputStream
 // This variant of MDLT01 reads arbitrary entries. The 0.2.7 implementation
 // requires a DEX and links unrelated application-specific patch code.
 internal object Delta {
+    private const val READER = "assets/epubViewer/dist/eink_epubjs.js"
+    private const val VIEWER = "assets/epubViewer/dist/app_eink.js"
+    private const val ENTRY_LIMIT = 1024 * 1024
+
     private fun hash(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data)
 
     fun verifyPrimary(file: File) {
@@ -18,8 +22,25 @@ internal object Delta {
         }
     }
 
+    private const val LOGIN = "res/1b.xml"
+
+    fun loginLayout(read: (String) -> ByteArray?) = LOGIN to apply(read(LOGIN), "login")
+
+    fun scripts(read: (String) -> ByteArray?): Map<String, ByteArray> {
+        // The merged viewer uses both original scripts, before the reader becomes a marker.
+        val reader = requireNotNull(read(READER)) { "Expected reader in input" }
+        val viewer = requireNotNull(read(VIEWER)) { "Expected viewer in input" }
+        require(reader.isNotEmpty() && viewer.isNotEmpty() && reader.size <= ENTRY_LIMIT - viewer.size) {
+            "Unexpected EPUB script sizes"
+        }
+        return mapOf(
+            READER to apply(reader, "reader"),
+            VIEWER to apply(reader + viewer, "viewer"),
+        )
+    }
+
     fun apply(source: ByteArray?, resource: String): ByteArray {
-        val limit = if (resource == "compat") 4 * 1024 * 1024 else 1024 * 1024
+        val limit = if (resource == "compat") 4 * ENTRY_LIMIT else ENTRY_LIMIT
         require(source != null && source.size in 1..limit) { "Expected $resource in input" }
         val stream = checkNotNull(javaClass.classLoader!!.getResourceAsStream("epub2143/$resource.delta.gz"))
         DataInputStream(GZIPInputStream(stream)).use { input ->

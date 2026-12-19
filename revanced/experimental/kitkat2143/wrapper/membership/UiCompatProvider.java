@@ -2,6 +2,9 @@ package me.hegelty.kitkatwrapper;
 
 import android.content.Context;
 import android.app.Activity;
+import android.app.Application;
+import android.view.MotionEvent;
+import android.view.inputmethod.InputMethodManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -22,7 +25,6 @@ import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import com.taobao.android.dexposed.XC_MethodHook;
 
 public class UiCompatProvider extends UpperLocaleProvider {
     @Override protected boolean registerHooks(Context context, ClassLoader loader) {
@@ -33,77 +35,118 @@ public class UiCompatProvider extends UpperLocaleProvider {
                 "androidx.lifecycle.SavedStateHandle$SavingStateLiveData",
                 "androidx.lifecycle.SavedStateHandle$$ExternalSyntheticLambda0"));
         installed |= installIfPresent("NotificationCompat", () -> installNotification(context, loader));
-        installed |= installIfPresent("login guide", () -> installLoginGuide(loader));
         installed |= installIfPresent("search WebView cookies", () -> installSearchWebView(loader));
         installed |= installIfPresent("version hooks", () -> installVersionHooks(loader));
         return installed;
     }
 
-    private static void installLoginGuide(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> activity = loader.loadClass("kr.co.millie.eink.user.LoginActivity");
-        Method onCreate = activity.getDeclaredMethod("onCreate", Bundle.class);
-        onCreate.setAccessible(true);
-        DexposedBridge.hookMethod(onCreate, new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam param) {
-                if (param.hasThrowable()) return;
-                Activity screen = (Activity) param.thisObject;
-                for (String name : new String[]{"button_login_guide", "image_login_bottom"}) {
-                    int id = screen.getResources().getIdentifier(name, "id", "kr.co.millie.eink");
-                    View overlay = id == 0 ? null : screen.findViewById(id);
-                    if (overlay != null) {
-                        overlay.setVisibility(View.GONE);
-                        Log.i("MillieUiCompat", "Login overlay hidden: " + name);
+    @Override public boolean onCreate() {
+        // Do not depend on a particular LoginActivity.onCreate implementation or
+        // class loader. Restore touch input after view state has been restored.
+        if (android.os.Build.VERSION.SDK_INT == 19) {
+            Context app = getContext().getApplicationContext();
+            if (app instanceof Application) {
+                ((Application) app).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+                    @Override public void onActivityResumed(Activity screen) {
+                        ReaderLayout.apply(screen);
+                        if (!"kr.co.millie.eink.user.LoginActivity".equals(screen.getClass().getName())) return;
+                        screen.getWindow().getDecorView().post(() -> {
+                            if (!screen.isFinishing() && !screen.isDestroyed()) prepareLogin(screen);
+                        });
                     }
-                }
-                int identifier = screen.getResources().getIdentifier(
-                        "textField_login_identifier", "id", "kr.co.millie.eink");
-                int password = screen.getResources().getIdentifier(
-                        "textField_login_password", "id", "kr.co.millie.eink");
-                int submit = screen.getResources().getIdentifier(
-                        "button_login", "id", "kr.co.millie.eink");
-                if (identifier == 0 || password == 0 || submit == 0) return;
-                EditText user = screen.findViewById(identifier);
-                EditText secret = screen.findViewById(password);
-                Button button = screen.findViewById(submit);
-                if (user == null || secret == null || button == null) return;
-
-                // The original fixed margins leave the password and submit button under the IME.
-                screen.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-                        | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
-                float density = screen.getResources().getDisplayMetrics().density;
-                int gap = Math.round(12 * density);
-                int logoId = screen.getResources().getIdentifier("image_login_top", "id", screen.getPackageName());
-                View logo = logoId == 0 ? null : screen.findViewById(logoId);
-                if (logo != null) setTopMargin(logo, gap);
-                setTopMargin(user, gap);
-                if (user.getParent() instanceof View) ((View) user.getParent()).setBackgroundColor(0xffffffff);
-
-                Typeface font = Typeface.DEFAULT;
-                try {
-                    font = Typeface.createFromAsset(screen.getAssets(), "fonts/notokr-regular.ttf");
-                } catch (RuntimeException unavailable) {
-                    Log.w("MillieUiCompat", "Login font unavailable");
-                }
-                for (EditText field : new EditText[]{user, secret}) {
-                    field.setFocusableInTouchMode(true);
-                    field.setTypeface(font);
-                    field.setTextColor(0xff000000);
-                    field.setHintTextColor(0xff505050);
-                    StateListDrawable background = new StateListDrawable();
-                    int line = Math.max(1, Math.round(density));
-                    background.addState(new int[]{android.R.attr.state_focused}, outline(2 * line));
-                    background.addState(new int[0], outline(line));
-                    field.setBackground(background);
-                    field.setPadding(gap, 0, gap, 0);
-                    field.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
-                }
-                button.setTypeface(font, Typeface.BOLD);
-                button.setTextColor(0xffffffff);
-                button.setBackgroundColor(0xff101010);
-                button.setPadding(gap, 0, gap, 0);
-                Log.i("MillieUiCompat", "Login controls styled on API 19");
+                    @Override public void onActivityCreated(Activity screen, Bundle state) {}
+                    @Override public void onActivityStarted(Activity screen) {}
+                    @Override public void onActivityPaused(Activity screen) {}
+                    @Override public void onActivityStopped(Activity screen) {}
+                    @Override public void onActivitySaveInstanceState(Activity screen, Bundle state) {}
+                    @Override public void onActivityDestroyed(Activity screen) {}
+                });
             }
+        }
+        return super.onCreate();
+    }
+
+    private static void enableLoginInput(EditText field) {
+        field.setFocusableInTouchMode(true);
+        field.setClickable(true);
+        field.setCursorVisible(true);
+        field.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_UP
+                    && event.getX() >= 0 && event.getX() < view.getWidth()
+                    && event.getY() >= 0 && event.getY() < view.getHeight()) {
+                // Keep TextView's own caret positioning and selection handling.
+                // Some KitKat devices suppress implicit keyboard requests.
+                view.post(() -> {
+                    if (!view.hasWindowFocus() || !view.isShown() || !view.isEnabled()) return;
+                    field.setFocusableInTouchMode(true);
+                    if (!field.hasFocus() && !field.requestFocusFromTouch()) return;
+                    InputMethodManager ime = (InputMethodManager) view.getContext()
+                            .getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (ime != null) ime.showSoftInput(field, 0);
+                });
+            }
+            return false;
         });
+    }
+
+    private static void prepareLogin(Activity screen) {
+        for (String name : new String[]{"button_login_guide", "image_login_bottom"}) {
+            int id = screen.getResources().getIdentifier(name, "id", "kr.co.millie.eink");
+            View overlay = id == 0 ? null : screen.findViewById(id);
+            if (overlay != null) {
+                overlay.setVisibility(View.GONE);
+                Log.i("MillieUiCompat", "Login overlay hidden: " + name);
+            }
+        }
+        int identifier = screen.getResources().getIdentifier(
+                "textField_login_identifier", "id", "kr.co.millie.eink");
+        int password = screen.getResources().getIdentifier(
+                "textField_login_password", "id", "kr.co.millie.eink");
+        int submit = screen.getResources().getIdentifier(
+                "button_login", "id", "kr.co.millie.eink");
+        if (identifier == 0 || password == 0) return;
+        EditText user = screen.findViewById(identifier);
+        EditText secret = screen.findViewById(password);
+        Button button = screen.findViewById(submit);
+        if (user == null || secret == null) return;
+        enableLoginInput(user);
+        enableLoginInput(secret);
+
+        // The original fixed margins leave the password and submit button under the IME.
+        screen.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+        float density = screen.getResources().getDisplayMetrics().density;
+        int gap = Math.round(12 * density);
+        int logoId = screen.getResources().getIdentifier("image_login_top", "id", screen.getPackageName());
+        View logo = logoId == 0 ? null : screen.findViewById(logoId);
+        if (logo != null) setTopMargin(logo, gap);
+        setTopMargin(user, gap);
+        if (user.getParent() instanceof View) ((View) user.getParent()).setBackgroundColor(0xffffffff);
+
+        Typeface font = Typeface.DEFAULT;
+        try {
+            font = Typeface.createFromAsset(screen.getAssets(), "fonts/notokr-regular.ttf");
+        } catch (RuntimeException unavailable) {
+            Log.w("MillieUiCompat", "Login font unavailable");
+        }
+        for (EditText field : new EditText[]{user, secret}) {
+            field.setTypeface(font);
+            field.setTextColor(0xff000000);
+            field.setHintTextColor(0xff505050);
+            StateListDrawable background = new StateListDrawable();
+            int line = Math.max(1, Math.round(density));
+            background.addState(new int[]{android.R.attr.state_focused}, outline(2 * line));
+            background.addState(new int[0], outline(line));
+            field.setBackground(background);
+            field.setPadding(gap, 0, gap, 0);
+            field.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
+        }
+        if (button == null) return;
+        button.setTypeface(font, Typeface.BOLD);
+        button.setTextColor(0xffffffff);
+        button.setBackgroundColor(0xff101010);
+        button.setPadding(gap, 0, gap, 0);
+        Log.i("MillieUiCompat", "Login controls styled on API 19");
     }
 
     private static void setTopMargin(View view, int gap) {

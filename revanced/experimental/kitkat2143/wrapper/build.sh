@@ -97,6 +97,9 @@ if [ "$#" -ge 8 ]; then
   if [[ $7 == --dexposed-viewer ]]; then
     providers="$hook/viewer"
     python3 "$src/prepare_viewer.py" "$providers"
+    unzip -p "$apk" res/1b.xml > "$hook/login.xml"
+    javac --release 11 -cp "$morphe:$platform" -d "$work/host" "$src/LoginLayout.java"
+    java -cp "$morphe:$work/host" LoginLayout "$hook/login.xml" "$hook/login19.xml"
   else
     sources+=("$src/membership/LocaleHook.java")
   fi
@@ -112,9 +115,9 @@ if [ "$#" -ge 8 ]; then
     sources+=("$src/membership/LaunchActivity.java" "$src/membership/DexposedLaunchActivity.java")
   fi
   if [[ $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then sources+=("$src/membership/LegacyAppCompatProvider.java"); fi
-  if [[ $use_ui_adapters == true ]]; then sources+=("$providers/UiCompatProvider.java" "$src/membership/KitKatNetworkWatcher.java"); fi
+  if [[ $use_ui_adapters == true ]]; then sources+=("$providers/UiCompatProvider.java" "$src/membership/ReaderLayout.java" "$src/membership/KitKatNetworkWatcher.java"); fi
   if [[ $7 == --dexposed-key-contract ]]; then sources+=("$src/membership/KeyContractProvider.java" "$src/platformprobe/"*.java); fi
-  if [[ $7 == --dexposed-viewer ]]; then sources+=("$src/membership/ViewerCompatProvider.java" "$src/membership/ReaderKeyCompat.java"); fi
+  if [[ $7 == --dexposed-viewer ]]; then sources+=("$src/membership/ViewerCompatProvider.java" "$src/membership/KitKatWidgets.java" "$src/membership/ReaderKeyCompat.java"); fi
   if [[ $use_viewer == true ]]; then
     sources+=("$src/membership/KitKatDecorContent.java" "$src/membership/EpubLoadingView.java"
               "$src/membership/EpubLayoutBatch.java" "$src/membership/EpubMapper.java"
@@ -140,11 +143,6 @@ if [ "$#" -ge 8 ]; then
     unzip -p "$conscrypt" jni/armeabi-v7a/libconscrypt_jni.so > "$hook/libconscrypt_jni.so"
     conscrypt_inputs=("$hook/conscrypt.jar")
   fi
-  javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "${sources[@]}"
-  jar cf "$hook/wrapper.jar" -C "$hook/classes" .
-  "$tools/d8" --min-api 19 --lib "$platform" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar" "${conscrypt_inputs[@]}"
-  additions=("--native" "$hook/libdexposed.so")
-  if [[ ${#conscrypt_inputs[@]} -gt 0 ]]; then additions+=("--native" "$hook/libconscrypt_jni.so"); fi
   if [[ $use_ui_adapters == true ]]; then
     core=$(realpath "$9")
     echo "1b96c8eb10c4b40283fdd6e9aa74ffff05fae4f15d54f61ba69d517fcd144695  $core" | sha256sum -c -
@@ -152,7 +150,16 @@ if [ "$#" -ge 8 ]; then
     echo "9dd54a05fabc8029fbfbbc4a6b74f946d70523e84ee246f7098669423e426708  $savedstate" | sha256sum -c -
     unzip -p "$core" classes.jar > "$hook/core.jar"
     unzip -p "$savedstate" classes.jar > "$hook/savedstate.jar"
-    python3 "$src/ui_adapters.py" "$hook/core.jar" "$hook/savedstate.jar" "$hook/adapters.jar"
+    python3 "$src/ui_adapters.py" "$hook/core.jar" "$hook/savedstate.jar" "$hook/adapters.jar" "$7"
+    if [[ $7 == --dexposed-viewer ]]; then sources+=("$hook/Core19.java"); fi
+  fi
+  javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "${sources[@]}"
+  jar cf "$hook/wrapper.jar" -C "$hook/classes" .
+  "$tools/d8" --min-api 19 --lib "$platform" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar" "${conscrypt_inputs[@]}"
+  additions=("--native" "$hook/libdexposed.so")
+  if [[ $7 == --dexposed-viewer ]]; then additions+=("--login-layout" "$hook/login19.xml"); fi
+  if [[ ${#conscrypt_inputs[@]} -gt 0 ]]; then additions+=("--native" "$hook/libconscrypt_jni.so"); fi
+  if [[ $use_ui_adapters == true ]]; then
     if [[ $use_viewer == true ]]; then
       # Framework AbsSeekBar inflates its thumb before AppCompat can handle vectors.
       echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="me.hegelty.kitkatwrapper"/>' > "$hook/res-manifest.xml"
@@ -162,15 +169,40 @@ if [ "$#" -ge 8 ]; then
       additions+=("--epub-drawables" "$hook/viewer.apk")
       if [[ $7 == --dexposed-viewer || ${MILLIE_EPUB_ES5:-0} == 1 ]]; then
         unzip -p "$apk" assets/epubViewer/dist/app_eink.js | node "$src/epub-es5.cjs" > "$hook/app_eink.js"
+        if [[ $7 == --dexposed-viewer ]]; then
+          unzip -p "$apk" assets/epubViewer/dist/eink_epubjs.js > "$hook/eink_epubjs.js"
+          javac --release 8 -cp "$hook/classes" -d "$work/host" "$src/PrecompileViewer.java"
+          java -cp "$work/host:$hook/classes" me.hegelty.kitkatwrapper.PrecompileViewer \
+            "$hook/eink_epubjs.js" "$hook/app_eink.js"
+          node -e 'require("acorn").parse(require("fs").readFileSync(process.argv[1], "utf8"), {ecmaVersion: 5})' "$hook/app_eink.js"
+          additions+=("--epub-marker" "$hook/eink_epubjs.js")
+        fi
         additions+=("--epub-js" "$hook/app_eink.js")
       fi
+    fi
+    if [[ $7 == --dexposed-viewer ]]; then
+      javac --release 8 -cp "$platform" -d "$hook/spec" "$src/licenses/"*.java
     fi
     if [[ $7 == --dexposed-key-request || $7 == --dexposed-viewer ]]; then
       javac --release 8 -cp "$platform" -d "$hook/spec" "$src/keyrequest/KeyGenParameterSpec.java"
       jar uf "$hook/adapters.jar" -C "$hook/spec" .
     fi
     mkdir "$hook/adapters"
-    "$tools/d8" --min-api 19 --lib "$platform" --classpath "$hook/core.jar" --classpath "$hook/savedstate.jar" --output "$hook/adapters" "$hook/adapters.jar"
+    compiler=("$tools/d8")
+    if [[ $7 == --dexposed-viewer ]]; then
+      # The host app supplies this interface. Without it R8 deletes
+      # saveState() from the desugared lambda and Dalvik throws AbstractMethodError.
+      javac --release 8 -cp "$platform" -d "$hook/compileonly" "$src/compileonly/SavedStateRegistry.java"
+      jar cf "$hook/compileonly.jar" -C "$hook/compileonly" .
+      compiler=(java -cp "$tools/lib/d8.jar" com.android.tools.r8.R8 --pg-conf "$hook/core19.pro"
+        --lib "$hook/compileonly.jar")
+    fi
+    "${compiler[@]}" --min-api 19 --lib "$platform" --classpath "$hook/core.jar" --classpath "$hook/savedstate.jar" --output "$hook/adapters" "$hook/adapters.jar"
+    if [[ $7 == --dexposed-viewer && -f "${platform%/*}/data/api-versions.xml" ]]; then
+      javac --release 11 -cp "$morphe" -d "$work/host" "$src/../audit/Api19Audit.java"
+      java -cp "$work/host:$morphe" Api19Audit --require-19 "${platform%/*}/data/api-versions.xml" \
+        "$hook/adapters/classes.dex"
+    fi
     cp "$hook/adapters/classes.dex" "$hook/kitkat-androidx.dex"
     additions+=("--asset" "$hook/kitkat-androidx.dex")
   fi

@@ -46,3 +46,138 @@ test("skip custom fonts, unbounded collections and unavailable rendering APIs", 
   assert.deepEqual(trial(rules, (_, doc) => { doc.createElement = () => { throw Error(); }; }), []);
   assert.deepEqual(trial(Array.from({length: 9}, (_, i) => [text("f" + i), face("f" + i)]).flat()), []);
 });
+
+function warmed(viewerChanges) {
+  const queue = [];
+  const readings = [];
+  const context = {measureText(sample) {
+    readings.push(this.font);
+    return {width: this.font.endsWith("serif") && this.font.includes(" B,") ? 8 : 10};
+  }};
+  const doc = {
+    body: {}, styleSheets: [{rules: [text("A"), face("A"), text("B"), face("B")]}],
+    createElement(tag) {
+      return tag === "a" ? new URL(local) : {getContext: () => context};
+    }
+  };
+  let elapsed = 0;
+  const viewer = {url: {baseURL: local}, options: {}, epubDocument: doc};
+  const warmup = require("node:vm").runInNewContext("(" + warm.toString() + ")", {
+    setTimeout(fn, wait) { queue.push(fn); return queue.length; },
+    Date: {now: () => elapsed}
+  });
+  warmup(viewer, doc);
+  assert.equal(queue.length, 1);
+  viewerChanges(viewer, context, queue, readings, t => { elapsed = t; });
+}
+
+test("revisit only unresolved local faces and bound the number of checks", () => {
+  warmed((_, context, queue, readings) => {
+    assert.deepEqual(readings, ["16px A", "16px B"]);
+    for (let i = 0; i < 12; i++) {
+      assert.equal(queue.length, 1);
+      queue.shift()();
+    }
+    assert.equal(queue.length, 0);
+    assert.equal(readings.filter(s => s.startsWith("18px A,")).length, 2);
+    assert.equal(readings.filter(s => s.startsWith("18px B,")).length, 24);
+  });
+});
+
+test("drop font work after loading, view replacement or timeout without blocking layout", () => {
+  for (const change of [{isDestroy: true}, {isLoad: true}, {isSettingMode: true},
+    {epubDocument: {}}, {options: {fontFamily: "another"}}]) {
+    warmed((viewer, _, queue, readings) => {
+      Object.assign(viewer, change);
+      queue.shift()();
+      assert.equal(readings.length, 2);
+      assert.equal(queue.length, 0);
+    });
+  }
+  warmed((_, context, queue, readings, setTime) => {
+    setTime(16000);
+    queue.shift()();
+    assert.equal(readings.length, 2);
+    assert.equal(queue.length, 0);
+  });
+  warmed((_, context, queue) => {
+    context.measureText = () => { throw Error("unavailable"); };
+    queue.shift()();
+    assert.equal(queue.length, 0);
+  });
+});
+
+test("stagger local hints for the inherited face only on a long opening", () => {
+  for (const mode of ["long", "short", "few", "unavailable", "missing", "unused",
+                      "destroy", "choice", "changed", "settings"]) {
+    const timers = [], measured = [], contents = {};
+    const context = {measureText() { measured.push(this.font); return {width: 18}; }};
+    const rules = ["A", "B", "C"].flatMap(n => [text(n), face(n)]);
+    rules.push(face("Unused"));
+    const doc = {
+      body: {}, styleSheets: [{rules}],
+      createElement(tag) { return tag === "a" ? new URL(local) : {getContext: () => context}; },
+      defaultView: {getComputedStyle(node) {
+        if (node !== contents || mode === "unavailable") throw Error("detached");
+        const name = mode === "missing" ? "system" : mode === "unused" ? "Unused" : '"C"';
+        return {fontFamily: name + ", sans-serif"};
+      }}
+    };
+    const viewer = {epubDocument: doc, url: {baseURL: local}, options: {}, layout: {width: 100},
+      spine: {items: Array(mode === "few" ? 17 : 18)}};
+    const warmup = require("node:vm").runInNewContext("(" + warm.toString() + ")", {
+      setTimeout(fn, delay) { timers.push({fn, delay}); return timers.length; }
+    });
+    const opening = {width: mode === "short" ? 1500 : 1600, DOM: {contents}};
+    const pending = warmup(viewer, doc, opening);
+    const priority = !["short", "few", "missing", "unused", "unavailable"].includes(mode);
+    assert.equal(typeof pending, priority ? "function" : "undefined");
+    assert.deepEqual(measured, priority ? ["16px C"] : ["16px A", "16px B", "16px C"]);
+    assert.equal(timers.length, 1);
+    assert.equal(timers[0].delay, priority ? 1240 : 20);
+    if (mode === "destroy") viewer.isDestroy = true;
+    if (mode === "choice") viewer.options.fontFamily = "other";
+    if (mode === "changed") viewer.epubDocument = {};
+    if (mode === "settings") viewer.isSettingMode = true;
+    timers.shift().fn();
+    if (mode === "long") assert.equal(pending(), false);
+    const cancelled = ["destroy", "choice", "changed", "settings"].includes(mode);
+    for (const name of ["A", "B", "C"]) {
+      assert.equal(measured.includes("18px " + name + ", serif"), !cancelled);
+    }
+    assert.equal(timers.length, 0);
+  }
+});
+
+test("only a pending inherited local face can defer opening a long saved chapter", () => {
+  for (const mode of ["late", "already", "other", "failed", "choice", "changed", "loaded", "expired"]) {
+    const queue = [], contents = {};
+    let t = 0, ready = mode === "already";
+    const context = {measureText() {
+      if (mode === "failed" && t) throw Error("detached");
+      if (this.font === "18px A, serif" && !ready && mode !== "other") return {width: 12};
+      if (this.font === "18px B, serif") return {width: 14};
+      return {width: 18};
+    }};
+    const doc = {
+      body: {}, styleSheets: [{rules: ["A", "B", "C"].flatMap(n => [text(n), face(n)])}],
+      createElement(tag) { return tag === "a" ? new URL(local) : {getContext: () => context}; },
+      defaultView: {getComputedStyle() { return {fontFamily: '"A", sans-serif'}; }}
+    };
+    const v = {epubDocument: doc, url: {baseURL: local}, options: {}, layout: {width: 100},
+      spine: {items: Array(18)}};
+    const setup = require("node:vm").runInNewContext("(" + warm.toString() + ")", {
+      Date: {now: () => t}, setTimeout(fn) { queue.push(fn); }
+    });
+    const pending = setup(v, doc, {width: 1600, DOM: {contents}});
+    t = 1240;
+    queue.shift()();
+    if (mode === "choice") v.options.fontFamily = "other";
+    if (mode === "loaded") v.isLoad = true;
+    if (mode === "changed") v.epubDocument = {};
+    if (mode === "expired") t = 16000;
+    assert.equal(pending(), mode === "late");
+    ready = true;
+    assert.equal(pending(), false);
+  }
+});

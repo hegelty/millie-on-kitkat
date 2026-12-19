@@ -12,21 +12,40 @@ from experimental.kitkat2143.verify_preview import ORIGINAL
 
 TITLE = "Millie KitKat reader experiment"
 STEM = "millie-eink-2.14.3-reader-experiment"
-DELTAS = {"AndroidManifest.xml": "manifest", "assets/epubViewer/dist/app_eink.js": "viewer"}
+READER = "assets/epubViewer/dist/eink_epubjs.js"
+VIEWER = "assets/epubViewer/dist/app_eink.js"
+ENTRY_LIMIT = 1024 * 1024
+LOGIN = "res/1b.xml"
+DELTAS = {"AndroidManifest.xml": "manifest", LOGIN: "login", READER: "reader", VIEWER: "viewer"}
 EXPECTED = {
+    LOGIN: "1c0a494932eb5ff80c4afc7a6e1e23d0f046d9ffdda0e52196249a643ef79633",
     "assets/m7a": m7a_compat.PATCHED,
     "AndroidManifest.xml": "69a5aa3051d9f573431fffeccea97ad8221b8a213554fe7790d34caf1c324536",
-    "assets/epubViewer/dist/app_eink.js": "8d1f5f7d1ef0c9fa6a9b1ca24ed6779c2b5df6dc85b49361f3af033efa8e66e1",
-    "assets/kitkat-androidx.dex": "3cd76e9c24b88e9b17de0d6c3ab791b77553d10d421911c4c5a9c863ac06bea5",
-    "classes2.dex": "660df0f5afbc424777d47d9443f28a8975729f0de142d411e37a858e4394f2cb",
+    READER: "1e48b69ea0116c284a6155f593ea11608413b8d7947f2ba2f7979f083776e37f",
+    VIEWER: "3ee04bfb11ba3ac12010a16fe98ead11e86893f3a89e29faacb9a487cd0b3adc",
+    "assets/kitkat-androidx.dex": "2abb6b6ebdbbf964552dcb2cd54f0d0e8184e7d24c9ed45c5333cfab77319561",
+    "classes2.dex": "2a680fe2a8e866e342b694e04cd41179bbf5cb4428e1b7121f88f5caa3a46f73",
     "lib/armeabi-v7a/libconscrypt_jni.so": "ea54515c67cd123fd33d398c036849de9a57e0c148052348e828aed6381d72d0",
     "lib/armeabi-v7a/libdexposed.so": "f57ef334467258dd078929f21d2e618d185b42bb89be5bbd0ae3bd526e58cf97",
     "lib/armeabi-v7a/libsqlcipher.so": NATIVE_FILES["libsqlcipher.so"][1],
+    "res/3K.xml": "9b34f0ca7e441f4513d2a5f428598518c8dd4df33bdf58f6adddd796521f42f2",
+    "res/VS.xml": "47d4a6f813ed959b8ff94eecec7a052ce5f882ddac80d19b2116f81cc84bdfc7",
+    "res/yA.xml": "83ef227d1ba170158c56def43119b1ae8515fdd016909d38e326a66689c1afbf",
     "res/-k.xml": "c2830838924255ee43780adddca1ddf403f232c914db36fec2b1e23bcb8e7ad5",
     "res/AY.xml": "856627259cb7ba6e4bbc90e77673d14db4e03ec06e8ff6f154956c13b55aa351",
     "res/eH.xml": "7ddb9852f396e637e9534d4a0d0c93fdb097948c00f463d5ca9f37e3b059d240",
     "res/j7.xml": "e68dcfbbc11b9c44d103eacb2c54f2fc5f9dbfdbfd017706bb12061db51ed956",
 }
+
+
+def delta_inputs(read, entries):
+    """Snapshot the originals before the reader script becomes a marker."""
+    inputs = {path: read(path) for path in entries}
+    reader, viewer = inputs[READER], inputs[VIEWER]
+    if not reader or not viewer or len(reader) + len(viewer) > ENTRY_LIMIT:
+        raise ValueError("Unexpected EPUB script sizes")
+    inputs[VIEWER] = reader + viewer
+    return inputs
 
 
 def licenses():
@@ -74,8 +93,11 @@ def entries(base, target, make_delta):
     properties = []
     with ZipFile(base) as source, ZipFile(target) as viewer:
         old, new = payload(source), payload(viewer)
-        if len(old) != 1359 or len(new) != 1363 or old - new:
+        if len(old) != 1359 or len(new) != 1363 or old - new or not DELTAS.keys() <= old:
             raise ValueError("Unexpected stock or reader APK layout")
+        if not EXPECTED.keys() <= new:
+            raise ValueError("Missing viewer entries")
+        inputs = delta_inputs(source.read, DELTAS)
         for path in sorted(new):
             if path not in EXPECTED:
                 if path not in old or viewer.read(path) != source.read(path):
@@ -92,13 +114,11 @@ def entries(base, target, make_delta):
                 data["epub2143/compat.delta.gz"] = fixed_size_delta(
                     m7a_compat.decrypt(original)[0], m7a_compat.decrypt(result)[0])
             elif path in DELTAS:
-                data[f"epub2143/{DELTAS[path]}.delta.gz"] = make_delta(source.read(path), result)
+                data[f"epub2143/{DELTAS[path]}.delta.gz"] = make_delta(inputs[path], result)
             else:
                 if path in old:
                     properties.append(f"before.{path}={sha256(source.read(path)).hexdigest()}")
                 properties.append(f"after.{path}={EXPECTED[path]}")
                 data[f"epub2143/files/{path}.bin"] = result
-        if not EXPECTED.keys() <= new:
-            raise ValueError("Missing viewer entries")
     data["epub2143/payload.properties"] = "\n".join(properties).encode("ascii")
     return data

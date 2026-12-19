@@ -10,6 +10,23 @@
 
 2.2 원본의 기동 오류를 조사하려면 [2.2용 Dalvik 실험 패치](compatibility.md#22용-dalvik-실험-패치)를 참고하세요.
 
+## KitKat 모바일 서명
+
+Android 4.4.2는 APK의 v1 서명을 검사합니다. [ReVanced Manager 2.6.0](https://github.com/ReVanced/revanced-manager/blob/v2.6.0/app/src/main/java/app/revanced/manager/domain/manager/KeystoreManager.kt#L42-L44)은 APK의 최소 SDK를 따르는 서명기를 사용합니다. [Morphe Manager 2.11.0](https://github.com/MorpheApp/morphe-manager/blob/v2.11.0/app/src/main/java/app/morphe/manager/domain/manager/KeystoreManager.kt#L79-L87)은 패치 작업을 한 휴대폰의 SDK를 전달합니다. 이때 v1이 빠질 수 있습니다. 번들 실행이 끝난 뒤 Manager가 서명합니다.
+
+Morphe로 만든 2.14.3.0 APK를 다시 서명하려면 패치한 휴대폰에 Termux를 설치합니다. 직접 패치한 결과를 `Download/millie.apk`로 저장하고 [sign-kitkat.sh](morphe/sign-kitkat.sh)를 같은 폴더에 받습니다. 파일을 외부 서버로 전송하지 않습니다.
+
+```bash
+pkg install apksigner aapt
+termux-setup-storage
+cd ~/storage/downloads
+bash sign-kitkat.sh millie.apk millie-kitkat.apk
+```
+
+출력 파일 이름은 매번 새로 지정하세요. 입력 APK의 서명과 앱·버전을 검사하고 API 19용 서명 검증이 끝나면 `API 19 OK`가 표시됩니다. 서명 검사는 파일의 출처를 보증하지 않습니다.
+
+첫 실행에 Termux 전용 폴더 `~/.millie-kitkat`에 개인 키와 비밀번호 파일이 생성됩니다. 이후 같은 폴더를 사용해야 덮어 설치할 수 있습니다. 폴더를 공유하지 말고 Termux 삭제 전에 안전하게 백업하세요. 기존 설치본과 키가 다르면 v1 서명이 유효해도 업데이트할 수 없습니다. 앱을 삭제하면 로컬 데이터가 사라질 수 있습니다.
+
 ## 빌드
 
 Python 3와 JDK 17 이상이 필요합니다. `java`를 PATH에 등록하거나 `MILLIE_JAVA`에 Java 실행 파일 경로를 지정하세요. 외부 도구는 공개 배포 URL에서 내려받고 [tools.lock.json](tools.lock.json)의 SHA-256으로 확인합니다.
@@ -20,13 +37,15 @@ Python 3와 JDK 17 이상이 필요합니다. `java`를 PATH에 등록하거나 
 python3 revanced/build.py
 ```
 
-출력은 [`dist/millie-eink-patches-0.3.0.rvp`](dist/millie-eink-patches-0.3.0.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
+출력은 [`dist/millie-eink-patches-0.3.8.rvp`](dist/millie-eink-patches-0.3.8.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
 
-Morphe Desktop 2.6.3용 번들은 다음 명령으로 같은 커밋에서 생성합니다. 고정된 Desktop JAR와 Kotlin 컴파일러를 검사하며 출력은 `dist/millie-eink-patches-0.3.0.mpp`입니다.
+Morphe Manager 및 Desktop 2.6.3용 개발판 번들은 다음 명령으로 같은 커밋에서 생성합니다. 고정된 Desktop JAR와 Kotlin 컴파일러를 검사하며 출력은 `dist/millie-eink-patches-0.3.8.mpp`입니다. 2.4.0.0 기본 패치 두 개와 공식 2.14.3.0 원본용 선택 패치 `Millie KitKat reader experiment`가 들어 있습니다.
 
 ```sh
 python3 revanced/build_morphe.py
 ```
+
+두 빌드는 기본적으로 저장소에 포함된 개발판 `.mpp`에서 2.14.3.0용 데이터와 라이선스만 읽습니다. 파일명과 내용의 SHA-256을 검사한 다음 JVM 클래스와 Android DEX를 현재 소스로 다시 컴파일합니다. 새 버전을 만들 때는 먼저 `build_morphe.py --reader-bundle`에 기존 통합 번들이나 같은 데이터를 담은 [reader-experiment 번들](experimental/kitkat2143/bundles/README.md)을 지정하세요. 데이터가 바뀌면 원본 APK 적용 결과를 검증하고 `build.py`의 `READER_DIGEST`를 함께 갱신하세요. 마지막으로 `build.py`를 실행해 ReVanced 번들과 피드를 생성합니다.
 
 이미 포함된 차이 데이터로 번들을 빌드할 때는 APK가 필요하지 않습니다. 패치 적용 검증에는 정당한 권한으로 획득한 원본 APK가 필요합니다.
 
@@ -97,14 +116,14 @@ python3 revanced/make_delta.py original.dex modified.dex output.delta.gz
 
 ## 원격 패치 소스 배포
 
-기본 브랜치는 `main`이며 개발 작업은 `dev`에 병합합니다. [Pages 배포 작업](../.github/workflows/pages.yml)은 `main`의 `docs/`를 복사하고 [배포 스크립트](ci/publish_feeds.py)로 피드를 다시 생성합니다. 도메인은 `millie.hegelty.me`입니다.
+기본 브랜치는 `main`이며 [개발 및 병합 절차](../CONTRIBUTING.md)에 따라 작업을 `dev`에 병합합니다. [Pages 배포 작업](../.github/workflows/pages.yml)은 `main`의 `docs/`를 복사하고 [배포 스크립트](ci/publish_feeds.py)로 피드를 다시 생성합니다. 도메인은 `millie.hegelty.me`입니다.
 
 | 패치 소스 | 정식 릴리즈 | 개발판 |
 | --- | --- | --- |
 | ReVanced Manager | `/patches.json` | `/dev/patches.json` |
 | Morphe Manager | `/patches-bundle.json` | `/dev/patches-bundle.json` |
 
-정식판은 GitHub의 `releases/latest`가 반환한 태그에서 버전과 해시를 읽고 해당 릴리즈 첨부 파일을 가리킵니다. 정식 Morphe 주소는 같은 릴리즈와 체크섬 목록에 `.mpp`가 있어야 게시합니다. 개발판은 `origin/dev`의 버전과 번들을 사용합니다. Morphe 개발판에서는 2.4.0.0과 2.14.3.0 실험 패치를 함께 제공합니다. `patches.json`의 선택 항목 `morphe`로 번들 버전과 날짜, 설명을 따로 지정할 수 있습니다.
+정식판은 GitHub의 `releases/latest`가 반환한 태그에서 버전과 해시를 읽고 해당 릴리즈 첨부 파일을 가리킵니다. 정식 Morphe 주소는 같은 릴리즈와 체크섬 목록에 `.mpp`가 있어야 게시합니다. 개발판은 `origin/dev`의 버전과 번들을 사용합니다. 정식 번들 0.3.8과 개발판에는 2.4.0.0 패치와 2.14.3.0 실험 패치가 함께 들어 있습니다. `patches.json`의 선택 항목 `morphe`로 번들 버전과 날짜, 설명을 따로 지정할 수 있습니다.
 
 [ReVanced Manager의 변경 이력 구현](https://github.com/ReVanced/revanced-manager/blob/v2.6.0/app/src/main/java/app/revanced/manager/domain/repository/ChangelogsRepository.kt)은 도메인에서 `/v5/patches/history`를 읽습니다. 두 소스는 이 경로를 공유합니다. [Morphe Manager](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patch-sources.md)에는 JSON 주소를 등록합니다. Android에서는 번들 안에 `classes.dex`가 필요합니다.
 

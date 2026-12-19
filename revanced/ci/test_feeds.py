@@ -125,3 +125,21 @@ class Channels(unittest.TestCase):
             self.dev[path] = b"\n".join(rows)
             with self.assertRaises(ValueError):
                 feeds.load_channel("dev")
+
+
+class AndroidBundle(unittest.TestCase):
+    def test_dev_reader_and_legacy_entry_points(self):
+        metadata = json.loads((feeds.REPO / "patches.json").read_text())
+        for extension, info, suffix in (("rvp", metadata, ""), ("mpp", metadata["morphe"], "Morphe")):
+            version = info["version"]
+            path = feeds.REPO / "revanced/dist" / f"millie-eink-patches-{version}.{extension}"
+            with self.subTest(bundle=path.name), zipfile.ZipFile(path) as archive:
+                self.assertIn(f"Version: {version}\r\n", archive.read("META-INF/MANIFEST.MF").decode())
+                dex = archive.read("classes.dex")
+                for marker in ("2.14.3.0", "2.4.0.0", "getEpubPatch", "res/1b.xml",
+                               "getMillieKitKatTlsPatch" + suffix, "getMillieEpubTouchPatch" + suffix):
+                    self.assertIn(marker.encode(), dex, marker)
+                self.assertTrue(archive.read("epub2143/payload.properties"))
+                self.assertTrue(archive.read("epub2143/login.delta.gz"))
+                runtime = archive.read("epub2143/files/classes2.dex.bin")
+                self.assertIn(b"ReaderLayout;", runtime, "Missing KitKat reader layout")

@@ -5,6 +5,29 @@ from measure_epub_turns import open_from_shelf, settle, trip, turn_summary
 
 
 class TurnTests(unittest.TestCase):
+    def test_first_touch_excluded_from_timing_only(self):
+        rows = [dict(stable_ms=ms) for ms in (900, 300, 220, 230)]
+        layout = dict(tap_to_log_ms=30000)
+        summary = turn_summary(rows, layout=layout, exclude_first=True)
+        self.assertEqual(summary["samples"], 3)
+        self.assertEqual(summary["excluded_first_ms"], 900)
+        self.assertEqual(summary["mean_stable_ms"], 250)
+        self.assertEqual(summary["next_mean_stable_ms"], 300)
+        self.assertEqual(summary["previous_mean_stable_ms"], 225)
+        self.assertTrue(summary["both_within_target"])
+        self.assertFalse(turn_summary(rows, layout=layout)["both_within_target"])
+        rows[0]["stable_ms"] = None
+        self.assertFalse(turn_summary(rows, exclude_first=True)["valid"])
+
+    def test_one_step_still_checks_return_when_excluding_first(self):
+        rows = [dict(stable_ms=500), dict(stable_ms=251, return_pixels=0)]
+        summary = turn_summary(rows, exclude_first=True)
+        self.assertIsNone(summary["next_mean_stable_ms"])
+        self.assertEqual(summary["previous_mean_stable_ms"], 251)
+        self.assertFalse(summary["mean_within_250_ms"])
+        rows[-1]["return_pixels"] = 101
+        self.assertFalse(turn_summary(rows, exclude_first=True)["valid"])
+
     def test_shelf_target_includes_the_full_tap_to_log_delay(self):
         for elapsed, last, expected in [(30000, 250, True), (30001, 250, False), (29500, 251, False)]:
             with self.subTest(elapsed=elapsed, last=last):
@@ -29,7 +52,10 @@ class TurnTests(unittest.TestCase):
         device, tap = Mock(), [2, 3]
         with patch("measure_epub_turns.measure", return_value=dict(chapters=43)) as opening:
             self.assertEqual(open_from_shelf(device, tap, 43), dict(chapters=43))
-            opening.assert_called_once_with(device, tap, 180, collect_gc=True)
+            opening.assert_called_once_with(device, tap, 180, collect_gc=True, pointer=None)
+            press = Mock()
+            open_from_shelf(device, tap, 43, pointer=press)
+            opening.assert_called_with(device, tap, 180, collect_gc=True, pointer=press)
             with self.assertRaisesRegex(RuntimeError, "chapter count"):
                 open_from_shelf(device, tap, 42)
 
@@ -76,6 +102,32 @@ class TurnTests(unittest.TestCase):
         self.assertEqual(self.directions, [True, True, False, False])
         self.assertEqual([r["first_ms"] for r in self.reports], [250] * 4)
         self.assertEqual([r.get("return_pixels") for r in self.reports], [None, None, 0, 0])
+
+    def test_continuous_waits_for_both_interval_and_stable_return(self):
+        samples = [(.22, 20000), (.55, 20000), (1.1, 30000), (1.25, 30000), (1.4, 30000)]
+        _, row = settle(0, samples, lambda a, b: abs(a - b), continuous=True)
+        self.assertEqual(row, dict(first_ms=220, stable_ms=1100, interval_ms=1400, changed_pixels=30000))
+        self.run_trip([20000, 60000, 20000, 0], continuous=True, summary=True, exclude_first=True)
+        self.assertEqual(self.reports[1]["input_gap_ms"], 10000)
+        self.assertEqual(self.reports[-1]["summary"]["samples"], 3)
+        self.assertEqual(self.reports[-1]["summary"]["mean_stable_ms"], 250)
+
+    def test_continuous_stops_before_tapping_another_activity(self):
+        check = Mock(side_effect=[None, RuntimeError("Lost focus"), None])
+        press = Mock()
+        with patch("measure_epub_turns.time.sleep"), patch("measure_epub_turns.settle",
+                return_value=(20000, dict(stable_ms=180))):
+            with self.assertRaisesRegex(RuntimeError, "Lost focus"):
+                trip(1, check, lambda: 0, lambda a, b: abs(a - b), press, Mock(), continuous=True)
+        press.assert_called_once_with(True)
+
+    def test_continuous_rejects_a_late_change_before_reporting_success(self):
+        capture = Mock(side_effect=[0, 0, 20000, 1000])
+        with patch("measure_epub_turns.time.sleep"), patch("measure_epub_turns.settle",
+                side_effect=[(20000, dict(stable_ms=180)), (0, dict(stable_ms=190))]):
+            with self.assertRaisesRegex(RuntimeError, "after the return trip"):
+                trip(1, Mock(), capture, lambda a, b: abs(a - b), Mock(), Mock(),
+                     summary=True, continuous=True)
 
     def test_summary_uses_every_stable_time_and_does_not_round_before_comparison(self):
         for last in (500, 501):

@@ -88,10 +88,19 @@ const features = [
 const modules = require("core-js-compat")({
   targets: "chrome 30", filter: /^(es|web)\./
 }).list.filter(name => features.some(feature => feature.test(name)));
+// The pinned viewer already installs core-js before the bridge. Reuse
+// those operations only when the marker and the actual APIs agree.
+// Keep a single module graph so the general path shares its dependencies.
+const supplement = ["es.weak-map", "es.weak-set", "es.number.is-finite", "es.object.entries"];
+const include = names => names.map(name => "require(" +
+  JSON.stringify(require.resolve("core-js/modules/" + name)) + ");").join("\n");
 const compat = require("esbuild").buildSync({
   stdin: {
-    contents: modules.map(name => "require(" +
-      JSON.stringify(require.resolve("core-js/modules/" + name)) + ");").join("\n"),
+    contents: `if ((${adaptBridge.prepared.toString()})(typeof kkBundled2143 !== "undefined" && kkBundled2143)) {
+      ${include(supplement)}
+    } else {
+      ${include(modules)}
+    }`,
     resolveDir: __dirname
   },
   target: "es5", platform: "browser", bundle: true, minify: true, write: false

@@ -20,9 +20,10 @@ private object Inputs {
 
 internal fun update(read: (String) -> ByteArray?): Map<String, ByteArray> {
     val changed = mutableMapOf(
+        Delta.loginLayout(read),
         "AndroidManifest.xml" to Delta.apply(read("AndroidManifest.xml"), "manifest"),
-        "assets/epubViewer/dist/app_eink.js" to Delta.apply(read("assets/epubViewer/dist/app_eink.js"), "viewer"),
     )
+    changed.putAll(Delta.scripts(read))
     val asset = "assets/m7a"
     val original = requireNotNull(read(asset))
     Inputs.checkHash("before.$asset", original)
@@ -31,6 +32,7 @@ internal fun update(read: (String) -> ByteArray?): Map<String, ByteArray> {
     for (path in listOf(
         "classes2.dex", "assets/kitkat-androidx.dex", "lib/armeabi-v7a/libdexposed.so",
         "lib/armeabi-v7a/libconscrypt_jni.so", "lib/armeabi-v7a/libsqlcipher.so",
+        "res/3K.xml", "res/VS.xml", "res/yA.xml",
         "res/-k.xml", "res/j7.xml", "res/AY.xml", "res/eH.xml",
     )) {
         val current = read(path)

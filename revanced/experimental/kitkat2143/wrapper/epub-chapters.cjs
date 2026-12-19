@@ -1,5 +1,5 @@
-// Inlined before the viewer's own async spine initialization. The inline
-// library calls this only at the known Promise.all(chapter._init()) site.
+// Register the spine scheduler before the viewer starts its async work.
+// Only the pinned built-in library also calls the early style loader.
 module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, warmFonts, prepareJSON, installStyles) {
   let complete, saved;
   let ready = true;
@@ -8,6 +8,57 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
   const quietMs = 2600;
   const maxDelayMs = 4200;
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  // The built-in reader has the complete link list just before _initFrame.
+  // CSS often lives beside the text directory. Compare the full local
+  // origin including its terminating slash, not the chapter directory.
+  let reading;
+  const styles = {
+    start(request) {
+      const {options, layout, resource, spine, url} = viewer;
+      const links = resource && resource.links;
+      const sizes = options && options.chapterPageSize;
+      const origin = url && typeof url.baseURL === "string" &&
+        url.baseURL.match(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\//i);
+      if (reading || !origin || viewer.isDestroy || viewer.isSettingMode || viewer.archive ||
+          !layout || !layout.isPageMode || layout.isFixed || layout.divisor !== 1 ||
+          !Array.isArray(sizes) || !spine || sizes.length !== spine.length || sizes.length < 18 ||
+          !options.href || options.preload || !Array.isArray(links) || !links.length || links.length > 6 ||
+          typeof Promise.allSettled !== "function") return;
+      for (let i = 0; i < links.length; i++) {
+        if (typeof links[i] !== "string" || links[i].indexOf(origin[0]) !== 0) return;
+      }
+      const order = links.slice();
+      const batch = {resource, options, headers: options.headers, order};
+      const jobs = [];
+      try {
+        for (const link of order) jobs.push(request(link));
+      } catch (error) {
+        // Array.map stops on a synchronous throw. Join any earlier
+        // promises and deliver that error at the original call site.
+        batch.failure = {index: jobs.length, error};
+      }
+      batch.result = Promise.allSettled(jobs);
+      reading = batch;
+    },
+    take(links) {
+      const batch = reading;
+      reading = null;
+      if (!batch || viewer.isDestroy || viewer.archive || viewer.isSettingMode ||
+          viewer.options !== batch.options || batch.options.headers !== batch.headers ||
+          viewer.resource !== batch.resource || links !== batch.resource.links ||
+          !Array.isArray(links) || links.length !== batch.order.length) return;
+      for (let i = 0; i < links.length; i++) {
+        if (links[i] !== batch.order[i]) return;
+      }
+      // Register each URL in the same place as the original loader.
+      for (let i = 0; i < links.length; i++) {
+        viewer._fileUrls.push(links[i]);
+        if (batch.failure && batch.failure.index === i) throw batch.failure.error;
+      }
+      return batch.result;
+    }
+  };
 
   viewer.kitkatPrepareSpine = function () {
     if (complete || typeof viewer.off !== "function" || viewer.isDestroy) return null;
@@ -56,7 +107,8 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
       rule.selectorText = selector;
       return false;
     };
-    saved = savedSpine && savedSpine(viewer, items, index, waitForImage, warmFonts);
+    saved = savedSpine && savedSpine(viewer, items, index, waitForImage, warmFonts,
+      finish.beforeOpening, finish.interacting);
     const starts = [];
     let rendered = 0;
     if (finish.rendered) finish.rendered(0, items.length);
@@ -140,7 +192,7 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
         initial.push(init);
       }
       // Both read-ahead and the viewer join the same render promise.
-      function render(layout) {
+      function render(layout, speculative) {
         if (pending) return pending;
         const active = saved && saved.active();
         const deadline = Date.now() + (active ? 330 : maxDelayMs);
@@ -152,9 +204,11 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
           return init || (saved ? saved.load(i) : item._init());
         }).then(() => yieldToInput(i, deadline)).then(() => {
           if (viewer.isDestroy || !complete) throw new Error("Viewer closed");
-          if (!init) yieldBeforeMeasure(item, i, deadline);
+          // An initial XML read can now serve a speculative neighbour.
+          // Recheck input and closure when its images finish loading.
+          if (!init || speculative) yieldBeforeMeasure(item, i, deadline);
           const run = () => original.call(item, layout);
-          if (saved) return saved.render(item, run, j => starts[j](layout));
+          if (saved) return saved.render(item, run, j => starts[j](layout, true));
           return run();
         }).then(value => {
           rendered++;
@@ -181,8 +235,11 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
     return Promise.all(initial);
   };
 
+  viewer.kitkatPrepareSpine.styles = styles;
+
   // The reader emits load from finally, even after a chapter request failed.
   function finish() {
+    reading = null;
     delete viewer.kitkatPrepareSpine;
     if (complete) ready = complete();
     complete = null;

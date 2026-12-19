@@ -1,19 +1,43 @@
-# 밀리 e-ink 2.14.3.0 KitKat 실험 패치 EPUB 진행 표시 시험판
+# 밀리 e-ink 2.14.3.0 KitKat 실험 패치
 
 **공식 원본에는 `reader-experiment` 한 개만 적용한다.** ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3에서 검증했다. 두 입력에서 같은 APK 내용이 만들어진다. 패치를 이어서 적용하지 않는다.
 
 | 입력 | 패치 이름 | 범위 |
 | --- | --- | --- |
 | 공식 원본 2.14.3.0 | `Millie KitKat reader experiment` | 최소 API 19, VM 안전 모드, ARMv7 SQLCipher, Conscrypt, 재서명 호환, AndroidX·Room, 키 생성, 로그인 화면, 서재 한글·표지, EPUB 열람·배치·터치·파일 캐시 |
-| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 매니페스트·보조 DEX·EPUB 스크립트 갱신. 기존 진단 액티비티와 시험 전용 설치 속성 제거 |
+| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 매니페스트·보조 DEX·위젯·아이콘·로그인 화면·EPUB 스크립트 갱신. 기존 진단 액티비티와 시험 전용 설치 속성 제거 |
 
 **키 보호 차이**  API 19에서만 기존 AndroidKeyStore에 RSA 2048 키를 만들도록 요청을 변환한다. 원본의 복호화 전용 용도, 다이제스트와 패딩 제한을 시스템에서 강제할 수 없다. 같은 UID의 코드가 키를 서명에도 이용할 수 있다. 시험용 계정을 권장한다. 인증·구독·도서 권한은 그대로 필요하다. 검색 WebView의 쿠키 설정은 생략하므로 검색 기능에는 제한이 있을 수 있다.
+
+### 0.3.8 Android 4.4.2 화면 전환과 API 호환성
+
+서재 탭과 책장 이름을 누르면 상위 행의 클릭 동작이 실행된다. 책장 상세 화면에서 표지와 글자 영역을 분리했다. 화면 전환, 인셋, 스크롤, 알림, 언어 처리, 접근성 등에서 API 19용 구현을 사용한다. 호환 어댑터의 정적 검사 결과와 전체 앱의 남은 참조는 [API 검사 보고서](../audit/README.md)에서 확인할 수 있다.
+
+### 0.3.7 책장과 KitKat 위젯
+
+책장 행과 설정 대화상자에서 라디오 버튼을 만들 때 Android 4.4.2에 없는 `CompoundButton.getButtonDrawable()`을 호출하던 문제를 수정했다. Core 1.13.0의 플랫폼 버전 분기를 복원하고 다운로드·글꼴 화면의 벡터 리소스 세 개를 KitKat용 도형으로 교체했다. 서재는 상단 도구와 하단 페이지 버튼 사이의 높이를 두 행에 나누고 표지와 다운로드 버튼의 중심을 맞춘다.
+
+[API 검사 및 기기 시험](../audit/README.md)에 검사 범위와 재현 방법을 정리했다. 아래 네 개의 단독 번들은 원본과 기존 `columns` 시험판에서 같은 결과물을 생성한다.
+
+### 0.3.6 상위 창의 좌우 여백
+
+서재와 EPUB 뷰어에서 Android의 콘텐츠 영역을 감싸는 상위 뷰까지 확인한다. 양쪽에 공통으로 들어간 여백을 제거하고 상하 여백과 한쪽에만 있는 시스템 바 공간은 유지한다. 화면 밀도와 책 본문 여백 설정은 바꾸지 않는다.
+
+Android 4.4.2 ARMv7 에뮬레이터(1072×1448, 320dpi)에서 로그인 없이 서재 XML을 불러와 시험했다. 상위 뷰에 좌우 84px씩 패딩을 준 조건에서 구분선과 도서 목록 너비가 0.3.5의 904px에서 0.3.6의 1072px로 늘었다. 패딩이 없는 조건에서는 두 버전 모두 1072px였다. 기본 상태창 표시 여부를 전환하고 첫 그리기 직전에도 좌우 패딩을 넣었다. 네 조건에서 모두 서재 상단 바, 목록, 하단 바 너비는 1072px였고 상단 바의 시작점은 상태창 표시 시 y=50, 숨김 시 y=0이었다. 84px은 사진을 참고한 시험값이다. 카르타 펌웨어가 앱에 할당한 창 크기는 별도 확인이 필요하다.
+
+### 12월 17일 화면 폭 조정
+
+개발판 0.3.5는 KitKat에서 서재 탭 네 개와 하단 페이지 버튼이 남은 가로 폭을 나눠 쓰고 EPUB 동작 메뉴를 같은 폭의 두 열로 표시한다. 책 본문 글꼴과 기기 밀도는 유지한다. [ReVanced 개발판](https://millie.hegelty.me/dev/patches.json)과 [Morphe 개발판](https://millie.hegelty.me/dev/patches-bundle.json)에서 같은 패치를 선택할 수 있다. [모바일 서명 안내](../../../README.md#kitkat-모바일-서명)를 참고한다.
+
+### 12월 17일 로그인 입력 수정
+
+로그인 화면이 만들어질 때 두 입력란의 터치 포커스와 커서 표시가 켜진다. 로고와 입력란이 상단 가까이에 표시된다. Morphe 개발판은 [패치 소스](https://millie.hegelty.me/dev/patches-bundle.json)를 새로고침하고 0.3.4 이상에서 공식 원본을 다시 패치한다. 아래 체크섬은 이 커밋에서 만든 개별 시험 번들에 해당한다.
 
 ### 12월 14일 EPUB 진행 표시 시험판
 
 책을 열면 준비 상태를 표시한다. 뷰어가 첫 장을 표시하기 시작하면 아래쪽에 배치 안내가 나오고, 처리한 장 수를 아는 경우에만 비율을 표시한다. 이 비율은 남은 시간이나 독서 진도와 다르다. 마지막 장을 처리하면 마무리 안내를 표시하고 실제 배치가 끝나면 완료 안내를 2초간 표시한다.
 
-아래 체크섬은 진행 표시 시험판에 해당한다. [기존 0.3.0 배포 파일의 체크섬과 적용 안내](https://github.com/hegelty/millie-on-kitkat/blob/0a42f3e/revanced/experimental/kitkat2143/bundles/README.md)는 별도로 확인할 수 있다.
+[기존 0.3.0 배포 파일의 체크섬과 적용 안내](https://github.com/hegelty/millie-on-kitkat/blob/0a42f3e/revanced/experimental/kitkat2143/bundles/README.md)는 별도로 확인할 수 있다.
 
 단면 EPUB에서 글꼴과 장 너비가 달라져도 저장한 글자를 기준으로 위치를 다시 계산한다. 사용자가 이동하면 이전 위치로 되돌리지 않는다. 장 끝에 내용이 있는지 확인하는 작업과 화면 끝의 글자를 찾는 작업을 줄였다. 서재에서는 KitKat의 행·열 접근성 정보를 사용한다. 터치로 입력란을 선택하면 화면 키보드가 열린다. 입력란 위 여백을 줄이고 한글 안내와 로그인 버튼에 앱의 글꼴을 적용했다. 기존 0.3.0 배포본과 파일 이름이 같으므로 아래 SHA-256으로 구분한다. 공식 2.14.3.0 APK를 다시 패치하고, 이전 설치와 같은 서명 키로 서명한 후 덮어 설치한다. 이미 패치된 APK에는 재적용하지 않는다.
 
@@ -137,7 +161,7 @@ python3 "$dir/bundles/verify_output.py" "$input" "$out/$stem-mpp.apk"
 "$tools/apksigner" verify --min-sdk-version 19 "$out/$stem-mpp.apk"
 ```
 
-[결과 검사기](verify_output.py)는 입력 APK 전체의 SHA-256으로 종류를 구분한다. 서명 항목을 제외하고, 변경·추가 파일은 고정된 해시와 대조하고 나머지는 입력과 대조한다. 공식 원본은 8개 변경·4개 추가, 기존 시험판은 3개 변경을 포함해 1,363개 항목을 검사한다.
+[결과 검사기](verify_output.py)는 입력 APK 전체의 SHA-256으로 종류를 구분한다. 서명 항목을 제외하고, 변경·추가 파일은 고정된 해시와 대조하고 나머지는 입력과 대조한다. 공식 원본은 13개 변경·4개 추가, 기존 시험판은 9개 변경을 포함해 1,363개 항목을 검사한다.
 
 ### 설치
 
@@ -151,13 +175,13 @@ adb install -r "$out/$stem-rvp.apk"
 
 ## 확인한 범위
 
-두 입력과 두 패처의 네 조합 모두 서명 외 1,363개 항목이 같은 통합 빌드와 일치했다. API 19 서명·ZIP 정렬·재적용 거부를 확인했다. [기기 검증과 제한](../RELEASE-0.3.0.md), [기존 EPUB 실험 기록](../README.md)을 참고한다.
+두 입력과 두 패처의 네 조합 모두 서명 외 1,363개 항목이 같은 통합 빌드와 일치했다. 두 패처 모두 재적용을 거부했다. Morphe 개발판에는 API 19 서명과 ZIP 정렬 검사도 실행했다. [기기 검증과 제한](../RELEASE-0.3.0.md), [기존 EPUB 실험 기록](../README.md)을 참고한다.
 
-### 2026-12-14 EPUB 진행 표시 시험판 SHA-256
+### 2026-12-18 책장 및 KitKat 위젯 수정 시험판 SHA-256
 
 | 파일 | SHA-256 |
 | --- | --- |
-| `millie-eink-2.14.3-epub-update.mpp` | `ee6a6c73d81b611c4b158ccf57e98a80c6872bb4fa99a6c314a95f917a69e34f` |
-| `millie-eink-2.14.3-epub-update.rvp` | `0b2e4d808748c99f87a8c85b85134dfce7ae6f081412959bd04208e2a046ea68` |
-| `millie-eink-2.14.3-reader-experiment.mpp` | `a7f9705b86e174c6fa233b2b3011db63e6138c83fe31b0f27bbd9c6baaf28d52` |
-| `millie-eink-2.14.3-reader-experiment.rvp` | `ad7c16abdab4eb0b7067e983dc3a72c23242c1e2c48dad15b26d9f0c8e1f90bc` |
+| `millie-eink-2.14.3-epub-update.mpp` | `920026e2e4efde15d8bcdec3f6055c126bfca5aa3ca2790f575e5e7b5a0c5060` |
+| `millie-eink-2.14.3-epub-update.rvp` | `7a682ee8cfdd21e14e17c0ade8d73d739f2ca703a6e372599a98162341ab7ae1` |
+| `millie-eink-2.14.3-reader-experiment.mpp` | `d87643193fa81c8a91ca51950a187d3b8700d4e2a090481fa231016da136133b` |
+| `millie-eink-2.14.3-reader-experiment.rvp` | `866e594281fab789a509de31fc9b8532f67e1bbf896422c2e57d29cb729064b7` |

@@ -13,6 +13,22 @@ public final class ViewerCompatProvider extends UiCompatProvider {
     @Override protected boolean registerHooks(Context context, ClassLoader lookup) {
         ApkResourceInstaller.install(context);
         boolean installed = super.registerHooks(context, lookup);
+        installed |= installIfPresent("KitKat insets builder", () -> KitKatWidgets.installInsets(lookup));
+        installed |= installIfPresent("Core 1.13 KitKat widgets", () -> KitKatWidgets.install(context, lookup));
+        installed |= installIfPresent("KitKat activity options", () -> KitKatWidgets.installOptions(lookup));
+        installed |= installIfPresent("KitKat notification options", () -> KitKatWidgets.installNotifications(lookup));
+        installed |= installIfPresent("KitKat language tags", () -> KitKatWidgets.installLocales(lookup));
+        installed |= installIfPresent("KitKat scrolling", () -> KitKatWidgets.installScroll(lookup));
+        installed |= installIfPresent("KitKat menus", () -> KitKatWidgets.installPopup(lookup));
+        installed |= installIfPresent("KitKat progress and text", () -> KitKatWidgets.installMeasurement(lookup));
+        installed |= installIfPresent("KitKat attributes", () -> KitKatWidgets.installAttributes(lookup));
+        installed |= installIfPresent("KitKat platform defaults", () -> KitKatWidgets.installPlatformDefaults(lookup));
+        installed |= installIfPresent("KitKat SQLite path", () -> KitKatWidgets.installDatabaseDirectory(lookup));
+        installed |= installIfPresent("KitKat accessibility metadata", () -> KitKatWidgets.installAccessibility(lookup));
+        installed |= installIfPresent("Certificate error display", () -> KitKatWidgets.installErrors(lookup));
+        installed |= installIfPresent("AboutLibraries widgets", () -> loadAdapters(context, lookup,
+                "com.google.android.material.card.MaterialCardView",
+                "com.google.android.material.button.MaterialButton"));
         installed |= installIfPresent("Collection info", () -> installCollection(lookup, false));
         installed |= installIfPresent("Collection item info", () -> installCollection(lookup, true));
         installed |= installIfPresent("KitKat decor content", KitKatDecorContent::install);

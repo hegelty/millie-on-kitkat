@@ -3,6 +3,11 @@ package me.hegelty.kitkatwrapper;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -109,29 +114,61 @@ final class EpubMapper {
 
     // A returning shelf can be started before the previous reader's
     // window detaches. Keep its work separate from that reader. Lifecycle
-    // changes run on the UI thread. The worker only reads pending.
+    // changes run on the UI thread. The worker can see a pause or handoff.
     static final class Shelf {
         private WeakReference<Object> owner;
         private volatile EpubMapper pending;
+        private boolean first = true;
+        private volatile BitmapDrawable[] icons;
+        private volatile boolean paused;
 
         EpubMapper begin(Object activity) {
             if (owner != null && owner.get() == activity) return null;
             if (pending != null) pending.stop();
+            icons = null;
+            paused = false;
             owner = new WeakReference<>(activity);
             pending = new EpubMapper();
             return pending;
+        }
+
+        boolean startIcons(EpubMapper session) {
+            if (!first || session == null || pending != session || paused) return false;
+            first = false;
+            icons = new BitmapDrawable[ICONS.length];
+            return true;
+        }
+
+        boolean preparingFrame(EpubMapper session) {
+            return session != null && session == pending && !paused;
+        }
+
+        EpubMapper binding(EpubMapper attached) {
+            // Binding can happen just before or just after window attachment.
+            EpubMapper reader = pending == null ? attached : pending;
+            return reader != null && !reader.stopped ? reader : null;
+        }
+
+        void pause(Object activity) {
+            if (owner != null && owner.get() == activity) paused = true;
+        }
+
+        BitmapDrawable[] loadingIcons(EpubMapper session) {
+            return !paused && session == pending ? icons : null;
         }
 
         void end(Object activity) {
             if (owner == null || owner.get() != activity) return;
             pending.stop();
             pending = null;
+            icons = null;
             owner = null;
         }
 
         EpubMapper take() {
             EpubMapper session = pending;
             pending = null;
+            icons = null;
             owner = null;
             return session != null ? session : new EpubMapper();
         }
@@ -161,16 +198,44 @@ final class EpubMapper {
         if (Build.VERSION.SDK_INT == 19 && decor.isAttachedToWindow()) listener.onViewAttachedToWindow(decor);
     }
 
+    private Runnable pendingEvent;
     private boolean requested;
+    private Bitmap loadingFrame;
+    private int loadingId;
 
-    // These two methods run only on the UI thread. If a touch arrives first,
-    // it creates its own mapper immediately and always wins the race.
-    boolean requestTouch(Slot source) {
-        if (stopped || requested || source == null || source != sites.get("Book") || sites.containsKey("ContentEvent")) {
-            return false;
-        }
+    // Like the binding itself, publication and consumption run on the UI thread.
+    static Bitmap takeLoadingFrame(int id) {
+        EpubMapper reader = SHELF.binding(active);
+        if (reader == null || id == 0 || reader.loadingId != id) return null;
+        Bitmap result = reader.loadingFrame;
+        reader.loadingFrame = null;
+        return result != null && !result.isRecycled() ? result : null;
+    }
+
+    // The progress view is attached to one reader. A late title from an
+    // older window must never start work for its replacement.
+    static Runnable afterLayout() {
+        EpubMapper owner = active;
+        return () -> {
+            if (owner != null) owner.loaded(active);
+        };
+    }
+
+    // Schedule the event mapper only after a real Book has been created.
+    // Keep its allocations off the opening path. An early touch still
+    // takes the normal factory path and always wins the slot.
+    void deferEvent(Slot source, Runnable prepare) {
+        if (source == null || source != sites.get("Book") || stopped || requested
+                || pendingEvent != null || sites.containsKey("ContentEvent")) return;
+        pendingEvent = prepare;
+    }
+
+    void loaded(EpubMapper current) {
+        Runnable job = pendingEvent;
+        pendingEvent = null;
+        if (this != current || job == null || stopped || sites.containsKey("ContentEvent")) return;
         requested = true;
-        return true;
+        job.run();
     }
 
     void offerTouch(EpubMapper current, Slot ready) {
@@ -179,6 +244,8 @@ final class EpubMapper {
 
     void stop() {
         stopped = true;
+        pendingEvent = null;
+        loadingFrame = null;
         sites.clear();
     }
 
@@ -191,8 +258,46 @@ final class EpubMapper {
         }
     }
 
-    // Each call site gets a fresh default mapper. The worker builds only
-    // Jackson type metadata, with no arguments, book contents or model data.
+    // These are shared UI bitmaps from the bundled 2.14.3 reader layouts.
+    // Android keeps weak drawable state per Resources. Use the shelf's
+    // Resources, which the reader shares, and let normal inflation do the
+    // lookup. Drop the strong references at window attachment or shelf exit.
+    private static final String[] ICONS = {
+        "ic_epub_bookmark_done", "ic_epub_arrow_left", "ic_epub_bookmark",
+        "viewer_epub_seekbar_history_undo", "ic_epub_history_back", "ic_epub_toc",
+        "ic_epub_toc_right", "ic_epub_search", "ic_epub_bookmark_list", "ic_epub_viewer_setting",
+        "ic_epub_highlight", "ic_epub_font_setting", "ic_epub_add_font", "ic_epub_close",
+        "ic_epub_setting_font", "ic_epub_setting_left", "ic_epub_setting_right",
+        "ic_epub_setting_font_size", "ic_epub_setting_minus", "ic_epub_setting_plus",
+        "ic_epub_setting_align", "ic_epub_setting_line_gap", "ic_paragraph_space",
+        "ic_epub_setting_vertical_padding", "ic_epub_setting_horizontal_padding",
+        "ic_page_direction", "ic_bottom_add_on", "ic_epub_setting_checked", "ic_epub_setting_unchecked"
+    };
+
+    private static void warmIcons(EpubMapper session, Resources res, String pkg) {
+        int remaining = 512 * 1024;
+        for (int i = 0; i < ICONS.length; ++i) {
+            BitmapDrawable[] keep = SHELF.loadingIcons(session);
+            if (keep == null) return;
+            try {
+                int id = res.getIdentifier(ICONS[i], "mipmap", pkg);
+                if (id == 0) continue;
+                Drawable icon = res.getDrawable(id);
+                if (!(icon instanceof BitmapDrawable)) continue;
+                Bitmap bitmap = ((BitmapDrawable) icon).getBitmap();
+                if (bitmap == null || bitmap.isRecycled()) continue;
+                int bytes = bitmap.getAllocationByteCount();
+                if (bytes <= 0 || bytes > remaining) return;
+                remaining -= bytes;
+                keep[i] = (BitmapDrawable) icon;
+            } catch (RuntimeException ignored) {
+                // Inflation will handle any missing or reconfigured resource.
+            }
+        }
+    }
+
+    // Each call site gets a fresh default mapper. Only prepare Jackson type
+    // metadata, with no arguments, book contents or model data.
     private static final class Preparation {
         final ClassLoader loader;
         final Method factory, writer, reader;
@@ -220,8 +325,9 @@ final class EpubMapper {
                 configure.invoke(instance, model);
                 if (owner.stopped || slot.reuse(writer, reader) != instance) return;
                 ui.post(() -> {
-                    if (touch) owner.offerTouch(active, slot);
-                    else owner.offer(SHELF.preparing(owner) ? owner : active, site, slot);
+                    EpubMapper current = SHELF.preparing(owner) ? owner : active;
+                    if (touch) owner.offerTouch(current, slot);
+                    else owner.offer(current, site, slot);
                 });
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
                 // Leave this call site to the normal factory.
@@ -235,9 +341,35 @@ final class EpubMapper {
             }, "EpubEvent").start();
         }
 
-        void shelf(EpubMapper owner) {
+        // The API 19 reader holds this illustration still. Prepare one
+        // frame on the existing worker without retaining any activity.
+        private void warmFrame(EpubMapper owner, Resources resources, String pkg) {
+            if (Build.VERSION.SDK_INT != 19 || !SHELF.preparingFrame(owner)) return;
+            try {
+                int id = resources.getIdentifier("progress_loading", "raw", pkg);
+                if (id == 0) return;
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inScaled = false;
+                Bitmap frame = BitmapFactory.decodeResource(resources, id, options);
+                if (frame == null || frame.getWidth() != 272 || frame.getHeight() != 173 ||
+                        frame.getAllocationByteCount() > 192 * 1024) return;
+                ui.post(() -> {
+                    if (SHELF.preparingFrame(owner)) {
+                        owner.loadingId = id;
+                        owner.loadingFrame = frame;
+                    }
+                });
+            } catch (RuntimeException ignored) {
+                // A miss uses the regular image binding.
+            }
+        }
+
+        void shelf(EpubMapper owner, Resources resources, String pkg) {
+            boolean cold = SHELF.startIcons(owner);
             new Thread(() -> {
                 setPriority(android.os.Process.THREAD_PRIORITY_DEFAULT + 1);
+                if (cold) warmIcons(owner, resources, pkg);
+                warmFrame(owner, resources, pkg);
                 prepare(owner, "PreloadData", "readerFor", "PreloadData$PreloadDataJsonWrapper");
                 prepare(owner, "PageLocation", "readerFor", "PageLocation$LocationJsonWrapper");
                 prepare(owner, "PageLocation.getToJson", "writerFor", "PageLocation$LocationJsonWrapper");
@@ -262,15 +394,18 @@ final class EpubMapper {
             private boolean shelf(Activity activity) {
                 return "kr.co.millie.eink.bookshelf.BookshelfActivity".equals(activity.getClass().getName());
             }
-            @Override public void onActivityResumed(Activity activity) {
+            private void prepareShelf(Activity activity) {
                 if (!shelf(activity)) return;
                 EpubMapper session = SHELF.begin(activity);
-                if (session != null) preparation.shelf(session);
+                if (session != null) preparation.shelf(session, activity.getResources(), activity.getPackageName());
             }
-            @Override public void onActivityCreated(Activity activity, Bundle state) {}
+            // Begin type discovery during the first shelf's creation.
+            // begin() ignores its matching resume and handles later returns.
+            @Override public void onActivityCreated(Activity activity, Bundle state) { prepareShelf(activity); }
+            @Override public void onActivityResumed(Activity activity) { prepareShelf(activity); }
             @Override public void onActivityStarted(Activity activity) {}
             @Override public void onActivityStopped(Activity activity) { SHELF.end(activity); }
-            @Override public void onActivityPaused(Activity activity) {}
+            @Override public void onActivityPaused(Activity activity) { SHELF.pause(activity); }
             @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
             @Override public void onActivityDestroyed(Activity activity) { SHELF.end(activity); }
         });
@@ -301,7 +436,8 @@ final class EpubMapper {
                 Object result = param.getResult();
                 if (slot != null && result != null && result.getClass() == mapper) {
                     slot.remember(result, writer, reader);
-                    if (active.requestTouch(slot)) preparation.touch(active);
+                    EpubMapper owner = active;
+                    owner.deferEvent(slot, () -> preparation.touch(owner));
                 }
             }
         });
