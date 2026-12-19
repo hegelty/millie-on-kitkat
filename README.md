@@ -21,7 +21,7 @@ Android 4.4 기반 전자책 단말기에서 밀리 e-ink 앱을 사용할 수 �
 ### 준비물
 
 - **Android 8 이상 휴대폰**과 [ReVanced Manager 2.6.0](https://github.com/ReVanced/revanced-manager/releases/tag/v2.6.0)
-- 정당한 권한으로 획득한 **밀리 e-ink 2.4.0.0 원본 APK** (아래 지원 목록 참고)
+- 정당한 권한으로 획득한 **밀리 e-ink 원본 APK** (아래 지원 목록 참고)
 - 앱을 사용할 **Android 4.4 / ARMv7 전자책 단말기**
 
 ### 지원 앱 버전
@@ -31,31 +31,22 @@ Android 4.4 기반 전자책 단말기에서 밀리 e-ink 앱을 사용할 수 �
 | 앱 버전    | 원본 APK                                                                      | 상태 |
 | ------- | --------------------------------------------------------------------------- | ------ |
 | 2.4.0.0 | [공식 다운로드](https://apis.millie.co.kr/v1/download/apk/millie-app-2.4.0.0.apk) | 공식 지원 |
+| 2.14.3.0 | [공식 다운로드](https://apis.millie.co.kr/v1/download/apk/millie-app-2.14.3.0.apk) | 실험 지원 |
 
 2.1.0.0은 공식 지원이 종료됐습니다. 해당 버전을 지원한 마지막 번들은 [0.2.6](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.2.6)입니다.
 
-**2.14.3.0 실험 지원**은 [0.3.0 프리릴리즈](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.3.0)에서 별도로 제공합니다. [공식 2.14.3.0 APK](https://apis.millie.co.kr/v1/download/apk/millie-app-2.14.3.0.apk)에 `reader-experiment.rvp` 또는 `reader-experiment.mpp` 한 개를 적용하면 로그인과 서재, EPUB 최적화가 포함됩니다. API 19의 키 보호 제한과 [적용 방법](revanced/experimental/kitkat2143/bundles/README.md)을 먼저 확인하세요. ReVanced와 Morphe 개발판에서는 아래 소스로도 적용할 수 있습니다.
-
-Morphe Desktop 2.6.3에서 0.3.0 프리릴리즈를 사용한다면 `millie-eink-patches-0.3.0.mpp`를 선택합니다. 기본값으로 KitKat TLS와 EPUB touch가 모두 활성화됩니다.
-
 ### 휴대폰에서 패치하기
 
-ReVanced Manager에서 최신 정식 릴리즈를 받으려면 다음 주소를 복사하세요.
+사용하는 Manager에서 아래 주소 하나를 패치 소스로 등록하세요. 정식판은 최신 정식 릴리즈를, 개발판은 `dev` 브랜치의 최신 번들을 받습니다.
 
-```text
-https://millie.hegelty.me/patches.json
-```
+| Manager | 정식판 | 개발판 |
+| --- | --- | --- |
+| ReVanced | <https://millie.hegelty.me/patches.json> | <https://millie.hegelty.me/dev/patches.json> |
+| Morphe | <https://millie.hegelty.me/patches-bundle.json> | <https://millie.hegelty.me/dev/patches-bundle.json> |
 
-개발판을 사용하려면 아래에서 해당 앱의 주소 하나를 등록하세요. 두 주소 모두 `dev` 브랜치의 최신 번들을 제공합니다.
-
-- ReVanced Manager 개발판 (2.4.0.0 및 2.14.3.0 실험판) — <https://millie.hegelty.me/dev/patches.json>
-- Morphe Manager 개발판 (2.4.0.0 및 2.14.3.0 실험판) — <https://millie.hegelty.me/dev/patches-bundle.json>
-
-두 개발판에서 **2.14.3.0**을 사용하려면 소스를 새로고침한 뒤 공식 원본 APK를 선택하고 기본으로 꺼진 `Millie KitKat reader experiment` 하나만 켜세요. 이미 패치한 APK에는 다시 적용할 수 없습니다. API 19에서는 키 보호에 제한이 있어 시험용 계정을 권장합니다.
+**2.14.3.0**은 정식 번들 0.3.8부터 실험적으로 지원합니다. 소스를 새로고침하고 공식 원본 APK에서 **Millie KitKat reader experiment** 하나만 켜세요. 이미 패치한 APK에는 다시 적용할 수 없습니다. API 19에는 [키 보호 제한](revanced/experimental/kitkat2143/bundles/README.md)이 있어 시험용 계정을 권장합니다.
 
 **Android 4.4.2에 설치할 때**는 v1 서명이 필요합니다. ReVanced Manager 2.6.0을 권장합니다. Morphe Manager에서 v1이 빠진 경우 [휴대폰에서 다시 서명하는 방법](revanced/README.md#kitkat-모바일-서명)을 따르세요. 기존 앱을 덮어 설치하려면 이전과 같은 서명 키도 필요합니다.
-
-Morphe 정식 소스는 `.mpp`가 포함된 첫 정식 릴리즈부터 [패치 소스 안내](https://millie.hegelty.me/)에 표시됩니다.
 
 #### ReVanced Manager 설치 순서
 
@@ -76,7 +67,7 @@ Morphe 정식 소스는 `.mpp`가 포함된 첫 정식 릴리즈부터 [패치 �
 | --- | --- | --- | --- |
 | **Millie e-ink KitKat TLS** | 2.4.0.0 | TLS, 앱 시작 및 책 열기 호환성을 보완합니다. | 켜짐 |
 | **Millie e-ink EPUB touch** | 2.4.0.0 | EPUB 터치 지연을 완화합니다. | 켜짐 |
-| **Millie KitKat reader experiment** | 2.14.3.0 | 개발판에서 로그인, 서재, EPUB 호환성을 보완합니다. | 꺼짐 |
+| **Millie KitKat reader experiment** | 2.14.3.0 | 로그인, 서재, EPUB 호환성을 보완합니다. | 꺼짐 |
 
 2.4.0.0에서 터치 패치를 선택하면 필요한 KitKat TLS 패치도 자동으로 적용됩니다. 호환성 패치만 선택하면 터치 처리는 원본대로 유지됩니다. 두 패치를 함께 적용하면 이전 통합 번들 0.2.3과 같은 수정 내용이 적용됩니다.
 
