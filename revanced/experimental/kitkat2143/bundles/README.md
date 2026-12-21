@@ -4,10 +4,28 @@
 
 | 입력 | 패치 이름 | 범위 |
 | --- | --- | --- |
-| 공식 원본 2.14.3.0 | `Millie KitKat reader experiment` | 최소 API 19, VM 안전 모드, ARMv7 SQLCipher, Conscrypt, 재서명 호환, AndroidX·Room, 키 생성, 로그인 화면, 서재 한글·표지, EPUB 열람·배치·터치·파일 캐시 |
-| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 매니페스트·보조 DEX·위젯·아이콘·로그인 화면·EPUB 스크립트 갱신. 기존 진단 액티비티와 시험 전용 설치 속성 제거 |
+| 공식 원본 2.14.3.0 | `Millie KitKat reader experiment` | 최소 API 19, VM 안전 모드, ARMv7 SQLCipher, Conscrypt, 재서명 호환, AndroidX·Room, 키 생성, 로그인 화면, 서재 한글·표지, 검색 페이지, EPUB 열람·배치·터치·파일 캐시 |
+| 로컬 카르타 G `columns` 시험판 | `Millie KitKat EPUB update` | 매니페스트·보조 DEX·위젯·아이콘·로그인 화면·검색·EPUB 스크립트 갱신. 기존 진단 액티비티와 시험 전용 설치 속성 제거 |
 
 **키 보호 차이**  API 19에서만 기존 AndroidKeyStore에 RSA 2048 키를 만들도록 요청을 변환한다. 원본의 복호화 전용 용도, 다이제스트와 패딩 제한을 시스템에서 강제할 수 없다. 같은 UID의 코드가 키를 서명에도 이용할 수 있다. 시험용 계정을 권장한다. 인증·구독·도서 권한은 그대로 필요하다. 검색 WebView의 쿠키 설정은 생략하므로 검색 기능에는 제한이 있을 수 있다.
+
+### 개발판의 초기화와 검색
+
+호환 어댑터는 초기화 중 같은 컨텍스트와 클래스 로더에서 한 번만 연다. 등록을 마치거나 로더가 바뀌면 임시 DEX와 최적화 파일을 정리한다. 책장 행의 제목과 권수 ID는 레이아웃 콜백 한 번에 두 개만 조회한다.
+
+검색어나 정렬이 바뀌면 첫 페이지를 요청하고 이전 요청의 늦은 응답을 무시한다. 검색을 지우면 진행 중인 응답도 무효화한다. [검색 패치](../wrapper/search_compat.py)는 원본과 결과 스크립트의 해시를 검사하며 두 패처에 변경분만 포함한다.
+
+저장소 루트에서 아래 명령으로 실제 2.14.3.0 스크립트를 가상 응답으로 시험할 수 있다. Node와 acorn이 필요하다. 원본 파일은 로컬 임시 디렉터리에만 둔다.
+
+```sh
+(
+  set -eu
+  work=$(mktemp -d)
+  trap 'rm -f "$work/index-legacy.js" && rmdir "$work"' EXIT
+  unzip -p "$MILLIE_2143_ORIGINAL_APK" assets/searchPage/live/assets/index-legacy.js > "$work/index-legacy.js"
+  MILLIE_SEARCH_ASSET="$work/index-legacy.js" node --test revanced/experimental/kitkat2143/wrapper/search-compat.test.cjs
+)
+```
 
 ### 0.3.9 EPUB 메뉴와 KitKat 호환성
 
@@ -165,7 +183,7 @@ python3 "$dir/bundles/verify_output.py" "$input" "$out/$stem-mpp.apk"
 "$tools/apksigner" verify --min-sdk-version 19 "$out/$stem-mpp.apk"
 ```
 
-[결과 검사기](verify_output.py)는 입력 APK 전체의 SHA-256으로 종류를 구분한다. 서명 항목을 제외하고, 변경·추가 파일은 고정된 해시와 대조하고 나머지는 입력과 대조한다. 공식 원본은 13개 변경·4개 추가, 기존 시험판은 9개 변경을 포함해 1,363개 항목을 검사한다.
+[결과 검사기](verify_output.py)는 입력 APK 전체의 SHA-256으로 종류를 구분한다. 서명 항목을 제외하고, 변경·추가 파일은 고정된 해시와 대조하고 나머지는 입력과 대조한다. 공식 원본은 14개 변경·4개 추가, 기존 시험판은 10개 변경을 포함해 1,363개 항목을 검사한다.
 
 ### 설치
 

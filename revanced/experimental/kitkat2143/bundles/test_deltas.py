@@ -31,11 +31,13 @@ class DeltaTests(unittest.TestCase):
         controls = {"assets/kitkat-androidx.dex", "res/3K.xml", "res/VS.xml", "res/yA.xml"}
         original.update({path: b"control-v1" for path in controls})
         original.update({stock.LOGIN: b"login-old", "AndroidManifest.xml": b"manifest-v1",
-                         "classes2.dex": b"runtime-v1", stock.READER: READER, stock.VIEWER: VIEWER})
+                         "classes2.dex": b"runtime-v1", stock.READER: READER, stock.VIEWER: VIEWER,
+                         stock.SEARCH: b"search-startPage-old"})
         additions = {f"added/{i}": b"+" for i in range(4)}
         columns = Archive({**original, **additions, stock.VIEWER: b"/* columns */" + VIEWER})
         changed = {stock.LOGIN: b"login-new", "AndroidManifest.xml": b"manifest-v2",
-                   "classes2.dex": b"runtime-v2", stock.READER: MARKER, stock.VIEWER: MERGED}
+                   "classes2.dex": b"runtime-v2", stock.READER: MARKER, stock.VIEWER: MERGED,
+                   stock.SEARCH: b"search-startPage-new"}
         changed.update({path: b"control-v2" for path in controls})
         target = Archive({**columns, **changed})
         expected = {name: sha256(data).hexdigest() for name, data in (changed | additions).items()}
@@ -61,7 +63,11 @@ class DeltaTests(unittest.TestCase):
                 self.assertEqual(reader, bundles.make_delta(READER, MARKER, block=4))
                 self.assertNotIn(LICENSE, gzip.decompress(reader))
                 self.assertEqual(bundles.apply_delta(READER + base[stock.VIEWER], viewer), MERGED)
-                for path in (stock.READER, stock.VIEWER):
+                search = files["epub2143/search.delta.gz"]
+                self.assertEqual(bundles.apply_delta(base[stock.SEARCH], search), target[stock.SEARCH])
+                with self.assertRaisesRegex(ValueError, "already updated"):
+                    bundles.apply_delta(target[stock.SEARCH], search)
+                for path in (stock.READER, stock.VIEWER, stock.SEARCH):
                     self.assertNotIn(f"epub2143/files/{path}.bin", files)
 
                 staged = bundles.apply_deltas(base.read, files, entries)

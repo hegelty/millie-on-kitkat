@@ -115,7 +115,7 @@ if [ "$#" -ge 8 ]; then
     sources+=("$src/membership/LaunchActivity.java" "$src/membership/DexposedLaunchActivity.java")
   fi
   if [[ $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then sources+=("$src/membership/LegacyAppCompatProvider.java"); fi
-  if [[ $use_ui_adapters == true ]]; then sources+=("$providers/UiCompatProvider.java" "$src/membership/ReaderLayout.java" "$src/membership/KitKatNetworkWatcher.java"); fi
+  if [[ $use_ui_adapters == true ]]; then sources+=("$providers/UiCompatProvider.java" "$src/membership/KitKatAdapters.java" "$src/membership/ReaderLayout.java" "$src/membership/KitKatNetworkWatcher.java"); fi
   if [[ $7 == --dexposed-key-contract ]]; then sources+=("$src/membership/KeyContractProvider.java" "$src/platformprobe/"*.java); fi
   if [[ $7 == --dexposed-viewer ]]; then sources+=("$src/membership/ViewerCompatProvider.java" "$src/membership/KitKatWidgets.java" "$src/membership/KitKatCalls.java" "$src/membership/ReaderKeyCompat.java"); fi
   if [[ $use_viewer == true ]]; then
@@ -176,7 +176,7 @@ if [ "$#" -ge 8 ]; then
           java -cp "$work/host:$hook/classes" me.hegelty.kitkatwrapper.PrecompileViewer \
             "$hook/eink_epubjs.js" "$hook/app_eink.js"
           node -e 'require("acorn").parse(require("fs").readFileSync(process.argv[1], "utf8"), {ecmaVersion: 5})' "$hook/app_eink.js"
-          additions+=("--epub-marker" "$hook/eink_epubjs.js")
+          additions+=("--epub-marker" "$hook/eink_epubjs.js" --kitkat-search)
         fi
         additions+=("--epub-js" "$hook/app_eink.js")
       fi
