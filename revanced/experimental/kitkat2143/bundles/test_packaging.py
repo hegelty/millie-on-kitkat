@@ -112,10 +112,12 @@ class OutputTests(unittest.TestCase):
         self.result = Path(temp.name) / "result.apk"
         self.base = {"classes.dex": b"same", "reader.js": b"old", "META-INF/CERT.SF": b"old"}
         self.patched = {"classes.dex": b"same", "reader.js": b"updated", "classes2.dex": b"added",
+                        output.stock.OPACITY: b"synthetic-armv7-library",
                         "META-INF/NEW.RSA": b"new"}
         self.write(self.source, self.base)
         self.original = digest(self.source.read_bytes())
-        self.expected = {name: digest(self.patched[name]) for name in ("reader.js", "classes2.dex")}
+        self.expected = {name: digest(self.patched[name]) for name in
+                         ("reader.js", "classes2.dex", output.stock.OPACITY)}
 
     @staticmethod
     def write(path, entries):
@@ -129,16 +131,19 @@ class OutputTests(unittest.TestCase):
 
     def test_signatures_ignored_and_profile_selected_by_input(self):
         self.write(self.result, self.patched)
-        self.assertEqual(self.check_stock(), (output.stock.STEM, 3, 1, 1))
+        self.assertEqual(self.check_stock(), (output.stock.STEM, 4, 1, 2))
         with self.assertRaisesRegex(ValueError, "Expected the original"):
             output.verify(self.source, self.result)
         self.patched.pop("classes2.dex")
         self.write(self.result, self.patched)
-        with patch.multiple(output, COLUMNS=self.original, UPDATE={"reader.js": digest(b"updated")}):
-            self.assertEqual(output.verify(self.source, self.result), (output.STEM, 2, 1, 0))
+        with patch.multiple(output, COLUMNS=self.original,
+                            UPDATE={"reader.js": digest(b"updated"),
+                                    output.stock.OPACITY: self.expected[output.stock.OPACITY]}):
+            self.assertEqual(output.verify(self.source, self.result), (output.STEM, 3, 1, 1))
 
     def test_wrong_or_extra_entries_rejected(self):
         for changes in ({"classes.dex": b"changed"}, {"reader.js": b"old"}, {"classes2.dex": b"bad"},
+                        {output.stock.OPACITY: b"tampered"},
                         {"extra": b"unexpected"}):
             with self.subTest(paths=list(changes)):
                 self.write(self.result, {**self.patched, **changes})
@@ -148,12 +153,23 @@ class OutputTests(unittest.TestCase):
         self.write(self.result, self.patched)
         with self.assertRaisesRegex(ValueError, "entry set"):
             self.check_stock()
+        self.patched["classes2.dex"] = b"added"
+        self.patched.pop(output.stock.OPACITY)
+        self.write(self.result, self.patched)
+        with self.assertRaisesRegex(ValueError, "entry set"):
+            self.check_stock()
 
     def test_duplicate_rejected(self):
         self.write(self.result, self.patched)
         with warnings.catch_warnings(), ZipFile(self.result, "a") as apk:
             warnings.simplefilter("ignore", UserWarning)
             apk.writestr("reader.js", b"updated")
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            self.check_stock()
+        self.write(self.result, self.patched)
+        with warnings.catch_warnings(), ZipFile(self.result, "a") as apk:
+            warnings.simplefilter("ignore", UserWarning)
+            apk.writestr(output.stock.OPACITY, b"duplicate")
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             self.check_stock()
 

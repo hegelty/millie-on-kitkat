@@ -17,6 +17,7 @@ VIEWER = "assets/epubViewer/dist/app_eink.js"
 INLINE = "assets/epubViewer/dist/app_eink_inline.js"
 SEARCH = "assets/searchPage/live/assets/index-legacy.js"
 ENTRY_LIMIT = 1024 * 1024
+OPACITY = "lib/armeabi-v7a/libframeopacity.so"
 LOGIN = "res/1b.xml"
 DELTAS = {"AndroidManifest.xml": "manifest", LOGIN: "login", READER: "reader", VIEWER: "viewer", SEARCH: "search"}
 EXPECTED = {
@@ -28,10 +29,11 @@ EXPECTED = {
     INLINE: "5facd0944037e1a17e53a56d31b32a11fa5b170dafaa0bb16f51bfca6f78606f",
     SEARCH: "e903175eb42ab7167ae66330e9d88821b2adbf1c30f7a173a4c6a5b3765fbc2f",
     "assets/kitkat-androidx.dex": "2abb6b6ebdbbf964552dcb2cd54f0d0e8184e7d24c9ed45c5333cfab77319561",
-    "classes2.dex": "b6e27bff457fdac47834dd7c5640f0dc9b0a5cb2784443a3b653795fce51f202",
+    "classes2.dex": "1cdd787acc66131d84dadb6951fec442920bad8e16720ff685fe72da617f0774",
     "lib/armeabi-v7a/libconscrypt_jni.so": "ea54515c67cd123fd33d398c036849de9a57e0c148052348e828aed6381d72d0",
     "lib/armeabi-v7a/libdexposed.so": "f57ef334467258dd078929f21d2e618d185b42bb89be5bbd0ae3bd526e58cf97",
     "lib/armeabi-v7a/libsqlcipher.so": NATIVE_FILES["libsqlcipher.so"][1],
+    OPACITY: "21423094818167abc78866c498cc22ea0ef5cde7559c66b0fbdd7a8185c75427",
     "res/3K.xml": "9b34f0ca7e441f4513d2a5f428598518c8dd4df33bdf58f6adddd796521f42f2",
     "res/VS.xml": "47d4a6f813ed959b8ff94eecec7a052ce5f882ddac80d19b2116f81cc84bdfc7",
     "res/yA.xml": "83ef227d1ba170158c56def43119b1ae8515fdd016909d38e326a66689c1afbf",
@@ -106,7 +108,7 @@ def entries(base, target, make_delta):
     properties = []
     with ZipFile(base) as source, ZipFile(target) as viewer:
         old, new = payload(source), payload(viewer)
-        if len(old) != 1359 or len(new) != 1364 or old - new or INLINE in old or not DELTAS.keys() <= old:
+        if len(old) != 1359 or len(new) != 1365 or old - new or INLINE in old or OPACITY in old or not DELTAS.keys() <= old:
             raise ValueError("Unexpected stock or reader APK layout")
         if not EXPECTED.keys() <= new:
             raise ValueError("Missing viewer entries")

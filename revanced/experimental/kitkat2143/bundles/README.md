@@ -108,7 +108,9 @@ python3 "$dir/bundles/package_bundles.py" verify "$archive" --commit "$revision"
 
 ## 직접 빌드와 검증
 
-[기존 네이티브 시험 번들](../README.md) `work/revanced/millie-eink-2.14.3-kitkat-experiment.1.rvp`의 라이선스와 [통합 빌드](../wrapper/build.sh)가 필요하다. 빌더는 원본 APK와 [변경·추가 항목 12개](stock.py)의 SHA-256을 대조한다. 매니페스트·뷰어·재서명 호환 자산은 차분으로 기록한다.
+[기존 네이티브 시험 번들](../README.md) `work/revanced/millie-eink-2.14.3-kitkat-experiment.1.rvp`의 라이선스와 [통합 빌드](../wrapper/build.sh)가 필요하다. 빌더는 원본 APK와 [변경·추가 항목 20개](stock.py)의 SHA-256을 대조한다. 매니페스트·뷰어·재서명 호환 자산은 차분으로 기록한다.
+
+통합 뷰어 빌드는 Linux x86-64용 Android NDK r25c를 사용한다. `ANDROID_NDK_HOME`에 NDK 경로를 지정한다. [빌드 스크립트](../wrapper/build_frame_opacity.sh)가 API 19용 ARMv7 [화면 불투명도 검사](../wrapper/frame_opacity.c)를 컴파일한다. 두 패처의 공식 원본용 번들과 `columns` 업데이트 번들에 같은 라이브러리가 포함된다.
 
 [네이티브 시험 APK 준비 방법](../README.md#실험-패치-적용-및-검증)에 따라 서명한 `input_apk`와 [뷰어용 Node 의존성](../wrapper/epub-es5.cjs)이 있는 `NODE_PATH`를 준비한다. 뷰어 변환에 사용한 버전은 상위 README의 `@babel/core@7.28.5` 설치 예에 있다. 아래 `dexposed`, `core`, `savedstate`는 각각 Dexposed 0.1.1, AndroidX Core 1.13.0, lifecycle-viewmodel-savedstate 2.8.1 AAR 파일 경로이다. 새로 만든 중간 APK는 서명하지 않는다.
 
@@ -187,7 +189,7 @@ python3 "$dir/bundles/verify_output.py" "$input" "$out/$stem-mpp.apk"
 "$tools/apksigner" verify --min-sdk-version 19 "$out/$stem-mpp.apk"
 ```
 
-[결과 검사기](verify_output.py)는 입력 APK 전체의 SHA-256으로 종류를 구분한다. 서명 항목을 제외하고, 변경·추가 파일은 고정된 해시와 대조하고 나머지는 입력과 대조한다. 공식 원본은 14개 변경·4개 추가, 기존 시험판은 10개 변경을 포함해 1,363개 항목을 검사한다.
+[결과 검사기](verify_output.py)는 입력 APK 전체의 SHA-256으로 종류를 구분한다. 변경·추가 파일은 고정된 해시와 대조하고 나머지는 입력과 대조한다. 현재 소스에서는 두 입력 모두 서명을 제외한 1,365개 항목을 검사한다. 공식 원본에서는 14개를 변경하고 6개를 추가한다. 기존 `columns` 시험판에서는 10개를 변경하고 인라인 뷰어와 화면 불투명도 검사 라이브러리를 추가한다.
 
 ### 설치
 
@@ -201,7 +203,7 @@ adb install -r "$out/$stem-rvp.apk"
 
 ## 확인한 범위
 
-개발판에서 두 입력과 두 패처의 네 조합 모두 서명 외 1,364개 항목이 같은 통합 빌드와 일치했다. 두 패처 모두 재적용을 거부했다. API 19 서명과 ZIP 정렬 검사도 통과했다. [기기 검증과 제한](../RELEASE-0.3.0.md), [기존 EPUB 실험 기록](../README.md)을 참고한다.
+2026-12-18 개발판 0.3.9에서는 두 입력과 두 패처의 네 조합 모두 서명 외 1,364개 항목이 당시 통합 빌드와 일치했다. 두 패처 모두 재적용을 거부했다. API 19 서명과 ZIP 정렬 검사도 통과했다. [기기 검증과 제한](../RELEASE-0.3.0.md), [기존 EPUB 실험 기록](../README.md)을 참고한다.
 
 ### 2026-12-18 개발판 0.3.9 단독 번들 SHA-256
 
