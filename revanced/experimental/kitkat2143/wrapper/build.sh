@@ -120,7 +120,7 @@ if [ "$#" -ge 8 ]; then
   if [[ $7 == --dexposed-viewer ]]; then sources+=("$src/membership/ViewerCompatProvider.java" "$src/membership/KitKatWidgets.java" "$src/membership/KitKatCalls.java" "$src/membership/ReaderKeyCompat.java"); fi
   if [[ $use_viewer == true ]]; then
     sources+=("$src/membership/KitKatDecorContent.java" "$src/membership/EpubLoadingView.java"
-              "$src/membership/EpubPagePreview.java"
+              "$src/membership/EpubPagePreview.java" "$src/membership/FrameOpacity.java"
               "$src/membership/EpubLayoutBatch.java" "$src/membership/EpubMapper.java"
               "$src/../../../runtime/ApkResourceInstaller.java" "$src/../../../runtime/EpubTouchCompat.java"
               "$src/membership/KitKatTransport.java"
@@ -154,9 +154,17 @@ if [ "$#" -ge 8 ]; then
     python3 "$src/ui_adapters.py" "$hook/core.jar" "$hook/savedstate.jar" "$hook/adapters.jar" "$7"
     if [[ $7 == --dexposed-viewer ]]; then sources+=("$hook/Core19.java"); fi
   fi
-  javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "${sources[@]}"
+  wrapper_cp="$platform:$hook/bridge.jar"
+  file_api=()
+  if [[ $7 == --dexposed-viewer ]]; then
+    javac --release 8 -d "$hook/file-api" "$src/compileonly/fileclient/"*/*.java
+    wrapper_cp="$wrapper_cp:$hook/file-api"
+    sources+=("$src/membership/FileReadWindow.java")
+    file_api=(--classpath "$hook/file-api")
+  fi
+  javac --release 8 -cp "$wrapper_cp" -d "$hook/classes" "${sources[@]}"
   jar cf "$hook/wrapper.jar" -C "$hook/classes" .
-  "$tools/d8" --min-api 19 --lib "$platform" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar" "${conscrypt_inputs[@]}"
+  "$tools/d8" --min-api 19 --lib "$platform" "${file_api[@]}" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar" "${conscrypt_inputs[@]}"
   additions=("--native" "$hook/libdexposed.so")
   if [[ $7 == --dexposed-viewer ]]; then additions+=("--login-layout" "$hook/login19.xml"); fi
   if [[ ${#conscrypt_inputs[@]} -gt 0 ]]; then additions+=("--native" "$hook/libconscrypt_jni.so"); fi
