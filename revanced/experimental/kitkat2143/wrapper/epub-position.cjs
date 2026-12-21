@@ -216,7 +216,7 @@ module.exports = function position(viewer, finish, accelerateTurns, installPrevi
       locations._relocated();
     }
     align();
-    if (installPreview) installPreview(viewer, active);
+    if (installPreview) installPreview(viewer, active, finish && finish.measuredRow);
     // KitKat lacks FontFaceSet.ready. A late webfont can move a saved
     // character even after load. Bound retries and never rewind user input.
     if (!target || typeof window === "undefined") return stop();

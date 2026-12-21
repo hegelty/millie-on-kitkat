@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const installPreview = require("./epub-preview.cjs");
 
-function fixture() {
+function fixture(measured = true, install = installPreview) {
   const events = {}, nodes = [], selection = {isCollapsed: true};
   const style = {
     setProperty(key, value) { this[key] = value; },
@@ -30,7 +30,7 @@ function fixture() {
     },
     on(key, listener) { events[key] = listener; }
   };
-  installPreview(viewer, () => !viewer.isDestroy && viewer.layout.width === 500);
+  install(viewer, () => !viewer.isDestroy && viewer.layout.width === 500, measured);
   function restored() {
     assert.equal(style.left, undefined);
     assert.equal(style.position, undefined);
@@ -38,6 +38,41 @@ function fixture() {
   }
   return {viewer, item, style, nodes, selection, events, restored, preview: viewer.kitkatPreview};
 }
+
+test("only a verified saved row enables a downloaded reader, while the bundled reader still works", () => {
+  for (const bundled of [false, true]) {
+    const install = require("node:vm").runInNewContext("(" + installPreview.toString() + ")", {
+      kkBundled2143: bundled, setTimeout, clearTimeout
+    });
+    for (const measured of [null, false, true, 1]) {
+      const {preview} = fixture(measured, install);
+      assert.equal(!!preview, bundled || measured === true);
+    }
+  }
+  assert.equal(fixture(false).preview, undefined);
+});
+
+test("a chapter edge preserves the reverse turn without moving or painting past the boundary", () => {
+  for (const delta of [1, -1]) {
+    const {item, viewer, preview, restored} = fixture();
+    const html = item.DOM.html;
+    if (delta === 1) html.offsetWidth = 1500;
+    else html.offsetLeft = 1500;
+    const original = {...viewer.locations};
+    assert.equal(preview.begin(delta), 0);
+    assert.equal(preview.busy(), false);
+    restored();
+    assert.equal(preview.begin(-delta), true);
+    assert.equal(preview.finish(), 4);
+    restored();
+    assert.deepEqual(viewer.locations, original);
+    html.offsetWidth = 500;
+    html.offsetLeft = 1500;
+    assert.equal(preview.begin(1), 0);
+    assert.equal(preview.begin(-1), 0);
+    restored();
+  }
+});
 
 test("both directions paint a column without committing a scroll or changing the CFI", () => {
   const {viewer, preview, style, restored} = fixture();
@@ -52,6 +87,18 @@ test("both directions paint a column without committing a scroll or changing the
     assert.equal(preview.finish(), 0);
     assert.deepEqual(viewer.locations, original);
   }
+});
+
+test("book boundaries are temporary but an invalid location disables previews", () => {
+  const {viewer, preview, restored} = fixture();
+  viewer.locations.totalPage = viewer.locations.currentPage;
+  assert.equal(preview.begin(1), 0);
+  restored();
+  assert.equal(preview.begin(-1), true);
+  assert.equal(preview.finish(), 4);
+  viewer.locations.totalPage--;
+  assert.equal(preview.begin(-1), false);
+  restored();
 });
 
 test("failed or superseded paints keep the reader's own inline styles", () => {
@@ -73,7 +120,7 @@ test("no preview is installed in an inaccessible frame", () => {
   const {viewer} = fixture();
   delete viewer.kitkatPreview;
   viewer.epubWindow.getSelection = () => { throw new Error("unavailable"); };
-  installPreview(viewer, () => true);
+  installPreview(viewer, () => true, true);
   assert.equal(viewer.kitkatPreview, undefined);
 });
 
@@ -139,7 +186,8 @@ test("restrict previews to an unselected, noninteractive page in the same text c
     f => f.viewer.isLoad = false,
     f => f.viewer.animations = {turnEffect: "slide"},
     f => f.viewer.locations.freezeCfi = true,
-    f => f.item.DOM.html.offsetWidth = 1500,
+    f => f.item.DOM.html.offsetWidth = 1499,
+    f => f.item.DOM.html.offsetLeft = 1501,
     f => f.nodes.push({getBoundingClientRect: () => ({left: 500, right: 600})}),
     f => f.nodes.push({getBoundingClientRect: () => ({left: 400, right: 420})})
   ]) {

@@ -173,12 +173,13 @@ module.exports = function scheduleChapters(viewer, savedSpine, waitForImage, war
       restore.push(undo);
     }
     complete = () => {
-      if (saved) saved.close(!failed && rendered === items.length);
+      const success = !failed && rendered === items.length;
+      if (saved) finish.measuredRow = saved.close(success);
       delete viewer.kitkatScope;
       for (const reset of restore) reset();
       for (const name of gestures) viewer.off(name, interaction);
       console.info("KitKat EPUB chapters " + [items.length, rendered, fast].join(" "));
-      return !failed && rendered === items.length;
+      return success;
     };
     if (prepareJSON) prepareJSON(viewer);
     const initial = [];

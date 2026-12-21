@@ -443,7 +443,8 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage, warmF
     }
   }
   function close(success) {
-    if ((!success || !plan || !valid()) && resetRow) resetRow();
+    const measured = !!(success && plan && resetRow && valid());
+    if (!measured && resetRow) resetRow();
     closed = true;
     flush();
     viewer.off("touchstart", input);
@@ -457,6 +458,7 @@ module.exports = function savedSpine(viewer, items, opening, waitForImage, warmF
     requests.length = 0;
     plan = undefined;
     positions.length = 0;
+    return measured;
   }
   return {load, render, rendered, close, resizeRow: () => resetRow && resizeRow(), active: () => !!plan && valid()};
 };

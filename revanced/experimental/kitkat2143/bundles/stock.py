@@ -23,7 +23,7 @@ EXPECTED = {
     "assets/m7a": m7a_compat.PATCHED,
     "AndroidManifest.xml": "69a5aa3051d9f573431fffeccea97ad8221b8a213554fe7790d34caf1c324536",
     READER: "1e48b69ea0116c284a6155f593ea11608413b8d7947f2ba2f7979f083776e37f",
-    VIEWER: "da23dfe76fbedb343dd45215b9d934455cc34e67b5b704713785aceb7658abc6",
+    VIEWER: "56fb9b6b454eacc0bea12165c6a7496888c60bd42710fce0f1a4b56e4278ac9a",
     SEARCH: "e903175eb42ab7167ae66330e9d88821b2adbf1c30f7a173a4c6a5b3765fbc2f",
     "assets/kitkat-androidx.dex": "2abb6b6ebdbbf964552dcb2cd54f0d0e8184e7d24c9ed45c5333cfab77319561",
     "classes2.dex": "0871ebba761062b4a4d244f59422b2c26b555f58b797bcd103aa54d346f8d640",
