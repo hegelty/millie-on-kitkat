@@ -13,9 +13,16 @@
 
 한 코어 ARMv7 API 19 AVD에서 같은 공개 파일의 앞 16MiB를 한 요청씩 받아 비교했다. 순서를 바꿔 세 번씩 측정했다. 계측판에서 응답 헤더 확인 후 저장과 진행 보고까지의 시간 중앙값은 4,729ms에서 4,083ms로 줄었다. 회차별 HttpsURLConnection 읽기 대비 처리량의 중앙값은 74.23%에서 88.12%로 바뀌었다. 세 회 중 한 회가 90% 이상이었다. 이 실험에는 도서 요청, DB 갱신과 서재 UI가 포함되지 않았다. 실제 도서 속도는 [다운로드 계측기](measure_download.py)로 별도 확인해야 한다.
 
+## 뷰어 종료와 재열기
+
+Android 4.4.2에서 같은 43장 책을 닫았다가 다시 열 때 정상 종료로 이미 제거한 WebView를 `EPubView.finalize()`가 한 번 더 파괴하려 했다. 두 번째 호출은 FinalizerDaemon에서 실행돼 `WebView.checkThread()` 예외가 발생했다.
+
+[종료 처리](wrapper/membership/EpubCleanup.java)는 일반적인 `closeEPub()` 호출은 그대로 두고 API 19에서 해당 뷰어의 정리 메서드만 처리한다. 메인 스레드에서 부모가 같은 자식 뷰를 여전히 보유하는지 확인한다. 이미 분리한 WebView에는 접근하지 않는다. 남은 자식이 있을 때는 종료된 화면으로 완료 알림이 가지 않도록 한 뒤 원래 정리 메서드를 호출한다. [Android의 UI 스레드 규칙](https://developer.android.com/guide/components/processes-and-threads#Threads)과 [WebView.destroy 사용 조건](https://developer.android.com/reference/android/webkit/WebView#destroy())을 따른다.
+
 ## 회귀 검사
 
 * [리소스](wrapper/ViewerResourcesTest.java)는 부모 우선순위, 서비스 열거, 한글 URL, 누락, 네 스레드의 동시 열기를 검사한다.
+* [뷰어 종료](wrapper/test_epub_cleanup.py)는 정리 요청 전후에 자식이 제거된 경우, 자식이 남아 있거나 교체된 경우, 중복 요청과 메인 큐 종료를 검사한다. `wrapper`에서 `python3 -B -m unittest test_epub_cleanup`으로 실행한다.
 * [전송](wrapper/KitKatTransportTest.java)은 루프백 판정과 압축 조건, 파일 클라이언트 정책을 검사한다. [리스너](wrapper/FileReadWindowTest.java)는 별도 호출의 격리, 타임아웃 순서, 취소와 종료 처리를 검사한다. 호스트에서는 OkHttp 4.12.0, Okio JVM 3.6.0, Kotlin 표준 라이브러리 1.9.10을 클래스 경로에 둔다. 빌드에 쓰는 compileonly/fileclient 선언은 APK와 시험 런타임에서 제외한다.
 * [마스크](wrapper/device-tests/FrameCheck.java)는 Android의 Canvas를 사용한다. 아래 명령은 Android 빌드 도구와 adb가 경로에 있고 ANDROID_JAR, ANDROID_SERIAL이 각각 플랫폼 JAR과 시험 기기를 가리킬 때 이 문서의 폴더에서 실행한다.
 

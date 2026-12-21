@@ -120,6 +120,7 @@ if [ "$#" -ge 8 ]; then
   if [[ $7 == --dexposed-viewer ]]; then sources+=("$src/membership/ViewerCompatProvider.java" "$src/membership/KitKatWidgets.java" "$src/membership/KitKatCalls.java" "$src/membership/ReaderKeyCompat.java"); fi
   if [[ $use_viewer == true ]]; then
     sources+=("$src/membership/KitKatDecorContent.java" "$src/membership/EpubLoadingView.java"
+              "$src/membership/EpubCleanup.java"
               "$src/membership/EpubPagePreview.java" "$src/membership/FrameOpacity.java"
               "$src/membership/EpubLayoutBatch.java" "$src/membership/EpubMapper.java"
               "$src/../../../runtime/ApkResourceInstaller.java" "$src/../../../runtime/EpubTouchCompat.java"
