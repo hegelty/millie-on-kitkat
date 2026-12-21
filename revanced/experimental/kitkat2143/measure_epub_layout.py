@@ -80,7 +80,7 @@ def result(entries, marker, pid, *, collect_gc=False):
     raise RuntimeError("Missing layout record")
 
 
-def measure(device, tap, timeout, *, collect_gc=False, pointer=None):
+def measure(device, tap, timeout, *, collect_gc=False, pointer=None, on_log=None):
     pid = process_id(device)
     if not pid:
         raise RuntimeError("App is not running")
@@ -104,10 +104,13 @@ def measure(device, tap, timeout, *, collect_gc=False, pointer=None):
             # whole command for both ADB and the dedicated X11 display.
             tap_command = time.monotonic() - start
             metrics = result(lines(proc.stdout, start + timeout), marker.encode(), pid, collect_gc=collect_gc)
+            received = time.monotonic()
+            if on_log is not None:
+                on_log(received)
             if pointer is not None:
                 metrics["cover"] = "pointer"
             metrics["tap_command_ms"] = round(tap_command * 1000)
-            metrics["tap_to_log_ms"] = round((time.monotonic() - start) * 1000)
+            metrics["tap_to_log_ms"] = round((received - start) * 1000)
         finally:
             proc.terminate()
     require_focus(device, "EPubViewActivity")

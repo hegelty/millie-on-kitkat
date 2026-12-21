@@ -78,10 +78,10 @@ class TurnTests(unittest.TestCase):
         device, tap = Mock(), [2, 3]
         with patch("measure_epub_turns.measure", return_value=dict(chapters=43)) as opening:
             self.assertEqual(open_from_shelf(device, tap, 43), dict(chapters=43))
-            opening.assert_called_once_with(device, tap, 180, collect_gc=True, pointer=None)
-            press = Mock()
-            open_from_shelf(device, tap, 43, pointer=press)
-            opening.assert_called_with(device, tap, 180, collect_gc=True, pointer=press)
+            opening.assert_called_once_with(device, tap, 180, collect_gc=True, pointer=None, on_log=None)
+            press, received = Mock(), Mock()
+            open_from_shelf(device, tap, 43, pointer=press, on_log=received)
+            opening.assert_called_with(device, tap, 180, collect_gc=True, pointer=press, on_log=received)
             with self.assertRaisesRegex(RuntimeError, "chapter count"):
                 open_from_shelf(device, tap, 42)
 
@@ -152,6 +152,12 @@ class TurnTests(unittest.TestCase):
         self.assertEqual(self.directions, [True, True, False, False])
         self.assertEqual([r["first_ms"] for r in self.reports], [250] * 4)
         self.assertEqual([r.get("return_pixels") for r in self.reports], [None, None, 0, 0])
+
+    def test_log_to_input_includes_validation_without_changing_turn_latency(self):
+        self.run_trip([20000, 60000, 20000, 0], continuous=True, layout_received=-.725)
+        self.assertEqual(self.reports[0]["layout_to_input_ms"], 725)
+        self.assertEqual(self.reports[0]["stable_ms"], 250)
+        self.assertTrue(all("layout_to_input_ms" not in row for row in self.reports[1:]))
 
     def test_continuous_waits_for_both_interval_and_stable_return(self):
         samples = [(.22, 20000), (.55, 20000), (1.1, 30000), (1.25, 30000), (1.4, 30000)]
