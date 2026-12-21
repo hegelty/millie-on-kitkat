@@ -2,6 +2,56 @@
 // at most the last requested chapter. No CFI strings or rectangles are cached.
 module.exports = function accelerateTurns(viewer, doc, active) {
   const {epubCfi, locations, spine} = viewer;
+  // The bundled reader walks a text node one UTF-16 unit at a time to
+  // locate the first and last visible characters. Reject a whole run only
+  // when every live fragment is outside the edge being tested. A text
+  // node can cross several columns and a bidi run need not be monotone.
+  function textEdge(key, reverse) {
+    const original = locations[key];
+    if (typeof original !== "function") return;
+    locations[key] = function (node) {
+      if (this !== locations || !node || node.nodeType !== 3 || node.length < 32 ||
+          node.ownerDocument !== doc || !active() || !viewer.layout.isPageMode ||
+          viewer.epubWindow !== doc.defaultView || !(window.innerWidth > 0)) {
+        return original.apply(this, arguments);
+      }
+      try {
+        const range = doc.createRange();
+        const limit = node.length, width = window.innerWidth;
+        let at = reverse ? limit : 0;
+        let count = 1;
+        while (at !== (reverse ? 0 : limit)) {
+          const start = reverse ? Math.max(0, at - count) : at;
+          const end = reverse ? at : Math.min(limit, at + count);
+          range.setStart(node, start);
+          range.setEnd(node, end);
+          if (end - start === 1) {
+            const box = range.getBoundingClientRect();
+            if ((box.width || box.height) && (reverse ? box.left < width : box.left >= 0)) return range;
+          } else {
+            const rects = range.getClientRects();
+            let outside = rects.length > 0;
+            for (let j = 0; outside && j < rects.length; j++) {
+              const box = rects[j];
+              outside = reverse ? box.left >= width : box.right < 0;
+            }
+            if (!outside) {
+              count >>>= 1;
+              continue;
+            }
+          }
+          at = reverse ? start : end;
+          count = Math.min(64, count * 2);
+        }
+      } catch (_) { /* Detached nodes and unsupported ranges use the reader. */ }
+      // In particular, the reader returns a specific final range on a miss.
+      return original.apply(this, arguments);
+    };
+  }
+  if (typeof kkBundled2143 !== "undefined" && kkBundled2143) {
+    textEdge("_getRangeInViewport", false);
+    textEdge("_getRangeInViewportFromEnd", true);
+  }
   // moveToPage writes scrollLeft synchronously, but the corresponding
   // scroll event may still be queued behind the previous CFI computation.
   // Bring the reader's own page counter up to date before a second step.
