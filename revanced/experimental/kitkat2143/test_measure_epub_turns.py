@@ -123,6 +123,14 @@ class TurnTests(unittest.TestCase):
             trip(2, Mock(), lambda: value, lambda a, b: abs(a - b), tap, self.reports.append,
                  **kwargs)
 
+    def test_damage_waits_do_not_replace_pixel_checks_or_elapsed_times(self):
+        wait = Mock()
+        self.run_trip([20000, 60000, 20000, 0], wait_for_paint=wait)
+        self.assertEqual([c.args[0] for c in wait.call_args_list], [0, .08, .08] * 4)
+        self.assertEqual([r["stable_ms"] for r in self.reports], [250] * 4)
+        with self.assertRaisesRegex(RuntimeError, "Return page differs"):
+            self.run_trip([20000, 60000, 30000, 0], wait_for_paint=wait)
+
     def test_reverse_order_and_input_to_first_frame(self):
         self.run_trip([20000, 60000, 20000, 0])
         self.assertEqual(self.directions, [True, True, False, False])
