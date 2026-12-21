@@ -169,7 +169,7 @@ test("skip a full chapter range when text before trailing whitespace proves the 
   assert.equal(items[1]._getTextWidth(viewer.layout), 1018);
 });
 
-function clock() {
+function clock(preview) {
   const timers = new Map();
   const install = require("node:vm").runInNewContext("(" + position.toString() + ")", {
     window: {},
@@ -178,7 +178,7 @@ function clock() {
   });
   const f = fixture();
   f.viewer.isSaved = true;
-  f.settle = install(f.viewer, {});
+  f.settle = install(f.viewer, {}, undefined, preview);
   f.step = () => {
     const fn = timers.get(1);
     timers.clear();
@@ -186,6 +186,23 @@ function clock() {
   };
   return f;
 }
+
+test("font correction defers until the preview restores the row, without consuming a retry", () => {
+  let painting = true, checks = 0;
+  const {viewer, step, settle} = clock(v => { v.kitkatPreview = {busy: () => painting}; });
+  settle(true);
+  viewer.getPage = () => { checks++; return 3; };
+  step();
+  assert.equal(viewer.scrollLeft(), 536);
+  assert.equal(checks, 0);
+  painting = false;
+  step();
+  assert.equal(viewer.scrollLeft(), 1072);
+  step();
+  step();
+  assert.equal(checks, 3);
+  assert.equal(viewer.kitkatRequestedLocation, undefined);
+});
 
 test("follow the requested character during cached pagination until a direct tap", () => {
   const {viewer, events, step, settle} = clock();

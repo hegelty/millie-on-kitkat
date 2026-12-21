@@ -4,6 +4,7 @@ const babel = require("@babel/core");
 const acorn = require("acorn");
 const crypto = require("node:crypto");
 const accelerateTurns = require("./epub-turn.cjs");
+const installPreview = require("./epub-preview.cjs");
 const position = require("./epub-position.cjs");
 const bindPagination = require("./epub-progress.cjs");
 const bookSerializer = require("./epub-book-json.cjs");
@@ -57,7 +58,7 @@ const sendProgress = 'window.native.didLoadToLocation(t,e)';
 for (const listener of [loadListener, progressListener, progressMethod, sendProgress]) {
   if (original.split(listener).length !== 2) throw new Error("Unexpected viewer listener");
 }
-const pagination = `(${bindPagination.toString()})(this, (${scheduleChapters.toString()})(this.viewer, ${savedSpine.toString()}, ${waitForImage.toString()}, ${warmFonts.toString()}, kitkatBridgeJSON.prepare, ${installStyleLoop.toString()}), (v, f) => (${position.toString()})(v, f, ${accelerateTurns.toString()}))`;
+const pagination = `(${bindPagination.toString()})(this, (${scheduleChapters.toString()})(this.viewer, ${savedSpine.toString()}, ${waitForImage.toString()}, ${warmFonts.toString()}, kitkatBridgeJSON.prepare, ${installStyleLoop.toString()}), (v, f) => (${position.toString()})(v, f, ${accelerateTurns.toString()}, typeof kkBundled2143 !== "undefined" && kkBundled2143 && ${installPreview.toString()}))`;
 const guarded = adaptBridge(original)
   .replace(current, "cfi:(this.viewer.kitkatOpeningCfi&&this.viewer.kitkatOpeningCfi())||this.viewer.locations.cfi,href:this.viewer.locations.href")
   .replace(request, '(this.viewer.kitkatRequestedLocation&&this.viewer.kitkatRequestedLocation(t)),')
