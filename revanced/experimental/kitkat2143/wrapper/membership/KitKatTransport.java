@@ -3,12 +3,61 @@ package me.hegelty.kitkatwrapper;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
+import android.os.Build;
 import android.os.Looper;
 import com.taobao.android.dexposed.DexposedBridge;
 import com.taobao.android.dexposed.XC_MethodHook;
 import com.taobao.android.dexposed.XC_MethodReplacement;
+import java.lang.reflect.Method;
+import java.util.Collections;
+import java.util.List;
 
 final class KitKatTransport {
+    // On a single KitKat core the HTTP/2 reader and the file writer wake
+    // each other for each block. Only the dedicated file client is eligible.
+    static void installFileClient(ClassLoader loader) throws ReflectiveOperationException {
+        if (Build.VERSION.SDK_INT != 19) return;
+        Class<?> module = loader.loadClass("kr.co.millie.eink.core.network.di.ApiModule");
+        Method factory = module.getDeclaredMethod("provideFileDownloadOkHttpClient");
+        Class<?> client = loader.loadClass("okhttp3.OkHttpClient");
+        if (factory.getReturnType() != client) throw new NoSuchMethodException(factory.getName());
+        Class<?> protocol = loader.loadClass("okhttp3.Protocol");
+        Object http1 = protocol.getField("HTTP_1_1").get(null);
+        Object http2 = protocol.getField("HTTP_2").get(null);
+        DexposedBridge.hookMethod(factory, new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                if (param.hasThrowable()) return;
+                Object original = param.getResult();
+                if (original == null || original.getClass() != client) return;
+                try {
+                    Object adjusted = fileClient(original, http1, http2);
+                    if (adjusted != original) {
+                        param.setResult(adjusted);
+                        android.util.Log.i("MillieNetwork", "KitKat file client HTTP/1.1");
+                    }
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                    // Keep the original client and all its policies.
+                }
+            }
+        });
+    }
+
+    static Object fileClient(Object original, Object http1, Object http2)
+            throws ReflectiveOperationException {
+        Class<?> client = original.getClass();
+        Method protocols = client.getMethod("protocols");
+        Object current = protocols.invoke(original);
+        if (!(current instanceof List)) return original;
+        List<?> offered = (List<?>) current;
+        if (offered.size() != 2 || offered.get(0) != http2 || offered.get(1) != http1) return original;
+        Object builder = client.getMethod("newBuilder").invoke(original);
+        Class<?> type = builder.getClass();
+        List<?> single = Collections.singletonList(http1);
+        type.getMethod("protocols", List.class).invoke(builder, single);
+        Object updated = type.getMethod("build").invoke(builder);
+        return client.isInstance(updated) && single.equals(protocols.invoke(updated)) ? updated : original;
+    }
+
     static void installServerLooper(ClassLoader loader) throws ReflectiveOperationException {
         Class<?> worker = loader.loadClass("kr.co.millie.core.utils.nanohttp.NanoHTTPD$ClientHandler");
         // Each connection has a dedicated Thread. Handler() needs a queue even
