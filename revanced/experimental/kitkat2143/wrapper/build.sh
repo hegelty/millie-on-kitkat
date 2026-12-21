@@ -176,7 +176,7 @@ if [ "$#" -ge 8 ]; then
           java -cp "$work/host:$hook/classes" me.hegelty.kitkatwrapper.PrecompileViewer \
             "$hook/eink_epubjs.js" "$hook/app_eink.js"
           node -e 'require("acorn").parse(require("fs").readFileSync(process.argv[1], "utf8"), {ecmaVersion: 5})' "$hook/app_eink.js"
-          additions+=("--epub-marker" "$hook/eink_epubjs.js")
+          additions+=("--epub-marker" "$hook/eink_epubjs.js" --kitkat-search)
         fi
         additions+=("--epub-js" "$hook/app_eink.js")
       fi

@@ -11,13 +11,17 @@ sqlcipher = None
 resources = {}
 viewer_script = None
 viewer_marker = None
+kitkat_search = False
 native_entries = []
 asset_entries = []
 plain = []
 index = 0
 while index < len(args):
     flag = args[index]
-    if flag in ("--native", "--asset", "--sqlcipher", "--epub-drawables", "--epub-js", "--epub-marker", "--login-layout"):
+    if flag == "--kitkat-search":
+        kitkat_search = True
+        index += 1
+    elif flag in ("--native", "--asset", "--sqlcipher", "--epub-drawables", "--epub-js", "--epub-marker", "--login-layout"):
         path = Path(args[index + 1])
         if flag == "--native":
             native_entries.append((path.name, path))
@@ -72,6 +76,11 @@ with ZipFile(source) as src, ZipFile(dest, "w") as out:
     for name in resources:
         if hashlib.sha256(src.read(name)).hexdigest() != expected[name]:
             raise ValueError(f"Unexpected layout or drawable resource: {name}")
+    if kitkat_search:
+        from search_compat import ASSET_PATH, patch_search_asset
+        if src.namelist().count(ASSET_PATH) != 1:
+            raise ValueError("Expected exactly one legacy search bundle")
+        resources[ASSET_PATH] = patch_search_asset(src.read(ASSET_PATH))
     for entry in src.infolist():
         if signature.fullmatch(entry.filename):
             continue

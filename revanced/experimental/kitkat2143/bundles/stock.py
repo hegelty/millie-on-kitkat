@@ -14,15 +14,17 @@ TITLE = "Millie KitKat reader experiment"
 STEM = "millie-eink-2.14.3-reader-experiment"
 READER = "assets/epubViewer/dist/eink_epubjs.js"
 VIEWER = "assets/epubViewer/dist/app_eink.js"
+SEARCH = "assets/searchPage/live/assets/index-legacy.js"
 ENTRY_LIMIT = 1024 * 1024
 LOGIN = "res/1b.xml"
-DELTAS = {"AndroidManifest.xml": "manifest", LOGIN: "login", READER: "reader", VIEWER: "viewer"}
+DELTAS = {"AndroidManifest.xml": "manifest", LOGIN: "login", READER: "reader", VIEWER: "viewer", SEARCH: "search"}
 EXPECTED = {
     LOGIN: "1c0a494932eb5ff80c4afc7a6e1e23d0f046d9ffdda0e52196249a643ef79633",
     "assets/m7a": m7a_compat.PATCHED,
     "AndroidManifest.xml": "69a5aa3051d9f573431fffeccea97ad8221b8a213554fe7790d34caf1c324536",
     READER: "1e48b69ea0116c284a6155f593ea11608413b8d7947f2ba2f7979f083776e37f",
     VIEWER: "bc151567a41e3f1e94dc3184e2cf0e26baf601fa864638c8cee8c5cf4ed548d5",
+    SEARCH: "c49365c9d35863a3f5829c32920ed1be842cde414ef4a3f47f1b72172f626915",
     "assets/kitkat-androidx.dex": "2abb6b6ebdbbf964552dcb2cd54f0d0e8184e7d24c9ed45c5333cfab77319561",
     "classes2.dex": "5f661250a3e7c09c0627e477bbd0a564593681d451fcf857a16d1a43b5146c9b",
     "lib/armeabi-v7a/libconscrypt_jni.so": "ea54515c67cd123fd33d398c036849de9a57e0c148052348e828aed6381d72d0",

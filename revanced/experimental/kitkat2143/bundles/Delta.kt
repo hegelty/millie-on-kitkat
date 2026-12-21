@@ -10,6 +10,7 @@ import java.util.zip.GZIPInputStream
 internal object Delta {
     private const val READER = "assets/epubViewer/dist/eink_epubjs.js"
     private const val VIEWER = "assets/epubViewer/dist/app_eink.js"
+    private const val SEARCH = "assets/searchPage/live/assets/index-legacy.js"
     private const val ENTRY_LIMIT = 1024 * 1024
 
     private fun hash(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data)
@@ -34,6 +35,7 @@ internal object Delta {
             "Unexpected EPUB script sizes"
         }
         return mapOf(
+            SEARCH to apply(read(SEARCH), "search"),
             READER to apply(reader, "reader"),
             VIEWER to apply(reader + viewer, "viewer"),
         )
