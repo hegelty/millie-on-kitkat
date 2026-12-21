@@ -24,6 +24,10 @@ sys.stdout.buffer.write(out)
     cwd: __dirname, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8',
     timeout: 5000, killSignal: 'SIGKILL'
   });
+  const [, relative] = patched.match(/font-family:KitKatHangul;src:url\(([^)]+)\)/);
+  const font = new URL(relative, 'file:///android_asset/searchPage/live/index.html');
+  assert.equal(font.pathname, '/android_asset/fonts/notokr-regular.ttf');
+  assert.ok(patched.includes('Malgun Gothic,KitKatHangul,sans-serif'));
   await t.test('original', t => exercise(readFileSync(asset, 'utf8'), false, t));
   await t.test('patched', t => exercise(patched, true, t));
 });

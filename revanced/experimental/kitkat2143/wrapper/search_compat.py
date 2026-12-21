@@ -7,7 +7,7 @@ from pathlib import Path
 
 ASSET_PATH = "assets/searchPage/live/assets/index-legacy.js"
 SOURCE_SHA256 = "62c747593c8e672dfa51664917319ccc8438bf419909b3252143999ac8457fda"
-PATCHED_SHA256 = "c49365c9d35863a3f5829c32920ed1be842cde414ef4a3f47f1b72172f626915"
+PATCHED_SHA256 = "e903175eb42ab7167ae66330e9d88821b2adbf1c30f7a173a4c6a5b3765fbc2f"
 
 # A fresh object distinguishes even two identical requests. Keep it off Vue's
 # serialized $data. Without the thumbnail wipe we can commit in one turn,
@@ -36,6 +36,14 @@ def patch_search_asset(source: bytes) -> bytes:
     begin = source.index(start)
     result = source[:begin] + _SET_DATA + source[source.index(end, begin):]
     for old, new in (
+        # KitKat's WebView does not inherit the native TextView Hangul fallback.
+        # The page and the bundled font are in the same Android assets tree.
+        (b'body{min-width:320px;line-height:1;',
+         b'@font-face{font-family:KitKatHangul;src:url(../../fonts/notokr-regular.ttf)}'
+         b'body{min-width:320px;line-height:1;'),
+        (b'Malgun Gothic,sans-serif', b'Malgun Gothic,KitKatHangul,sans-serif'),
+        (b'font-family:SpoqaHanSansNeoNovel!important',
+         b'font-family:SpoqaHanSansNeoNovel,KitKatHangul!important'),
         (b'n.n=1,e.setData();', b'n.n=1,e.setData(!0);'),  # sort
         (b't.setData();case 1:t.isSearchState=!0,t.currentPage=1',
          b't.setData(!0);case 1:if(!e.v||e.v!==t._kkSearch)return e.a(2);t.isSearchState=!0'),
