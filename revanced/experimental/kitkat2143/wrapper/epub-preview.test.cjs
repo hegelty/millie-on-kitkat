@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const installPreview = require("./epub-preview.cjs");
 
 function fixture(measured = true, install = installPreview) {
-  const events = {}, nodes = [], selection = {isCollapsed: true};
+  const events = {}, nodes = [], observed = new Set(), selection = {isCollapsed: true};
   const style = {
     setProperty(key, value) { this[key] = value; },
     removeProperty(key) { delete this[key]; }
@@ -24,20 +24,122 @@ function fixture(measured = true, install = installPreview) {
       getSelection: () => selection,
       MutationObserver: class {
         constructor(callback) { this.notify = callback; }
-        observe(target) { assert.equal(target, contents); events.mutation = this.notify; }
-        disconnect() { delete events.mutation; }
+        observe(target) { observed.add(target); events.mutation = this.notify; }
+        disconnect() { observed.clear(); delete events.mutation; }
       }
     },
     on(key, listener) { events[key] = listener; }
   };
   install(viewer, () => !viewer.isDestroy && viewer.layout.width === 500, measured);
   function restored() {
+    assert.equal(observed.size, 0);
     assert.equal(style.left, undefined);
     assert.equal(style.position, undefined);
     assert.equal(events.mutation, undefined);
   }
-  return {viewer, item, style, nodes, selection, events, restored, preview: viewer.kitkatPreview};
+  return {viewer, item, style, nodes, selection, events, observed, restored, preview: viewer.kitkatPreview};
 }
+
+function boundary(delta = 1) {
+  const f = fixture();
+  const {item, viewer} = f;
+  const nodes = [];
+  const other = {load: true, DOM: {contents: {querySelectorAll: () => nodes}, html: {}}};
+  viewer.layout.height = 800;
+  viewer.spine.items = delta === 1 ? [item, other] : [other, item];
+  viewer.locations.index = delta === 1 ? 0 : 1;
+  for (const chapter of viewer.spine.items) {
+    chapter.isVisible = true;
+    chapter.width = chapter === item ? 500 : 1000;
+    chapter.DOM.contents.parentNode = chapter.DOM.body = {style: {}};
+    Object.assign(chapter.DOM.html, {
+      parentNode: viewer.DOM.viewport, classList: {contains: key => key === "visible"},
+      offsetLeft: chapter === item ? 1500 : delta === 1 ? 2000 : 500,
+      offsetWidth: chapter.width, offsetTop: 0, offsetHeight: 800
+    });
+  }
+  return {...f, other, otherNodes: nodes};
+}
+
+test("only adjacent measured chapters can be captured for a confirmed native turn", () => {
+  for (const delta of [1, -1]) {
+    const {viewer, item, other, observed, preview, restored, style} = boundary(delta);
+    const original = {...viewer.locations};
+    assert.equal(preview.begin(delta), 2);
+    assert.equal(style.left, -500 * delta + "px");
+    assert.deepEqual(observed, new Set([item.DOM.contents, other.DOM.contents]));
+    assert.equal(preview.finish(), 4);
+    assert.deepEqual(viewer.locations, original);
+    restored();
+  }
+});
+
+test("a changed chapter, a gap, clipping or a mutation invalidates both sides of a capture", () => {
+  for (const delta of [1, -1]) {
+    for (const change of [
+      f => f.item.isVisible = false,
+      f => f.other.DOM.body.style.display = "none",
+      f => f.other.DOM.contents.parentNode = null,
+      f => f.other.DOM.html.offsetLeft++,
+      f => f.other.DOM.html.offsetTop++,
+      f => f.other.DOM.html.offsetHeight--,
+      f => f.other.DOM.html.offsetWidth--,
+      f => f.other.DOM.html.classList.contains = () => false,
+      f => f.other.DOM.html.parentNode = null,
+      f => f.other.load = false
+    ]) {
+      const f = boundary(delta);
+      assert.equal(f.preview.begin(delta), 2);
+      change(f);
+      assert.equal(f.preview.finish(), 0);
+      assert.equal(f.preview.begin(delta), 0);
+      f.restored();
+    }
+    const f = boundary(delta);
+    assert.equal(f.preview.begin(delta), 2);
+    f.events.mutation();
+    assert.equal(f.preview.finish(), 0);
+    f.restored();
+    assert.equal(f.preview.begin(delta), 2);
+    f.item.DOM.html.offsetLeft++;
+    assert.equal(f.preview.finish(), 0);
+    assert.equal(f.preview.begin(delta), false);
+    f.restored();
+  }
+});
+
+test("an illustrated chapter can finish a slow paint but still has a bounded fallback", t => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const f = boundary();
+  assert.equal(f.preview.begin(1), 2);
+  t.mock.timers.tick(420);
+  assert.equal(f.preview.finish(), 4);
+  f.restored();
+  assert.equal(f.preview.begin(1), 2);
+  t.mock.timers.tick(651);
+  assert.equal(f.preview.finish(), 0);
+  f.restored();
+});
+
+test("an image may only cross a boundary after load and with native confirmation", () => {
+  for (const key of ["nodes", "otherNodes"]) {
+    for (const delta of [1, -1]) {
+      const f = boundary(delta);
+      const x = key === "nodes" ? 0 : delta * 500;
+      const image = {nodeName: "IMG", complete: true, naturalWidth: 400, hasAttribute: () => false,
+        getBoundingClientRect: () => ({left: x, right: x + 500})};
+      f[key].push(image);
+      assert.equal(f.preview.begin(delta), 2);
+      assert.equal(f.preview.finish(), 4);
+      for (const change of [{nodeName: "A"}, {complete: false}, {naturalWidth: 0},
+        ...["onclick", "role", "ismap", "usemap"].map(key => ({hasAttribute: name => name === key}))]) {
+        f[key][0] = {...image, ...change};
+        assert.equal(f.preview.begin(delta), false);
+        f.restored();
+      }
+    }
+  }
+});
 
 test("only a verified saved row enables a downloaded reader, while the bundled reader still works", () => {
   for (const bundled of [false, true]) {
@@ -150,7 +252,7 @@ test("a scroll keeps the real column in place until both CFIs have been measured
   restored();
   assert.equal(preview.finish(), 0);
   for (const delta of [1, -1]) {
-    assert.equal(preview.begin(delta), 0);
+    assert.equal(preview.begin(delta), -1);
     assert.equal(preview.busy(), false);
     restored();
   }

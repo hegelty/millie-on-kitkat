@@ -170,13 +170,14 @@ test("skip a full chapter range when text before trailing whitespace proves the 
 });
 
 function clock(preview, finish = {}) {
-  const timers = new Map();
+  const timers = new Map(), delays = [];
   const install = require("node:vm").runInNewContext("(" + position.toString() + ")", {
     window: {},
-    setTimeout(f) { timers.set(1, f); return 1; },
+    setTimeout(f, delay) { delays.push(delay); timers.set(1, f); return 1; },
     clearTimeout(id) { timers.delete(id); }
   });
   const f = fixture();
+  f.delays = delays;
   f.viewer.isSaved = true;
   f.settle = install(f.viewer, finish, undefined, preview);
   f.step = () => {
@@ -186,6 +187,28 @@ function clock(preview, finish = {}) {
   };
   return f;
 }
+
+test("only a measured single-column first chapter defers the first repeat scan", () => {
+  for (const mode of ["single", "long", "other", "unmeasured", "unresolved"]) {
+    const {viewer, items, settle, step, delays} = clock(null, {measuredRow: mode !== "unmeasured"});
+    let checks = 0;
+    if (mode !== "other") viewer.epubCfi.parse = () => ({chapterIndex: 0});
+    viewer.getPage = () => {
+      checks++;
+      return mode === "other" ? 2 : mode === "unresolved" ? 0 : 1;
+    };
+    if (mode === "long") items[0].DOM.contents.end = 950;
+    if (mode === "unresolved") viewer.scrollTo(0);
+    settle(true);
+    assert.equal(checks, 1);
+    step();
+    step();
+    step();
+    assert.equal(checks, 4);
+    assert.deepEqual(delays, mode === "single" ? [1000, 1000, 3000] : [500, 1500, 3000]);
+    assert.equal(viewer.kitkatRequestedLocation, undefined);
+  }
+});
 
 test("preview receives the final saved row result after alignment, never on failed loads", () => {
   for (const measured of [true, false, undefined]) {

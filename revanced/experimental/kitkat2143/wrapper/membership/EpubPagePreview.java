@@ -29,6 +29,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
     private final boolean opaque;
     private Bitmap page, previous, next, cover;
     private boolean hasNext, hasPrevious, drawing, preparing;
+    private boolean confirmNext, confirmPrevious;
     private volatile boolean stopped;
     private int generation, pressed, pageNumber;
     private float downX, downY;
@@ -235,16 +236,29 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         web.postDelayed(() -> {
             if (preparing && valid(id)) stop();
         }, id == 0 ? 3200 : 950);
+        shift(delta, id, true);
+    }
+
+    private void shift(int delta, int id, boolean retry) {
         web.evaluateJavascript(PREVIEW + "begin(" + delta + ")", result -> {
             if (!valid(id)) return;
-            // Never move the paint offset during a pending scroll CFI scan.
-            // A busy reader can still use the preceding page on reversal.
-            if ("0".equals(result)) {
+            // Allow one more frame request if the CFI scan is still busy.
+            // Keep the original timeout and let input invalidate both calls.
+            if (retry && "-1".equals(result)) {
+                web.postDelayed(() -> {
+                    if (preparing && valid(id)) shift(delta, id, false);
+                }, 100);
+                return;
+            }
+            if ("0".equals(result) || "-1".equals(result)) {
                 preparing = false;
                 reveal();
                 return;
             }
-            if (!"true".equals(result)) { stop(); return; }
+            boolean confirm = "2".equals(result);
+            if (!confirm && !"true".equals(result)) { stop(); return; }
+            // Crossing a chapter can require rasterizing an illustration.
+            // Give the compositor another frame before sampling that buffer.
             web.postDelayed(() -> {
                 if (!valid(id)) return;
                 Bitmap target = delta == 1 ? next : previous;
@@ -270,14 +284,19 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
                     }
                     pageNumber = number;
                     // The JS acknowledgement has already restored the DOM.
-                    // Keep masking the last compositor frame, but a touch may
-                    // use the verified image immediately, in either direction.
+                    // A chapter boundary can include a tappable image. Wait
+                    // for the actual app command in both directions there.
                     preparing = false;
-                    if (delta == 1) hasNext = true;
-                    else hasPrevious = true;
+                    if (delta == 1) {
+                        hasNext = true;
+                        confirmNext = confirm;
+                    } else {
+                        hasPrevious = true;
+                        confirmPrevious = confirm;
+                    }
                     unmaskWhenRestored(id);
                 });
-            }, 70);
+            }, confirm ? 135 : 70);
         });
     }
 
@@ -313,7 +332,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
                 preparing = false;
                 web.evaluateJavascript(FINISH, null);
             }
-            if (delta == 1 ? hasNext : hasPrevious) {
+            if (delta == 1 ? hasNext && !confirmNext : hasPrevious && !confirmPrevious) {
                 cover = delta == 1 ? next : previous;
                 web.invalidate();
             } else if (cover != page) reveal();
@@ -326,9 +345,10 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
             int id = ++generation;
             // Only wait longer when nothing has been predicted. A real
             // menu, selection or cancelled gesture must never be hidden.
-            boolean unpainted = id == 2 && !hasNext && !hasPrevious;
+            boolean unpainted = cover == null || cover == page;
             if (unpainted) unmaskWhenRestored(id);
-            web.postDelayed(() -> { if (valid(id)) stop(); }, unpainted ? 4500 : 350);
+            long wait = unpainted ? (id == 2 ? 4500 : 950) : 350;
+            web.postDelayed(() -> { if (valid(id)) stop(); }, wait);
         }
     }
 
@@ -342,6 +362,10 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         if (pressed != delta || !visible()) { stop(); return; }
         pressed = 0;
         int id = ++generation;
+        if (delta == 1 ? hasNext && confirmNext : hasPrevious && confirmPrevious) {
+            cover = delta == 1 ? next : previous;
+            web.invalidate();
+        }
         if (cover == null || cover == page) {
             // A quick repeat outran rendering. The restore was submitted
             // before the down event. A matching navigation can now paint
@@ -360,11 +384,13 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
             previous = old;
             hasNext = false;
             hasPrevious = true;
+            confirmPrevious = confirmNext;
         } else {
             previous = next;
             next = old;
             hasNext = true;
             hasPrevious = false;
+            confirmNext = confirmPrevious;
         }
         // Keep the confirmed page in the software buffer while the
         // reader measures the real scroll. Avoid a redundant full-screen
