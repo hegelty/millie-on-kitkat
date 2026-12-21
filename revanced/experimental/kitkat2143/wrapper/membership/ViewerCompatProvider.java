@@ -51,6 +51,7 @@ public final class ViewerCompatProvider extends UiCompatProvider {
         installed |= installIfPresent("EPUB touch", () -> KitKatDecorContent.installTouch(lookup));
         installed |= installIfPresent("EPUB model mapper", () -> EpubMapper.install(lookup, context));
         installed |= installIfPresent("KitKat default transport", () -> KitKatTransport.install(lookup));
+        installed |= installIfPresent("KitKat file client", () -> KitKatTransport.installFileClient(lookup));
         installed |= installIfPresent("KitKat server worker looper", () -> KitKatTransport.installServerLooper(lookup));
         installed |= installIfPresent("Room tracker", () -> RoomCompatProvider.installTracker(lookup));
         installed |= installIfPresent("Glide resource loader", () -> KitKatGlideResources.install(lookup));
