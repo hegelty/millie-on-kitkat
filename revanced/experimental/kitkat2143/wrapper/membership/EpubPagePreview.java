@@ -355,7 +355,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
     private void turn(int delta) {
         if (page == null) {
             openingInput = null;
-            resumeAfter = SystemClock.uptimeMillis() + 560;
+            resumeAfter = SystemClock.uptimeMillis() + 320;
             begin();
             return;
         }
