@@ -2,8 +2,10 @@
 // become visible. Ask the same document's text engine to measure a constant
 // sample while the remaining chapters are loading. Do not insert DOM text.
 module.exports = function warmFonts(viewer, doc, opening) {
-  if (!viewer.url || viewer.options.fontFamily || !doc || !doc.body || !doc.styleSheets) return;
+  if (!viewer.url || viewer.options.fontFamily || !doc || !doc.body) return;
   try {
+    const sheets = doc.styleSheets;
+    if (!sheets) return;
     const base = doc.createElement("a");
     const link = doc.createElement("a");
     base.href = viewer.url.baseURL;
@@ -13,13 +15,15 @@ module.exports = function warmFonts(viewer, doc, opening) {
     function key(name) {
       return name.trim().replace(/^["']|["']$/g, "").toLowerCase();
     }
-    for (let i = 0; i < doc.styleSheets.length; i++) {
-      const rules = doc.styleSheets[i].rules;
+    // This synchronous scan never edits the live CSSOM collections.
+    // Read each length once and discard it before the next scan.
+    for (let i = 0, count = sheets.length; i < count; i++) {
+      const rules = sheets[i].rules;
       if (!rules) continue;
-      for (let j = 0; j < rules.length; j++) {
+      for (let j = 0, size = rules.length; j < size; j++) {
         const rule = rules[j], style = rule.style;
-        if (!style || !style.fontFamily) continue;
-        const family = style.fontFamily;
+        const family = style && style.fontFamily;
+        if (!family) continue;
         if (rule.type === 1 && rule.selectorText) {
           used.add(key(family.split(",")[0]));
         } else if (rule.type === 5) {
