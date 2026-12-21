@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import statistics
 import subprocess
 import time
 
@@ -41,6 +42,35 @@ def settle(before, samples, difference, *, sparse=False, continuous=False):
     raise RuntimeError("No stable page change. Check position before continuing.")
 
 
+def latency_summary(trips):
+    """Pool complete trips, keeping one opening press per book out of the tail."""
+    first, subsequent, elapsed = [], [], []
+    for layout, rows in trips:
+        if len(rows) < 2 or len(rows) % 2:
+            raise ValueError("Expected an outward and a return trip")
+        if any(row["stable_ms"] is None or row.get("return_pixels", 0) > 100 for row in rows):
+            raise ValueError("Unverified page change")
+        if layout is not None:
+            elapsed.append(layout["tap_to_log_ms"])
+        first.append(rows[0]["stable_ms"])
+        subsequent.extend(row["stable_ms"] for row in rows[1:])
+    if not first:
+        raise ValueError("Expected at least one trip")
+    # Nearest rank. Below 100 samples this reports the actual maximum.
+    subsequent.sort()
+    p99 = subsequent[(99 * len(subsequent) - 1) // 100]
+    p50 = statistics.median(subsequent)
+    overall = statistics.median(first + subsequent)
+    result = dict(openings=len(first), first_max_ms=max(first),
+                  subsequent_samples=len(subsequent), subsequent_p99_ms=p99,
+                  subsequent_p50_ms=p50, overall_p50_ms=overall)
+    if len(elapsed) == len(first):
+        result.update(layout_max_ms=max(elapsed),
+                      latency_target_met=max(elapsed) <= 12000 and max(first) <= 400 and
+                      p99 <= 400 and p50 <= 100 and overall <= 100)
+    return result
+
+
 def turn_summary(rows, *, layout=None, exclude_first=False):
     """Summarize a completed trip using the same stability threshold in both directions."""
     # A larger diagnostic return limit lets us finish inspecting the trip,
@@ -67,6 +97,7 @@ def turn_summary(rows, *, layout=None, exclude_first=False):
                    mean_within_500_ms=mean <= 500)
     if exclude_first:
         summary["excluded_first_ms"] = first
+    summary.update(latency_summary([(layout, rows)]))
     if layout is not None:
         elapsed = layout["tap_to_log_ms"]
         summary.update(tap_to_log_ms=elapsed, shelf_within_30_s=elapsed <= 30000,
@@ -152,7 +183,7 @@ def main():
     parser.add_argument("--expected-chapters", type=int,
                         help="Stop before turning pages if the shelf tap opens a different chapter count.")
     parser.add_argument("--summary", action="store_true",
-                        help="Append tap-to-stable averages and counts within 250 and 500 ms "
+                        help="Append first press, P50, subsequent P99, averages and threshold counts "
                              "as a JSONL summary after a complete trip. "
                              "Sparse changes or returns differing by over 100 pixels invalidate it.")
     parser.add_argument("--exclude-first", action="store_true",
