@@ -252,9 +252,15 @@ module.exports = function position(viewer, finish, accelerateTurns, installPrevi
       align();
       openingLeft = viewer.scrollLeft();
       if (++tries === 3) stop();
-      else timer = setTimeout(retry, 1500 * tries);
+      else timer = setTimeout(retry, single && tries === 1 ? 1000 : 1500 * tries);
     }
-    timer = setTimeout(retry, 500);
+    // A verified one-column opener has no preceding chapters whose late
+    // fonts can shift its origin. Give the reader's initial input callbacks
+    // priority over the first *repeat* scan. Keep the full initial align
+    // and all three retries, including the usual second and last deadlines.
+    const single = finish && finish.measuredRow === true && anchor && anchor.index === 0 &&
+      openingLeft === 0 && items[0].width === width;
+    timer = setTimeout(retry, single ? 1000 : 500);
   }
   return complete;
 };

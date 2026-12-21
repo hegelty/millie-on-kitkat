@@ -29,6 +29,16 @@ one stream. Count body bytes and elapsed ms from first to last body byte in
 separate trials before and after the app run. The 90% checks use the median
 of those rates and stay null without a reference. This measures performance
 relative to that endpoint. MBps is decimal MB/s (1 MB = 10**6 bytes).
+
+--budget adds the maximum whole milliseconds allowed at 90% of the reference
+and the minimum savings needed for each interval. The bulk-only figure shows
+how much faster reception would still have to be if the entire storage tail
+vanished. Do not add the savings for overlapping intervals.
+
+Use --expected-bytes to check the final stored delta against an independently
+known size for each run, in input order. Add --require-ready
+to reject a quiet or crashed run without observed download availability, even
+when the last size was correct. Either check rejects the entire batch on error.
 """
 import argparse
 from contextlib import nullcontext
@@ -42,6 +52,7 @@ FIELDS = ["touch_relative_ms", "rx_bytes_delta", "stored_bytes_delta",
           "directory_changed", "realm_changed"]
 BULK_BYTES = 8192
 QUIET_MS = 1000
+TARGET_PERCENT = 90
 # Accept old numeric summaries for replay. Recompute everything from samples,
 # including rates whose old percentages used the app's own UID as denominator.
 LEGACY = {
@@ -110,7 +121,21 @@ def _throughput(size, ms, reference):
     percent = 100 * rate / reference if reference is not None else None
     return dict(ms=ms, MBps=float(rate),
                 percent_of_reference=float(percent) if percent is not None else None,
-                at_least_90_percent=percent >= 90 if percent is not None else None)
+                at_least_90_percent=percent >= TARGET_PERCENT if percent is not None else None)
+
+
+def _budget(run, reference):
+    # Round the deadline down with exact arithmetic. Even a fraction of a
+    # millisecond over budget requires a full tick on this sampler's clock.
+    deadline = run["stored_bytes"] * 100 // (1000 * TARGET_PERCENT * reference)
+    ready = run["tap_to_ready"]
+    return dict(
+        max_duration_ms=deadline,
+        active_saving_ms=max(0, run["active"]["ms"] - deadline),
+        end_to_end_saving_ms=max(0, run["end_to_end"]["ms"] - deadline),
+        tap_to_ready_saving_ms=max(0, ready["ms"] - deadline) if ready is not None else None,
+        bulk_saving_even_without_tail_ms=max(0, run["bulk_ms"] - deadline),
+    )
 
 
 def _measure(run, bulk_bytes, reference):
@@ -159,7 +184,8 @@ def _measure(run, bulk_bytes, reference):
     )
 
 
-def summarize(transfers, references=(), *, bulk_bytes=BULK_BYTES):
+def summarize(transfers, references=(), *, bulk_bytes=BULK_BYTES, budget=False,
+              expected_bytes=None, require_ready=False):
     """Compare one batch to independent (body bytes, elapsed ms) observations."""
     if type(bulk_bytes) is not int or bulk_bytes <= 0:
         raise MeasurementError("Expected a positive bulk byte threshold")
@@ -182,8 +208,21 @@ def summarize(transfers, references=(), *, bulk_bytes=BULK_BYTES):
     if median is not None:
         reference = dict(measurements=measurements, median_MBps=float(median),
                          min_MBps=float(min(rates)), max_MBps=float(max(rates)))
-    return dict(bulk_bytes=bulk_bytes, reference=reference,
-                runs=[_measure(run, bulk_bytes, median) for run in transfers])
+    if budget and median is None:
+        raise MeasurementError("A time budget requires an independent reference")
+    runs = [_measure(run, bulk_bytes, median) for run in transfers]
+    if require_ready and any(run["tap_to_ready"] is None for run in runs):
+        raise MeasurementError("Missing observed download availability")
+    if expected_bytes is not None:
+        if (not isinstance(expected_bytes, (list, tuple)) or len(expected_bytes) != len(runs)
+                or any(type(n) is not int or n <= 0 for n in expected_bytes)):
+            raise MeasurementError("Expected one positive stored byte count per transfer")
+        if any(run["stored_bytes"] != n for run, n in zip(runs, expected_bytes)):
+            raise MeasurementError("Stored bytes differ from the expected transfer size")
+    if budget:
+        for run in runs:
+            run["budget_90_percent"] = _budget(run, median)
+    return dict(bulk_bytes=bulk_bytes, reference=reference, runs=runs)
 
 
 def _unique_keys(pairs):
@@ -208,6 +247,12 @@ def main(argv=None):
                         metavar=("BYTES", "MS"), help="Independent measured transfer, repeatable")
     parser.add_argument("--bulk-bytes", type=int, default=BULK_BYTES,
                         help=f"Minimum RX delta for a bulk boundary (default {BULK_BYTES})")
+    parser.add_argument("--budget", action="store_true",
+                        help="Report time needed to reach 90%% (requires --reference)")
+    parser.add_argument("--expected-bytes", type=int, action="append", metavar="BYTES",
+                        help="Require this stored byte count, once per transfer in order")
+    parser.add_argument("--require-ready", action="store_true",
+                        help="Require observed download availability for every transfer")
     args = parser.parse_args(argv)
     try:
         source = nullcontext(sys.stdin) if args.input == "-" else open(args.input, encoding="utf-8")
@@ -216,7 +261,9 @@ def main(argv=None):
                 transfers = counter_run(stream)
             else:
                 transfers = json.load(stream, object_pairs_hook=_unique_keys)
-        report = summarize(transfers, args.reference, bulk_bytes=args.bulk_bytes)
+        report = summarize(transfers, args.reference, bulk_bytes=args.bulk_bytes,
+                           budget=args.budget, expected_bytes=args.expected_bytes,
+                           require_ready=args.require_ready)
         print(json.dumps(report, indent=2, allow_nan=False))
     except MeasurementError as error:
         parser.exit(2, f"{error}\n")
