@@ -18,12 +18,13 @@ import java.util.Locale;
 
 /** Restore the API checks removed from Core in the API 24 build. */
 final class KitKatWidgets {
-    static void install(Context context, ClassLoader loader) throws ReflectiveOperationException {
+    static void install(Context context, ClassLoader loader, KitKatAdapters adapters)
+            throws ReflectiveOperationException {
         String[][] groups = Core19.METHODS;
         String[] names = new String[groups.length + 1];
         for (int i = 0; i < groups.length; i++) names[i] = "androidx.core." + groups[i][0] + "KitKat";
         names[groups.length] = "androidx.core.content.ContextKitKat$LegacyServiceMapHolder";
-        UiCompatProvider.loadAdapters(context, loader, names);
+        adapters.load(context, loader, names);
         int count = 0;
         for (int i = 0; i < groups.length; i++) {
             Class<?> target = loader.loadClass("androidx.core." + groups[i][0] + "Compat");

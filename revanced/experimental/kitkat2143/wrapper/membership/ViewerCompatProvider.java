@@ -15,7 +15,7 @@ public final class ViewerCompatProvider extends UiCompatProvider {
         boolean installed = super.registerHooks(context, lookup);
         installed |= installIfPresent("Glide descriptor", () -> KitKatCalls.rewind(lookup));
         installed |= installIfPresent("KitKat insets builder", () -> KitKatWidgets.installInsets(lookup));
-        installed |= installIfPresent("Core 1.13 KitKat widgets", () -> KitKatWidgets.install(context, lookup));
+        installed |= installIfPresent("Core 1.13 KitKat widgets", () -> KitKatWidgets.install(context, lookup, adapters));
         installed |= installIfPresent("KitKat activity options", () -> KitKatWidgets.installOptions(lookup));
         installed |= installIfPresent("KitKat notification options", () -> KitKatWidgets.installNotifications(lookup));
         installed |= installIfPresent("KitKat language tags", () -> KitKatWidgets.installLocales(lookup));
@@ -41,7 +41,7 @@ public final class ViewerCompatProvider extends UiCompatProvider {
         installed |= installIfPresent("KitKat HTTP policy", () -> KitKatCalls.networkPolicy(lookup));
         installed |= installIfPresent("KitKat network label", () -> KitKatCalls.networkLabel(context, lookup));
         installed |= installIfPresent("Certificate error display", () -> KitKatWidgets.installErrors(lookup));
-        installed |= installIfPresent("AboutLibraries widgets", () -> loadAdapters(context, lookup,
+        installed |= installIfPresent("AboutLibraries widgets", () -> adapters.load(context, lookup,
                 "com.google.android.material.card.MaterialCardView",
                 "com.google.android.material.button.MaterialButton"));
         installed |= installIfPresent("Collection info", () -> installCollection(lookup, false));
@@ -59,7 +59,7 @@ public final class ViewerCompatProvider extends UiCompatProvider {
         installed |= installIfPresent("AppCompat image rendering", () -> DexposedBridge.hookMethod(
                 lookup.loadClass("androidx.appcompat.widget.AppCompatImageHelper")
                         .getDeclaredMethod("hasOverlappingRendering"), XC_MethodReplacement.returnConstant(true)));
-        installed |= installIfPresent("AndroidKeyStore", () -> ReaderKeyCompat.install(context, lookup));
+        installed |= installIfPresent("AndroidKeyStore", () -> ReaderKeyCompat.install(context, lookup, adapters));
         return installed;
     }
 
