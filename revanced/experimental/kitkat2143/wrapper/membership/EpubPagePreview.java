@@ -17,8 +17,8 @@ import java.lang.ref.WeakReference;
 /** Transient software frames for adjacent EPUB columns. Only the app turns a page. */
 final class EpubPagePreview implements View.OnAttachStateChangeListener, View.OnLayoutChangeListener,
         ViewTreeObserver.OnWindowFocusChangeListener {
-    private static final String NEXT = "javascript:app.goToNextPage()";
-    private static final String PREVIOUS = "javascript:app.goToPrevPage()";
+    private static final String NEXT = "app.goToNextPage()";
+    private static final String PREVIOUS = "app.goToPrevPage()";
     private static final String PREVIEW = "window.app&&app.viewer&&app.viewer.kitkatPreview&&app.viewer.kitkatPreview.";
     private static final String FINISH = PREVIEW + "finish()";
     private static WeakReference<EpubPagePreview> active;
@@ -72,8 +72,23 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
                 @Override protected void beforeHookedMethod(MethodHookParam param) {
                     EpubPagePreview p = current(param.thisObject);
                     if (p == null) return;
-                    if (NEXT.equals(param.args[0])) p.turn(1);
-                    else if (PREVIOUS.equals(param.args[0])) p.turn(-1);
+                    int delta;
+                    if (("javascript:" + NEXT).equals(param.args[0])) delta = 1;
+                    else if (("javascript:" + PREVIOUS).equals(param.args[0])) delta = -1;
+                    else return;
+
+                    // The app has confirmed a turn. Only the opening tap
+                    // has no frame to display and no pending preview offset
+                    // to restore. turn() clears the pending input.
+                    boolean opening = p.loaded && p.openingInput != null && p.page == null && p.valid(0);
+                    p.turn(delta);
+                    if (!opening) return;
+                    try {
+                        p.web.evaluateJavascript(delta > 0 ? NEXT : PREVIOUS, null);
+                    } catch (RuntimeException unavailable) {
+                        return; // Leave the original loadUrl call in place.
+                    }
+                    param.setResult(null);
                 }
             });
             installed = true;
