@@ -29,6 +29,32 @@ test("measure only referenced local primary families once in declaration order",
   assert.deepEqual(trial(rules), [['16px "A"', "가A"], ["16px B", "가A"]]);
 });
 
+test("read CSSOM lengths and family names once per scan, then refresh on the next scan", () => {
+  let sheetsRead = 0, lengths = 0, names = 0;
+  function list(items) {
+    return Object.assign({get length() { lengths++; return items.length; }}, items);
+  }
+  const rule = text("A");
+  let name = "A";
+  rule.style = {get fontFamily() { names++; return name; }};
+  const rules = list([{}, rule, face("A"), {style: {fontFamily: ""}}]);
+  const sheets = list([{rules}, {rules: null}, {rules: list([face("B")])}]);
+  const viewer = {url: {baseURL: local}, options: {}};
+  const measured = [];
+  const context = {measureText() { measured.push(this.font); }};
+  const doc = {
+    body: {}, get styleSheets() { sheetsRead++; return sheets; },
+    createElement(tag) {
+      return tag === "a" ? new URL(local) : {getContext: () => context};
+    }
+  };
+  warm(viewer, doc);
+  name = "B";
+  warm(viewer, doc);
+  assert.deepEqual(measured, ["16px A", "16px B"]);
+  assert.deepEqual([sheetsRead, lengths, names], [2, 6, 2]);
+});
+
 test("reject ambiguous, alternate and nonlocal font sources", () => {
   const rules = [text("A"), face("A")];
   for (const src of ["url(http://example.org/a)", "url(http://127.0.0.1:4124/font)",
@@ -42,6 +68,9 @@ test("reject ambiguous, alternate and nonlocal font sources", () => {
 test("skip custom fonts, unbounded collections and unavailable rendering APIs", () => {
   const rules = [text("A"), face("A")];
   assert.deepEqual(trial(rules, v => { v.options.fontFamily = "custom"; }), []);
+  assert.deepEqual(trial(rules, (_, doc) => {
+    Object.defineProperty(doc, "styleSheets", {get() { throw Error("unavailable"); }});
+  }), []);
   assert.deepEqual(trial(rules, (_, doc) => { doc.styleSheets = [{get rules() { throw Error(); }}]; }), []);
   assert.deepEqual(trial(rules, (_, doc) => { doc.createElement = () => { throw Error(); }; }), []);
   assert.deepEqual(trial(Array.from({length: 9}, (_, i) => [text("f" + i), face("f" + i)]).flat()), []);
