@@ -46,6 +46,7 @@ final class KitKatDecorContent {
         Class<?> viewer = loader.loadClass("kr.co.millie.eink.epub.EPubViewActivity");
         installLoadingFrame(loader, viewer);
         EpubPagePreview.install();
+        EpubCleanup.install(loader);
         DexposedBridge.hookMethod(viewer.getDeclaredMethod("onCreate", Bundle.class), new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 ((Activity) param.thisObject).requestWindowFeature(Window.FEATURE_NO_TITLE);
