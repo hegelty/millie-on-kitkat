@@ -33,6 +33,8 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
     private int generation, pressed, pageNumber;
     private float downX, downY;
     private long resumeAfter;
+    private Bitmap[] waitingFrames;
+    private Object openingInput;
 
     private EpubPagePreview(WebView view) {
         web = view;
@@ -148,6 +150,12 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
 
     private void begin(Bitmap[] frames) {
         if (!valid(0)) return;
+        // A busy renderer can deliver the first navigation seconds after
+        // the finger lifts. Do not sample or cover its starting column.
+        if (openingInput != null) {
+            waitingFrames = frames;
+            return;
+        }
         long wait = resumeAfter - SystemClock.uptimeMillis();
         if (wait > 0) {
             web.postDelayed(() -> begin(frames), wait);
@@ -260,7 +268,16 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         // An immediate tap during allocation still belongs to the reader.
         // Seed from the settled destination instead of abandoning this book.
         if (page == null) {
-            resumeAfter = SystemClock.uptimeMillis() + 560;
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1) {
+                stop();
+                return;
+            }
+            if (action == MotionEvent.ACTION_DOWN) {
+                Object pending = new Object();
+                openingInput = pending;
+                web.postDelayed(() -> { if (valid(0) && openingInput == pending) stop(); }, 4500);
+            }
             return;
         }
         int action = event.getActionMasked();
@@ -289,13 +306,23 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
             stop();
         } else if (action == MotionEvent.ACTION_UP && pressed != 0) {
             int id = ++generation;
-            web.postDelayed(() -> { if (valid(id)) stop(); }, 350);
+            // Only wait longer when nothing has been predicted. A real
+            // menu, selection or cancelled gesture must never be hidden.
+            boolean unpainted = id == 2 && !hasNext && !hasPrevious;
+            if (unpainted) unmaskWhenRestored(id);
+            web.postDelayed(() -> { if (valid(id)) stop(); }, unpainted ? 4500 : 350);
         }
     }
 
     private void turn(int delta) {
         if (page == null) {
+            openingInput = null;
             resumeAfter = SystemClock.uptimeMillis() + 560;
+            if (waitingFrames != null) {
+                Bitmap[] frames = waitingFrames;
+                waitingFrames = null;
+                begin(frames);
+            }
             return;
         }
         if (pressed != delta || !visible()) { stop(); return; }
@@ -342,6 +369,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         if (tree.isAlive()) tree.removeOnWindowFocusChangeListener(this);
         if (preparing && web.isAttachedToWindow()) web.evaluateJavascript(FINISH, null);
         reveal();
+        waitingFrames = null;
         page = previous = next = null;
     }
 
