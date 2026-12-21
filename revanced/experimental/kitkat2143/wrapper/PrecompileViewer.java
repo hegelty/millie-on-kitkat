@@ -43,15 +43,9 @@ public final class PrecompileViewer {
                 + "&&t.locations.kitkatReady.locations===t.locations&&t.locations.kitkatReady(true)?0:250)");
     }
 
-    // The pinned reader starts its animation ticker while installing
-    // the CSS plugin. On the second tick let an empty root sleep. Keep
-    // the normal wake path and the periodic sleep check for all later
-    // frames. A custom listener can also drive updateRoot manually.
     static String sleepIdleTicker(String reader) {
         return replaceOnce(reader, "kr=Go.frame),Go.frame>=Ei){Ei+=Br.autoSleep||120;",
-                "kr=Go.frame),Go.frame===2&&Ei===30&&Br.autoSleep===120"
-                + "&&!Tr._first&&!xi.length&&Go._listeners.length===1"
-                + "&&Go._listeners[0]===oa.updateRoot&&Go.sleep(),"
+                "kr=Go.frame)," + EpubLayoutBatch.idleTick("Go", "Ei", "Br", "Tr", "xi", "oa.updateRoot")
                 + "Go.frame>=Ei){Ei+=Br.autoSleep||120;");
     }
 
