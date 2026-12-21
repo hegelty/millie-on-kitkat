@@ -252,15 +252,20 @@ module.exports = function position(viewer, finish, accelerateTurns, installPrevi
       align();
       openingLeft = viewer.scrollLeft();
       if (++tries === 3) stop();
-      else timer = setTimeout(retry, single && tries === 1 ? 1000 : 1500 * tries);
+      else timer = setTimeout(retry, single && tries === 1 ? 600 : 1500 * tries);
     }
     // A verified one-column opener has no preceding chapters whose late
-    // fonts can shift its origin. Give the reader's initial input callbacks
-    // priority over the first *repeat* scan. Keep the full initial align
-    // and all three retries, including the usual second and last deadlines.
+    // fonts can shift its origin. Start the idle interval after this task's
+    // synchronous progress and load callbacks return. Otherwise they can
+    // consume most of the interval before the user can turn the first page.
+    // The full initial align is complete. Retain all three repeat scans.
     const single = finish && finish.measuredRow === true && anchor && anchor.index === 0 &&
       openingLeft === 0 && items[0].width === width;
-    timer = setTimeout(retry, single ? 1000 : 500);
+    if (single) {
+      timer = setTimeout(() => {
+        if (target) timer = setTimeout(retry, 1400);
+      }, 0);
+    } else timer = setTimeout(retry, 500);
   }
   return complete;
 };

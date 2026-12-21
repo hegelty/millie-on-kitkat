@@ -170,7 +170,9 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
             return;
         }
         loaded = true;
-        resumeAfter = SystemClock.uptimeMillis() + 800;
+        // Give the opening gesture priority over the first full WebView
+        // capture. A confirmed turn will start its own, shorter timer.
+        resumeAfter = SystemClock.uptimeMillis() + 1250;
         begin();
     }
 
