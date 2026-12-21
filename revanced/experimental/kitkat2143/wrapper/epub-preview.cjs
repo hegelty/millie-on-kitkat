@@ -15,7 +15,7 @@ module.exports = function installPreview(viewer, active) {
     Observer = win.MutationObserver;
   } catch (_) { return; }
   if (!selection || !computed || !Observer) return;
-  let restore, pending;
+  let restore, pending, relocating = false;
   function cancel() {
     if (restore) restore();
   }
@@ -26,6 +26,9 @@ module.exports = function installPreview(viewer, active) {
   }
   function begin(delta) {
     cancel();
+    // The scroll listener measures both CFIs after its debounce. Preserve
+    // the real viewport until the reader has finished measuring it.
+    if (relocating) return 0;
     try { return shiftColumn(delta); }
     catch (_) { cancel(); return false; }
   }
@@ -84,5 +87,7 @@ module.exports = function installPreview(viewer, active) {
     }
   }
   viewer.kitkatPreview = {begin, finish, cancel, busy: () => !!restore};
-  for (const event of ["touchstart", "relocate", "resize", "destroy"]) viewer.on(event, cancel);
+  viewer.on("relocate", () => { relocating = true; cancel(); });
+  viewer.on("relocated", () => { relocating = false; });
+  for (const event of ["touchstart", "resize", "destroy"]) viewer.on(event, cancel);
 };

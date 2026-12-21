@@ -96,6 +96,23 @@ test("transient geometry is restored even when native code drops a callback", t 
   assert.equal(preview.finish(), 0);
 });
 
+test("a scroll keeps the real column in place until both CFIs have been measured", () => {
+  const {preview, events, restored} = fixture();
+  assert.equal(preview.begin(1), true);
+  events.relocate();
+  restored();
+  assert.equal(preview.finish(), 0);
+  for (const delta of [1, -1]) {
+    assert.equal(preview.begin(delta), 0);
+    assert.equal(preview.busy(), false);
+    restored();
+  }
+  events.relocated();
+  assert.equal(preview.begin(-1), true);
+  assert.equal(preview.finish(), 4);
+  restored();
+});
+
 test("an invalidated row, a changed page or a failed geometry read rejects the result", () => {
   for (const change of [v => v.layout.width++, v => v.locations.currentPage++,
     v => { v.scrollLeft = () => 2000; }]) {

@@ -211,6 +211,13 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         }, id == 0 ? 3200 : 950);
         web.evaluateJavascript(PREVIEW + "begin(" + delta + ")", result -> {
             if (!valid(id)) return;
+            // Never move the paint offset during a pending scroll CFI scan.
+            // A busy reader can still use the preceding page on reversal.
+            if ("0".equals(result)) {
+                preparing = false;
+                reveal();
+                return;
+            }
             if (!"true".equals(result)) { stop(); return; }
             web.postDelayed(() -> {
                 if (!valid(id)) return;
@@ -318,11 +325,10 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
             hasNext = true;
             hasPrevious = false;
         }
-        web.postDelayed(() -> {
-            if (!valid(id)) return;
-            reveal();
-            web.postDelayed(() -> prepare(delta, id), 255);
-        }, 210);
+        // Keep the confirmed page in the software buffer while the
+        // reader measures the real scroll. Avoid a redundant full-screen
+        // WebView paint immediately before preparing its next neighbour.
+        web.postDelayed(() -> prepare(delta, id), 475);
     }
 
     private void stop() {
