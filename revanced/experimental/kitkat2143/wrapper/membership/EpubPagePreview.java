@@ -1,0 +1,355 @@
+package me.hegelty.kitkatwrapper;
+
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.Build;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewTreeObserver;
+import android.webkit.WebView;
+import com.taobao.android.dexposed.DexposedBridge;
+import com.taobao.android.dexposed.XC_MethodHook;
+import java.lang.ref.WeakReference;
+
+/** Transient software frames for adjacent EPUB columns. Only the app turns a page. */
+final class EpubPagePreview implements View.OnAttachStateChangeListener, View.OnLayoutChangeListener,
+        ViewTreeObserver.OnWindowFocusChangeListener {
+    private static final String NEXT = "javascript:app.goToNextPage()";
+    private static final String PREVIOUS = "javascript:app.goToPrevPage()";
+    private static final String PREVIEW = "window.app&&app.viewer&&app.viewer.kitkatPreview&&app.viewer.kitkatPreview.";
+    private static final String FINISH = PREVIEW + "finish()";
+    private static WeakReference<EpubPagePreview> active;
+    private static boolean installed;
+
+    private final WebView web;
+    private final int width, height, slop;
+    private final boolean opaque;
+    private Bitmap page, previous, next, cover;
+    private boolean hasNext, hasPrevious, drawing, preparing;
+    private volatile boolean stopped;
+    private int generation, pressed, pageNumber;
+    private float downX, downY;
+    private long resumeAfter;
+
+    private EpubPagePreview(WebView view) {
+        web = view;
+        width = view.getWidth();
+        height = view.getHeight();
+        opaque = view.isOpaque();
+        slop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
+    }
+
+    static void install() {
+        if (installed || Build.VERSION.SDK_INT != 19) return;
+        try {
+            DexposedBridge.hookMethod(WebView.class.getDeclaredMethod("onDraw", Canvas.class),
+                    new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    EpubPagePreview p = current(param.thisObject);
+                    if (p == null || p.cover == null || p.drawing) return;
+                    if (!p.visible()) { p.stop(); return; }
+                    ((Canvas) param.args[0]).drawBitmap(p.cover, 0, 0, null);
+                    param.setResult(null);
+                }
+            });
+            DexposedBridge.hookMethod(WebView.class.getDeclaredMethod("onTouchEvent", MotionEvent.class),
+                    new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    EpubPagePreview p = current(param.thisObject);
+                    if (p != null) p.input((MotionEvent) param.args[0]);
+                }
+            });
+            DexposedBridge.hookMethod(WebView.class.getDeclaredMethod("loadUrl", String.class),
+                    new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    EpubPagePreview p = current(param.thisObject);
+                    if (p == null) return;
+                    if (NEXT.equals(param.args[0])) p.turn(1);
+                    else if (PREVIOUS.equals(param.args[0])) p.turn(-1);
+                }
+            });
+            installed = true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            // No previews if any one of the required callbacks is unavailable.
+        }
+    }
+
+    private static EpubPagePreview current(Object view) {
+        EpubPagePreview p = active == null ? null : active.get();
+        return p != null && p.web == view ? p : null;
+    }
+
+    static void attach(Activity owner, WebView web) {
+        if (!installed || web == null || web.isHardwareAccelerated() || !web.isAttachedToWindow()) return;
+        try {
+            Object settings = owner.getClass().getMethod("getBookUserSettings").invoke(owner);
+            if (settings == null) return;
+            Object value = settings.getClass().getMethod("getPageDirection").invoke(settings);
+            Class<?> type = owner.getClassLoader().loadClass(
+                    "kr.co.millie.eink.epub.view.FunctionSettingView$PageDirection");
+            Object normal = type.getField("LEFT_RIGHT_PREV_NEXT").get(null);
+            if (value == null || !value.equals(type.getMethod("getValue").invoke(normal))) return;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unknown) {
+            return;
+        }
+        EpubPagePreview p = new EpubPagePreview(web);
+        if (!p.visible()) return;
+        EpubPagePreview old = active == null ? null : active.get();
+        if (old != null) old.stop();
+        active = new WeakReference<>(p);
+        web.addOnAttachStateChangeListener(p);
+        web.addOnLayoutChangeListener(p);
+        web.getViewTreeObserver().addOnWindowFocusChangeListener(p);
+        p.start();
+    }
+
+    private boolean visible() {
+        return web.getWidth() == width && web.getHeight() == height && web.isShown() &&
+                web.hasWindowFocus() && web.isAttachedToWindow() && web.getWindowVisibility() == View.VISIBLE;
+    }
+
+    private boolean valid(int id) {
+        return id == generation && current(web) == this && visible();
+    }
+
+    private void start() {
+        if (!valid(0)) return;
+        Runtime runtime = Runtime.getRuntime();
+        long bytes = 12L * width * height;
+        if (bytes <= 0 || bytes > 20L * 1024 * 1024 ||
+                runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory() < bytes + (24L << 20)) {
+            stop();
+            return;
+        }
+        // Allocate off the UI thread during the initial font checks.
+        // Only the UI thread may capture a WebView or publish the buffers.
+        long earliest = SystemClock.uptimeMillis() + 800;
+        try {
+            new Thread(() -> {
+                try {
+                    Bitmap[] frames = new Bitmap[3];
+                    for (int i = 0; i < frames.length; i++) {
+                        if (stopped) return;
+                        frames[i] = frame();
+                    }
+                    if (!stopped) web.postDelayed(() -> begin(frames),
+                            Math.max(0, earliest - SystemClock.uptimeMillis()));
+                } catch (OutOfMemoryError | RuntimeException unavailable) {
+                    web.post(this::stop);
+                }
+            }, "EPUB frames").start();
+        } catch (OutOfMemoryError | RuntimeException unavailable) {
+            stop();
+        }
+    }
+
+    private void begin(Bitmap[] frames) {
+        if (!valid(0)) return;
+        long wait = resumeAfter - SystemClock.uptimeMillis();
+        if (wait > 0) {
+            web.postDelayed(() -> begin(frames), wait);
+            return;
+        }
+        page = frames[0];
+        next = frames[1];
+        previous = frames[2];
+        refresh(1, 0);
+    }
+
+    private void refresh(int delta, int id) {
+        if (!valid(id)) return;
+        try {
+            capture(page);
+            prepare(delta, id);
+        } catch (OutOfMemoryError | RuntimeException unavailable) {
+            stop();
+        }
+    }
+
+    private Bitmap frame() {
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        // Opaque WebViews can use a row copy instead of source-over blending.
+        if (opaque) bitmap.setHasAlpha(false);
+        bitmap.setDensity(Bitmap.DENSITY_NONE);
+        return bitmap;
+    }
+
+    private void capture(Bitmap target) {
+        drawing = true;
+        try {
+            // The spare frame can still contain a different column.
+            if (!opaque) target.eraseColor(android.graphics.Color.TRANSPARENT);
+            web.draw(new Canvas(target));
+        } finally {
+            drawing = false;
+        }
+    }
+
+    private void reveal() {
+        if (cover == null) return;
+        cover = null;
+        web.invalidate();
+    }
+
+    // KitKat can acknowledge the DOM restore before the compositor has
+    // presented it. This applies even when a capture has to be discarded.
+    private void unmaskWhenRestored(int id) {
+        web.postDelayed(() -> { if (valid(id)) reveal(); }, 190);
+    }
+
+    // The previous frame remains on screen while the WebView paints a
+    // neighbouring column. Do not retain a shifted or cancelled drawing.
+    private void prepare(int delta, int id) {
+        if (!valid(id) || preparing || pressed != 0) return;
+        preparing = true;
+        cover = page;
+        web.postDelayed(() -> {
+            if (preparing && valid(id)) stop();
+        }, id == 0 ? 3200 : 950);
+        web.evaluateJavascript(PREVIEW + "begin(" + delta + ")", result -> {
+            if (!valid(id)) return;
+            // Never move the paint offset during a pending scroll CFI scan.
+            // A busy reader can still use the preceding page on reversal.
+            if ("0".equals(result)) {
+                preparing = false;
+                reveal();
+                return;
+            }
+            if (!"true".equals(result)) { stop(); return; }
+            web.postDelayed(() -> {
+                if (!valid(id)) return;
+                Bitmap target = delta == 1 ? next : previous;
+                try {
+                    capture(target);
+                } catch (OutOfMemoryError | RuntimeException unavailable) {
+                    stop();
+                    return;
+                }
+                web.evaluateJavascript(FINISH, value -> {
+                    if (!valid(id)) return;
+                    int number;
+                    try { number = Integer.parseInt(value); }
+                    catch (NumberFormatException invalid) { stop(); return; }
+                    if (number < 1 || (pageNumber != 0 && number != pageNumber) || target.sameAs(page)) {
+                        // A delayed font/layout pass can leave the previous
+                        // compositor frame in both buffers. Never display it
+                        // as a turn. Rebuild only after a real navigation.
+                        preparing = hasNext = hasPrevious = false;
+                        pageNumber = 0;
+                        unmaskWhenRestored(id);
+                        return;
+                    }
+                    pageNumber = number;
+                    // The JS acknowledgement has already restored the DOM.
+                    // Keep masking the last compositor frame, but a touch may
+                    // use the verified image immediately, in either direction.
+                    preparing = false;
+                    if (delta == 1) hasNext = true;
+                    else hasPrevious = true;
+                    unmaskWhenRestored(id);
+                });
+            }, 70);
+        });
+    }
+
+    private void input(MotionEvent event) {
+        if (!visible()) { stop(); return; }
+        // An immediate tap during allocation still belongs to the reader.
+        // Seed from the settled destination instead of abandoning this book.
+        if (page == null) {
+            resumeAfter = SystemClock.uptimeMillis() + 560;
+            return;
+        }
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (pressed != 0) { stop(); return; }
+            downX = event.getX();
+            downY = event.getY();
+            int delta = downX > width * .81f ? 1 : downX < width * .19f ? -1 : 0;
+            if (delta == 0 || downY < slop || downY > height - slop) { stop(); return; }
+            pressed = delta;
+            int id = ++generation;
+            if (preparing) {
+                // Invalidate the pending capture, not the opposite neighbour.
+                // Queue the restore before WebView receives the original down.
+                preparing = false;
+                web.evaluateJavascript(FINISH, null);
+            }
+            if (delta == 1 ? hasNext : hasPrevious) {
+                cover = delta == 1 ? next : previous;
+                web.invalidate();
+            } else if (cover != page) reveal();
+            // No matching native turn means a menu, selection or held tap.
+            web.postDelayed(() -> { if (valid(id)) stop(); }, 245);
+        } else if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1 ||
+                Math.abs(event.getX() - downX) > slop || Math.abs(event.getY() - downY) > slop) {
+            stop();
+        } else if (action == MotionEvent.ACTION_UP && pressed != 0) {
+            int id = ++generation;
+            web.postDelayed(() -> { if (valid(id)) stop(); }, 350);
+        }
+    }
+
+    private void turn(int delta) {
+        if (page == null) {
+            resumeAfter = SystemClock.uptimeMillis() + 560;
+            return;
+        }
+        if (pressed != delta || !visible()) { stop(); return; }
+        pressed = 0;
+        int id = ++generation;
+        if (cover == null || cover == page) {
+            // A quick repeat outran rendering. The restore was submitted
+            // before the down event. A matching navigation can now paint
+            // directly, without waiting for the idle compositor timeout.
+            reveal();
+            hasNext = hasPrevious = false;
+            pageNumber = 0;
+            web.postDelayed(() -> refresh(delta, id), 560);
+            return;
+        }
+        Bitmap old = page;
+        page = cover;
+        pageNumber += delta;
+        if (delta == 1) {
+            next = previous;
+            previous = old;
+            hasNext = false;
+            hasPrevious = true;
+        } else {
+            previous = next;
+            next = old;
+            hasNext = true;
+            hasPrevious = false;
+        }
+        // Keep the confirmed page in the software buffer while the
+        // reader measures the real scroll. Avoid a redundant full-screen
+        // WebView paint immediately before preparing its next neighbour.
+        web.postDelayed(() -> prepare(delta, id), 475);
+    }
+
+    private void stop() {
+        if (stopped) return;
+        stopped = true;
+        generation++;
+        if (current(web) == this) active = null;
+        web.removeOnAttachStateChangeListener(this);
+        web.removeOnLayoutChangeListener(this);
+        ViewTreeObserver tree = web.getViewTreeObserver();
+        if (tree.isAlive()) tree.removeOnWindowFocusChangeListener(this);
+        if (preparing && web.isAttachedToWindow()) web.evaluateJavascript(FINISH, null);
+        reveal();
+        page = previous = next = null;
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) { if (!focused) stop(); }
+    @Override public void onLayoutChange(View v, int left, int top, int right, int bottom,
+            int oldLeft, int oldTop, int oldRight, int oldBottom) {
+        if (right - left != width || bottom - top != height) stop();
+    }
+    @Override public void onViewAttachedToWindow(View view) {}
+    @Override public void onViewDetachedFromWindow(View view) { stop(); }
+}

@@ -1,10 +1,36 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from measure_epub_turns import open_from_shelf, settle, trip, turn_summary
+from measure_epub_turns import latency_summary, open_from_shelf, settle, trip, turn_summary
 
 
 class TurnTests(unittest.TestCase):
+    def test_latency_thresholds_and_median_with_opening(self):
+        for opened, press, middle, end, passed in [
+                (12000, 400, 100, 400, True), (12001, 400, 100, 400, False),
+                (12000, 401, 100, 400, False), (12000, 400, 101, 400, False),
+                (12000, 400, 100, 401, False)]:
+            rows = [dict(stable_ms=t) for t in (press, 60, middle, middle, middle, end)]
+            for exclude in (True, False):
+                s = turn_summary(rows, layout=dict(tap_to_log_ms=opened), exclude_first=exclude)
+                self.assertEqual(s["first_max_ms"], press)
+                self.assertEqual(s["subsequent_p99_ms"], end)
+                self.assertEqual(s["overall_p50_ms"], middle)
+                self.assertIs(s["latency_target_met"], passed)
+
+    def test_p99_pools_raw_samples_and_excludes_every_opening(self):
+        rows = [dict(stable_ms=t) for t in [375] + [80] * 49 + [200, 690]]
+        second = [dict(stable_ms=t) for t in [395] + [70] * 49]
+        s = latency_summary([(dict(tap_to_log_ms=12000), rows), (None, second)])
+        self.assertEqual(s["first_max_ms"], 395)
+        self.assertEqual(s["subsequent_samples"], 100)
+        self.assertEqual(s["subsequent_p99_ms"], 200)
+        self.assertEqual(s["subsequent_p50_ms"], 80)
+        self.assertNotIn("latency_target_met", s)
+        for invalid in ([], rows[:-1], [rows[0], dict(stable_ms=1, return_pixels=101)]):
+            with self.assertRaises(ValueError):
+                latency_summary([(None, invalid)])
+
     def test_first_touch_excluded_from_timing_only(self):
         rows = [dict(stable_ms=ms) for ms in (900, 300, 220, 230)]
         layout = dict(tap_to_log_ms=30000)
@@ -97,6 +123,14 @@ class TurnTests(unittest.TestCase):
             trip(2, Mock(), lambda: value, lambda a, b: abs(a - b), tap, self.reports.append,
                  **kwargs)
 
+    def test_damage_waits_do_not_replace_pixel_checks_or_elapsed_times(self):
+        wait = Mock()
+        self.run_trip([20000, 60000, 20000, 0], wait_for_paint=wait)
+        self.assertEqual([c.args[0] for c in wait.call_args_list], [0, .08, .08] * 4)
+        self.assertEqual([r["stable_ms"] for r in self.reports], [250] * 4)
+        with self.assertRaisesRegex(RuntimeError, "Return page differs"):
+            self.run_trip([20000, 60000, 30000, 0], wait_for_paint=wait)
+
     def test_reverse_order_and_input_to_first_frame(self):
         self.run_trip([20000, 60000, 20000, 0])
         self.assertEqual(self.directions, [True, True, False, False])
@@ -141,6 +175,8 @@ class TurnTests(unittest.TestCase):
                 next_mean_stable_ms=350, previous_mean_stable_ms=(800 + last) / 2,
                 within_250_ms=1, mean_within_250_ms=False,
                 max_stable_ms=800, within_500_ms=3 if last == 500 else 2,
+                openings=1, first_max_ms=200, subsequent_samples=3,
+                subsequent_p50_ms=last, subsequent_p99_ms=800, overall_p50_ms=(500 + last) / 2,
                 mean_within_500_ms=last == 500)))
 
     def test_250_ms_target_includes_boundary_and_compares_unrounded_mean(self):

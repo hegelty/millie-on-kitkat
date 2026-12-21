@@ -104,6 +104,7 @@ final class EpubLoadingView extends View implements Runnable {
             if ("kitkat-epub-load-ready".equals(state)) {
                 ready = true;
                 afterLayout.run();
+                EpubPagePreview.attach(activity, web);
                 showStatus("페이지 배치 완료", true, null, -1);
             } else if ("kitkat-epub-finishing".equals(state)) {
                 showStatus("페이지 배치 마무리 중", true, null, -1);

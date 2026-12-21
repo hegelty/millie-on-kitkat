@@ -1,6 +1,6 @@
 // Follow the opening character through the provisional layout and recheck
 // it when all chapters are visible. Nothing is persisted outside the reader.
-module.exports = function position(viewer, finish, accelerateTurns) {
+module.exports = function position(viewer, finish, accelerateTurns, installPreview) {
   let target = viewer.options && viewer.options.href;
   let timer, loaded = false, openingLeft;
   let undoCheck, anchor;
@@ -216,6 +216,7 @@ module.exports = function position(viewer, finish, accelerateTurns) {
       locations._relocated();
     }
     align();
+    if (installPreview) installPreview(viewer, active);
     // KitKat lacks FontFaceSet.ready. A late webfont can move a saved
     // character even after load. Bound retries and never rewind user input.
     if (!target || typeof window === "undefined") return stop();
@@ -242,6 +243,12 @@ module.exports = function position(viewer, finish, accelerateTurns) {
     }
     function retry() {
       if (!target || !active() || viewer.scrollLeft() !== openingLeft) return stop();
+      // Don't measure a temporary paint offset as a change to book geometry.
+      // The paint has its own bounded timeout. Preserve all three checks.
+      if (installPreview && viewer.kitkatPreview && viewer.kitkatPreview.busy()) {
+        timer = setTimeout(retry, 100);
+        return;
+      }
       align();
       openingLeft = viewer.scrollLeft();
       if (++tries === 3) stop();
