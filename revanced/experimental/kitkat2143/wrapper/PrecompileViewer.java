@@ -92,6 +92,12 @@ public final class PrecompileViewer {
         return replaceOnce(reader, site + original, site + single);
     }
 
+    // The downloaded library is already running in this document. Keep the
+    // bridge in the same scope, with the same conservative polyfill selection.
+    static String inlineBridge(String bridge) {
+        return "(function(kkBundled2143){\n" + bridge + "\n}).call(this,false);\n";
+    }
+
     public static void main(String[] args) throws Exception {
         Path library = Paths.get(args[0]), app = Paths.get(args[1]);
         byte[] bytes = Files.readAllBytes(library);
@@ -117,13 +123,17 @@ public final class PrecompileViewer {
         }
         // Capture the timeout per document. Do not run this library when
         // the app supplied an updated inline reader instead of the marker.
+        String bridge = new String(Files.readAllBytes(app), StandardCharsets.UTF_8);
         String script = "(function(kkBundled2143){if(kkBundled2143){"
                 + "(function(kkPress){delete window.__kkEpub2143;\n"
                 + sleepIdleTicker(coalesceOpening(overlapStyles(reader))).replace(timer, timer.replace("300", "kkPress"))
                 + "\n}).call(this,window.__kkEpub2143);}\n"
-                + new String(Files.readAllBytes(app), StandardCharsets.UTF_8)
+                + bridge
                 + "\n}).call(this,typeof window.__kkEpub2143===\"number\");\n";
         Files.write(app, script.getBytes(StandardCharsets.UTF_8));
+        if (args.length == 3) {
+            Files.write(Paths.get(args[2]), inlineBridge(bridge).getBytes(StandardCharsets.UTF_8));
+        }
         Files.write(library, EpubLayoutBatch.BUNDLED.getBytes(StandardCharsets.UTF_8));
     }
 }

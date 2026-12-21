@@ -14,6 +14,7 @@ TITLE = "Millie KitKat reader experiment"
 STEM = "millie-eink-2.14.3-reader-experiment"
 READER = "assets/epubViewer/dist/eink_epubjs.js"
 VIEWER = "assets/epubViewer/dist/app_eink.js"
+INLINE = "assets/epubViewer/dist/app_eink_inline.js"
 SEARCH = "assets/searchPage/live/assets/index-legacy.js"
 ENTRY_LIMIT = 1024 * 1024
 LOGIN = "res/1b.xml"
@@ -24,9 +25,10 @@ EXPECTED = {
     "AndroidManifest.xml": "69a5aa3051d9f573431fffeccea97ad8221b8a213554fe7790d34caf1c324536",
     READER: "1e48b69ea0116c284a6155f593ea11608413b8d7947f2ba2f7979f083776e37f",
     VIEWER: "51baaaf1aee45595f5d2a1b26e7bfb532c7a06da09bd4e37102fde5f637472af",
+    INLINE: "6231325cb9938d1db970ca11acdd6c5e672e054b69f95138fc4adbb23b93b9e1",
     SEARCH: "e903175eb42ab7167ae66330e9d88821b2adbf1c30f7a173a4c6a5b3765fbc2f",
     "assets/kitkat-androidx.dex": "2abb6b6ebdbbf964552dcb2cd54f0d0e8184e7d24c9ed45c5333cfab77319561",
-    "classes2.dex": "344a86bc6c1923d2ba9637915e00aedc6f3736b76912deb4c445b778a227498e",
+    "classes2.dex": "b6e27bff457fdac47834dd7c5640f0dc9b0a5cb2784443a3b653795fce51f202",
     "lib/armeabi-v7a/libconscrypt_jni.so": "ea54515c67cd123fd33d398c036849de9a57e0c148052348e828aed6381d72d0",
     "lib/armeabi-v7a/libdexposed.so": "f57ef334467258dd078929f21d2e618d185b42bb89be5bbd0ae3bd526e58cf97",
     "lib/armeabi-v7a/libsqlcipher.so": NATIVE_FILES["libsqlcipher.so"][1],
@@ -90,17 +92,29 @@ def fixed_size_delta(before, after):
     return gzip.compress(data + b"\xff", mtime=0)
 
 
+def inline_delta(viewer, make_delta):
+    # The bridge is already in the patched viewer. Reuse it in both
+    # profiles without shipping another copy of the original script.
+    bridge = viewer.read(INLINE)
+    if sha256(bridge).hexdigest() != EXPECTED[INLINE]:
+        raise ValueError("Unexpected inline viewer bridge")
+    return make_delta(viewer.read(VIEWER), bridge, 12)
+
+
 def entries(base, target, make_delta):
     data = licenses()
     properties = []
     with ZipFile(base) as source, ZipFile(target) as viewer:
         old, new = payload(source), payload(viewer)
-        if len(old) != 1359 or len(new) != 1363 or old - new or not DELTAS.keys() <= old:
+        if len(old) != 1359 or len(new) != 1364 or old - new or INLINE in old or not DELTAS.keys() <= old:
             raise ValueError("Unexpected stock or reader APK layout")
         if not EXPECTED.keys() <= new:
             raise ValueError("Missing viewer entries")
         inputs = delta_inputs(source.read, DELTAS)
         for path in sorted(new):
+            if path == INLINE:
+                data["epub2143/inline.delta.gz"] = inline_delta(viewer, make_delta)
+                continue
             if path not in EXPECTED:
                 if path not in old or viewer.read(path) != source.read(path):
                     raise ValueError(f"Unexpected change outside the reader profile: {path}")

@@ -10,6 +10,7 @@ import java.util.zip.GZIPInputStream
 internal object Delta {
     private const val READER = "assets/epubViewer/dist/eink_epubjs.js"
     private const val VIEWER = "assets/epubViewer/dist/app_eink.js"
+    private const val INLINE = "assets/epubViewer/dist/app_eink_inline.js"
     private const val SEARCH = "assets/searchPage/live/assets/index-legacy.js"
     private const val ENTRY_LIMIT = 1024 * 1024
 
@@ -34,10 +35,13 @@ internal object Delta {
         require(reader.isNotEmpty() && viewer.isNotEmpty() && reader.size <= ENTRY_LIMIT - viewer.size) {
             "Unexpected EPUB script sizes"
         }
+        val merged = apply(reader + viewer, "viewer")
+        require(read(INLINE) == null) { "Unexpected inline viewer bridge in input" }
         return mapOf(
             SEARCH to apply(read(SEARCH), "search"),
             READER to apply(reader, "reader"),
-            VIEWER to apply(reader + viewer, "viewer"),
+            VIEWER to merged,
+            INLINE to apply(merged, "inline"),
         )
     }
 

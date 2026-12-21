@@ -14,6 +14,12 @@ public final class EpubLayoutBatchTest {
         String reader = anchor + timer + focus + batch;
         String inline = "<script>" + EpubLayoutBatch.BUNDLED + "</script>";
         String html = "<body>" + inline + "\n<script src=\"./app_eink.js\"></script></body>";
+        String base = "file:///android_asset/epubViewer/dist/";
+        String tag = "<script src=\"./app_eink.js\"></script>";
+        String document = "<!DOCTYPE html>\n<html><body><script>var fragment='<base>';"
+                + new String(new char[2050]).replace('\0', ' ')
+                + "key:\"_appendContents\",value:function(){};" + reader.replace(anchor, anchor + ",value:")
+                + "</script>\n" + tag + "\n</body>\n</html>";
         for (int wait : new int[] {200, 300, 500, 1250}) {
             String marker = html.replace("=300;", "=" + Math.max(wait, 300) + ";");
             if (!marker.equals(EpubLayoutBatch.rewriteViewer(html, wait, touch))
@@ -22,6 +28,37 @@ public final class EpubLayoutBatchTest {
             }
             String press = timer.replace("300", String.valueOf(Math.max(wait, 300)));
             String expected = anchor + press + "(){}" + bounded;
+            String full = document.replace(timer, press).replace(focus, "(){}").replace(batch, bounded);
+            String direct = full.replace("app_eink.js", "app_eink_inline.js");
+            if (!direct.equals(EpubLayoutBatch.rewriteViewer(document, wait, touch, base))
+                    || EpubLayoutBatch.rewriteViewer(direct, wait, touch, base) != direct
+                    || !marker.equals(EpubLayoutBatch.rewriteViewer(html, wait, touch, base))) {
+                throw new AssertionError("local inline bridge");
+            }
+            for (String url : new String[]{null, "", "https://example.org/", base + "other/"}) {
+                if (!full.equals(EpubLayoutBatch.rewriteViewer(document, wait, touch, url))) {
+                    throw new AssertionError("unexpected script base");
+                }
+            }
+            for (String ambiguous : new String[]{document.replace(tag, tag + tag),
+                    document.replace(focus, focus + focus), document.replace(anchor, "window.__kkEpub2143=500;" + anchor),
+                    document.replace(anchor, "/*" + anchor + "*/other"),
+                    document.replace(anchor, anchor + ",value:" + anchor),
+                    document.replace("_appendContents", "_another"), document.replace("this.spine", "other.spine"),
+                    document.replace(anchor, "</ScRiPt><base href=\"other/\"><script defer>" + anchor),
+                    document.replace("<body>", "<body><base href=\"other/\">"),
+                    document.replace("<body>", "<body><BASE href=\"other/\">"),
+                    document.replace("<body>", "<body><script src=\"other.js\"></script>"),
+                    document.replace(anchor, "</script>" + anchor),
+                    document.replace(tag, "<script></script>" + tag), document.replace(tag, "unknown" + tag),
+                    document.replace("</body>", "<div></div></body>"), document.replace(focus, "(){other()}"),
+                    document.replace("<script>", "<!--"), document.replace("</script>", ""),
+                    document.replace(tag, "<script src=\"./other.js\"></script>")}) {
+                if (!EpubLayoutBatch.rewriteViewer(ambiguous, wait, touch).equals(
+                        EpubLayoutBatch.rewriteViewer(ambiguous, wait, touch, base))) {
+                    throw new AssertionError("ambiguous document");
+                }
+            }
             String actual = EpubLayoutBatch.rewriteViewer(reader, wait, sample -> {
                 if (!sample.equals(anchor + focus)) throw new AssertionError("copied the whole viewer");
                 return touch.apply(sample);

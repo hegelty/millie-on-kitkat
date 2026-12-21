@@ -23,6 +23,10 @@ import java.lang.reflect.Field;
 /** Resolve the direct content child measured by the KitKat framework decor. */
 final class KitKatDecorContent {
     static void installTouch(ClassLoader loader) throws ReflectiveOperationException {
+        installTouch(loader, false);
+    }
+
+    static void installTouch(ClassLoader loader, boolean hasInlineBridge) throws ReflectiveOperationException {
         Class<?> type = loader.loadClass("kr.co.millie.core.epubbase.EPubWebView");
         // The bundled reader has only a timeout marker in the base page.
         DexposedBridge.hookMethod(WebView.class.getDeclaredMethod("loadDataWithBaseURL",
@@ -31,7 +35,8 @@ final class KitKatDecorContent {
                 if (!type.isInstance(param.thisObject)) return;
                 String script = (String) param.args[1];
                 String result = EpubLayoutBatch.rewriteViewer(script,
-                        ViewConfiguration.getLongPressTimeout(), EpubTouchCompat::rewrite);
+                        ViewConfiguration.getLongPressTimeout(), EpubTouchCompat::rewrite,
+                        hasInlineBridge ? (String) param.args[0] : null);
                 if (result != script) {
                     param.args[1] = result;
                     Log.i("MillieUiCompat", "EPUB touch settings applied");

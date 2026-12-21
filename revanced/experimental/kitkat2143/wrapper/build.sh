@@ -183,9 +183,10 @@ if [ "$#" -ge 8 ]; then
           unzip -p "$apk" assets/epubViewer/dist/eink_epubjs.js > "$hook/eink_epubjs.js"
           javac --release 8 -cp "$hook/classes" -d "$work/host" "$src/PrecompileViewer.java"
           java -cp "$work/host:$hook/classes" me.hegelty.kitkatwrapper.PrecompileViewer \
-            "$hook/eink_epubjs.js" "$hook/app_eink.js"
-          node -e 'require("acorn").parse(require("fs").readFileSync(process.argv[1], "utf8"), {ecmaVersion: 5})' "$hook/app_eink.js"
-          additions+=("--epub-marker" "$hook/eink_epubjs.js" --kitkat-search)
+            "$hook/eink_epubjs.js" "$hook/app_eink.js" "$hook/app_eink_inline.js"
+          node -e 'for (const path of process.argv.slice(1)) require("acorn").parse(require("fs").readFileSync(path, "utf8"), {ecmaVersion: 5})' \
+            "$hook/app_eink.js" "$hook/app_eink_inline.js"
+          additions+=("--epub-marker" "$hook/eink_epubjs.js" "--epub-inline" "$hook/app_eink_inline.js" --kitkat-search)
         fi
         additions+=("--epub-js" "$hook/app_eink.js")
       fi
