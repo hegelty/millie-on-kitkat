@@ -10,6 +10,22 @@ final class EpubLayoutBatch {
     // The bundled marker needs no regular expressions. Keep compilation
     // off the UI thread unless a full inline script actually arrives.
     private static final class InlinePatterns {
+        private static final String NAME = "[a-zA-Z_$][\\w$]{0,3}";
+        private static final String ID = "(" + NAME + ")";
+        // The renderer referenced by updateRoot must drain the same lazy
+        // queue we check. The ticker must register that root as its listener.
+        // Capture time, root, renderer, ticker, deadline, options and first child.
+        static final Pattern TICK = Pattern.compile(
+                "\\.updateRoot=function\\(" + ID + "\\)\\{if\\(" + ID + "\\._ts&&\\(" + ID + "\\(\\2,"
+                + NAME + "\\(\\1,\\2\\)\\)," + NAME + "=" + ID + "\\.frame\\),\\4\\.frame>=" + ID
+                + "\\)\\{\\5\\+=" + ID + "\\.autoSleep\\|\\|120;var " + ID + "=\\2\\._first;"
+                + "if\\(\\(!\\7\\|\\|!\\7\\._ts\\)&&\\6\\.autoSleep&&\\4\\._listeners\\.length<2\\)\\{"
+                + "for\\(;\\7&&!\\7\\._ts;\\)\\7=\\7\\._next;\\7\\|\\|\\4\\.sleep\\(\\)\\}\\}\\}");
+        // Capture the renderer, its first argument and the lazy queue.
+        static final Pattern RENDER = Pattern.compile(
+                "," + ID + "=function\\(" + ID + "," + NAME + "," + NAME + "," + NAME
+                + "\\)\\{" + ID + "\\.length&&!" + NAME + "&&" + NAME + "\\(\\),\\2\\.render\\(");
+        static final Pattern LISTENER = Pattern.compile("[,;]" + ID + "\\.add\\(" + NAME + "\\.updateRoot\\)");
         // The inline reader groups a tenth of the spine, clamped to 1..5.
         // Bundled and downloaded copies have different minified variable names.
         static final Pattern LAYOUT_BATCH = Pattern.compile(
@@ -122,6 +138,15 @@ final class EpubLayoutBatch {
     private static final String SELECTION = "key:\"_onSelStart\"";
     static final String TOUCH_TIMER =
             "this._isTouchStart?this._longPressTimer=setTimeout(i.bind(this),300):i()";
+    // The CSS plugin wakes the ticker at startup. Only sleep an empty root
+    // with no lazy work and no other listeners. Preserve the normal wake
+    // path and the periodic idle check on all subsequent frames.
+    static String idleTick(String ticker, String due, String options, String root, String lazy, String listener) {
+        return ticker + ".frame===2&&" + due + "===30&&" + options + ".autoSleep===120&&!" + root
+                + "._first&&!" + lazy + ".length&&" + ticker + "._listeners.length===1&&" + ticker
+                + "._listeners[0]===" + listener + "&&" + ticker + ".sleep(),";
+    }
+
     // Only the pinned library is bundled with app_eink.js. Downloaded
     // readers still arrive as full inline scripts without this assignment.
     static final String BUNDLED = "/*! For license information please see ePub.js.LICENSE.txt */\n"
@@ -200,7 +225,41 @@ final class EpubLayoutBatch {
         int append = source.indexOf(MethodOffsets.APPEND_KEY, open);
         int spine = source.indexOf("=this.spine.items.slice()", open);
         if (append < 0 || append >= close || spine < 0 || spine >= close) return;
+        sleepIdleTicker(source, open, close, edits);
         edits.replace(at, at + tag.length(), "<script src=\"./app_eink_inline.js\"></script>");
+    }
+
+    // Match only short windows of the local viewer. A different minifier
+    // can rename the bindings, so validate their uses before inserting code.
+    private static void sleepIdleTicker(String source, int open, int close, Edits edits) {
+        int root = source.indexOf(".updateRoot=function(", open);
+        int lazy = source.indexOf("._lazy=0)},", open);
+        int listener = source.indexOf(".updateRoot)", open);
+        if (lazy < 0 || lazy >= root || root >= listener || listener + ".updateRoot)".length() > close
+                || source.indexOf(".updateRoot=function(", root + 1) >= 0
+                || source.indexOf("._lazy=0)},", lazy + 1) >= 0
+                || source.indexOf(".updateRoot)", listener + 1) >= 0) return;
+        Matcher tick = InlinePatterns.TICK.matcher(source.substring(root, Math.min(root + 320, listener)));
+        // Some builds put an unrelated helper between the two functions.
+        Matcher render = InlinePatterns.RENDER.matcher(source.substring(lazy, Math.min(lazy + 160, root)));
+        Matcher add = InlinePatterns.LISTENER.matcher(
+                source.substring(Math.max(root, listener - 16), listener + ".updateRoot)".length()));
+        if (!tick.lookingAt() || !render.find() || !add.find()
+                || !tick.group(3).equals(render.group(1)) || !tick.group(4).equals(add.group(1))) return;
+        String ticker = tick.group(4), due = tick.group(5), options = tick.group(6);
+        String queue = render.group(3);
+        // The parameter and hoisted first-child variable can shadow a free
+        // queue reference even when its use in the renderer is unambiguous.
+        if (queue.equals(tick.group(1)) || queue.equals(tick.group(7)) || render.find()) return;
+        int config = source.indexOf("," + options + "={autoSleep:120,", open);
+        int pending = source.indexOf("," + queue + "=[],", config);
+        int deadline = source.indexOf("," + due + "=30,", pending);
+        if (config < 0 || config >= pending || pending >= deadline || deadline >= lazy) return;
+        int at = source.indexOf(ticker + ".frame>=", root);
+        // Compare with this function itself. A sole custom listener could
+        // delegate to updateRoot, or the export could be renamed or shadowed.
+        edits.insert(root + ".updateRoot=function".length(), " kkTickRoot");
+        edits.insert(at, idleTick(ticker, due, options, tick.group(2), queue, "kkTickRoot"));
     }
 
     static String rewrite(String source) {

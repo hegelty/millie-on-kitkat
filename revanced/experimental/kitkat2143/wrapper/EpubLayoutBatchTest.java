@@ -1,7 +1,61 @@
 package me.hegelty.kitkatwrapper;
 
 public final class EpubLayoutBatchTest {
-    private static void combinedRewrite() {
+    private static void inlineTicker(String document, String base, EpubLayoutBatch.TouchRewrite touch,
+                                     boolean emit) {
+        String setup = "var xr,Br={autoSleep:120,force3D:'auto'},xi=[],Ei=30,ji=function(){(x._lazy=0)},"
+                + "Bi=function(t,e,n,r){xi.length&&!xr&&ji(),t.render(e,n,r)};";
+        String root = "oa.updateRoot=function(t){if(Tr._ts&&(Bi(Tr,to(t,Tr)),kr=Go.frame),"
+                + "Go.frame>=Ei){Ei+=Br.autoSleep||120;var e=Tr._first;"
+                + "if((!e||!e._ts)&&Br.autoSleep&&Go._listeners.length<2){"
+                + "for(;e&&!e._ts;)e=e._next;e||Go.sleep()}}};";
+        String reader = setup + root + "Go.add(oa.updateRoot),start();";
+        String guard = EpubLayoutBatch.idleTick("Go", "Ei", "Br", "Tr", "xi", "kkTickRoot");
+        String input = document.replace("<script>", "<script>" + reader);
+        String normal = EpubLayoutBatch.rewriteViewer(document, 300, touch, base);
+        String patched = reader.replace("updateRoot=function(", "updateRoot=function kkTickRoot(")
+                .replace("Go.frame>=", guard + "Go.frame>=");
+        String output = EpubLayoutBatch.rewriteViewer(input, 300, touch, base);
+        if (!output.equals(normal.replace("<script>", "<script>" + patched))
+                || EpubLayoutBatch.rewriteViewer(output, 300, touch, base) != output) {
+            throw new AssertionError("inline ticker");
+        }
+        String renamed = input.replace(",Bi=function", ",xf=function(e){return e},Bi=function")
+                .replace("Go", "$t").replace("Br", "C").replace("oa", "rA")
+                .replace("xi", "q1").replace("Ei", "E2").replace("Tr", "Rt");
+        String renamedGuard = EpubLayoutBatch.idleTick("$t", "E2", "C", "Rt", "q1", "kkTickRoot");
+        String result = EpubLayoutBatch.rewriteViewer(renamed, 300, touch, base);
+        if (!result.contains(renamedGuard)) {
+            throw new AssertionError("renamed ticker");
+        }
+        if (emit) {
+            for (String html : new String[]{renamed, result}) {
+                int start = html.indexOf("var xr,");
+                System.out.println(html.substring(start, html.indexOf("start();", start) + "start();".length()));
+            }
+        }
+        for (String variant : new String[] {reader + root, setup + reader, reader + "Go.add(oa.updateRoot)",
+                reader.replace("Br={", "Dr={"), reader.replace("Bi=function", "Xi=function"),
+                reader.replace("Go.add", "Xo.add"), reader.replace("oa.updateRoot)", "oa.tick)"),
+                reader.replace("xi=[]", "zi=[]"), reader.replace("xi.length", "zi.length"),
+                reader.replace("Ei=30", "Ei=60"), reader.replace("Go.sleep()", "Go.pause()"),
+                reader.replace("xi=[]", "axi=[]"), reader.replace("xi", "e"),
+                reader.replace("xi", "t"),
+                reader.replace(",Bi=", ",Bi=function(t,e,n,r){xi.length&&!xr&&ji(),t.render(e)},Bi=")}) {
+            String changed = input.replace(reader, variant);
+            String expected = normal.replace("<script>", "<script>" + variant);
+            if (!EpubLayoutBatch.rewriteViewer(changed, 300, touch, base).equals(expected)) {
+                throw new AssertionError("unknown ticker");
+            }
+        }
+        for (String url : new String[] {null, "https://example.org/", base + "other/"}) {
+            if (EpubLayoutBatch.rewriteViewer(input, 300, touch, url).contains(guard)) {
+                throw new AssertionError("non-local ticker");
+            }
+        }
+    }
+
+    private static void combinedRewrite(boolean emit) {
         String anchor = "key:\"_onSelStart\"";
         String focus = "(){x.focus(),x.blur()}";
         String timer = "this._isTouchStart?this._longPressTimer=setTimeout(i.bind(this),300):i()";
@@ -20,6 +74,7 @@ public final class EpubLayoutBatchTest {
                 + new String(new char[2050]).replace('\0', ' ')
                 + "key:\"_appendContents\",value:function(){};" + reader.replace(anchor, anchor + ",value:")
                 + "</script>\n" + tag + "\n</body>\n</html>";
+        inlineTicker(document, base, touch, emit);
         for (int wait : new int[] {200, 300, 500, 1250}) {
             String marker = html.replace("=300;", "=" + Math.max(wait, 300) + ";");
             if (!marker.equals(EpubLayoutBatch.rewriteViewer(html, wait, touch))
@@ -312,7 +367,7 @@ public final class EpubLayoutBatchTest {
         chapterLists(args.length == 1 && "--nodes-fixture".equals(args[0]));
         locationDelay(args.length == 1 && "--schedule-fixture".equals(args[0]));
         families(args.length == 1 && "--family-fixture".equals(args[0]));
-        combinedRewrite();
+        combinedRewrite(args.length == 1 && "--ticker-fixture".equals(args[0]));
         pathSegments(args.length == 1 && "--path-fixture".equals(args[0]));
         for (String id : new String[] {"y", "x", "$"}) {
             String prefix = "(" + id + "=this.spine.items.slice()).sort(comparator),m=";

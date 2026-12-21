@@ -461,6 +461,39 @@ test("pinned CFI collection preserves every descendant index with one output arr
   assert.equal(check(nested).length, 128);
 });
 
+test("an inline ticker with renamed bindings wakes and keeps its periodic check", async t => {
+  const versions = await fixture(t, "--ticker-fixture");
+  for (const [index, code] of versions.entries()) {
+    const slept = [], painted = [];
+    const clock = {
+      frame: 0, _listeners: [],
+      sleep() { slept.push(this.frame); },
+      add(fn) { this._listeners.push(fn); }
+    };
+    const root = {_ts: 1, _first: null, render() { painted.push(clock.frame); }};
+    const context = {$t: clock, Rt: root, rA: {}, to() {}, start() {}};
+    vm.runInNewContext(code, context);
+    const tick = frame => { clock.frame = frame; clock._listeners[0](frame); };
+    tick(1);
+    tick(2);
+    root._first = {_ts: 1};
+    tick(3);
+    root._first = null;
+    tick(30);
+    assert.deepEqual(painted, [1, 2, 3, 30]);
+    assert.deepEqual(slept, index ? [2, 30] : [30]);
+    assert.equal(context.E2, 150);
+    // A forwarding listener can enter the root without being that root.
+    // Its own work still needs the clock running.
+    const custom = {...context, rA: {}, cb: {updateRoot: frame => custom.rA.updateRoot(frame)}};
+    clock._listeners.length = 0;
+    slept.length = 0;
+    vm.runInNewContext(code.replace(".add(rA.updateRoot)", ".add(cb.updateRoot)"), custom);
+    tick(2);
+    assert.deepEqual(slept, []);
+  }
+});
+
 async function tickerFixture(t) {
   const input = `(function (Go,Tr,Br,xi,Ei,paint,oa) {
     var kr;
