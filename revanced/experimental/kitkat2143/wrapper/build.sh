@@ -4,7 +4,7 @@ usage() {
   echo "usage: build.sh INPUT_APK ANDROID_JAR BUILD_TOOLS MORPHE_JAR WORK_DIR OUTPUT_APK [LAUNCH_ACTIVITY_JAVA | MODE DEXPOSED_AAR [CORE_AAR SAVEDSTATE_AAR [SQLCIPHER_SO]]]" >&2
   echo "--policy-reference and --agent-reference take the official 2.14.3 APK and no AAR (API 24)." >&2
   echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui, --dexposed-viewer, --dexposed-room, --dexposed-legacy, --dexposed-key-contract, --dexposed-key-request" >&2
-  echo "--dexposed-viewer requires the 2.14.3 API 19 preview, UI AARs and MILLIE_CONSCRYPT_AAR. Its output is unsigned." >&2
+  echo "--dexposed-viewer requires the 2.14.3 API 19 preview, UI AARs, ANDROID_NDK_HOME (r25c) and MILLIE_CONSCRYPT_AAR. Its output is unsigned." >&2
   echo "--dexposed-legacy takes DEXPOSED_AAR for 2.6/2.7, plus SQLCIPHER_SO for 2.8/2.9." >&2
   echo "UI and Room modes require Core 1.13.0 and lifecycle-viewmodel-savedstate 2.8.1 AARs." >&2
   echo "Room mode: supply the verified API 19 SQLCIPHER_SO for 2.10, 2.12 or 2.13. For the 2.10 baseline omit it." >&2
@@ -167,7 +167,10 @@ if [ "$#" -ge 8 ]; then
   jar cf "$hook/wrapper.jar" -C "$hook/classes" .
   "$tools/d8" --min-api 19 --lib "$platform" "${file_api[@]}" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar" "${conscrypt_inputs[@]}"
   additions=("--native" "$hook/libdexposed.so")
-  if [[ $7 == --dexposed-viewer ]]; then additions+=("--login-layout" "$hook/login19.xml"); fi
+  if [[ $7 == --dexposed-viewer ]]; then
+    bash "$src/build_frame_opacity.sh" "$hook/libframeopacity.so"
+    additions+=("--login-layout" "$hook/login19.xml" "--native" "$hook/libframeopacity.so")
+  fi
   if [[ ${#conscrypt_inputs[@]} -gt 0 ]]; then additions+=("--native" "$hook/libconscrypt_jni.so"); fi
   if [[ $use_ui_adapters == true ]]; then
     if [[ $use_viewer == true ]]; then

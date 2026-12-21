@@ -9,7 +9,7 @@ import stock
 from experimental.kitkat2143.verify_preview import digest
 
 # Both profiles now produce the same integrated reader.
-UPDATE = {path: stock.EXPECTED[path] for path in (*ENTRIES, stock.INLINE)}
+UPDATE = {path: stock.EXPECTED[path] for path in (*ENTRIES, stock.INLINE, stock.OPACITY)}
 
 
 def verify(source, result):

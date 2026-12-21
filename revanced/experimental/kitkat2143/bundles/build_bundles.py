@@ -128,7 +128,7 @@ def updates(base, target):
     check_file(base, COLUMNS)
     with ZipFile(base) as a, ZipFile(target) as b:
         names = payload(a)
-        if len(names) != 1363 or stock.INLINE in names or names | {stock.INLINE} != payload(b):
+        if len(names) != 1363 or stock.INLINE in names or stock.OPACITY in names or names | {stock.INLINE, stock.OPACITY} != payload(b):
             raise ValueError("Unexpected input layout")
         changed = {name for name in names if a.read(name) != b.read(name)}
         if changed != ENTRIES.keys() or any(sha256(b.read(name)).hexdigest() != stock.EXPECTED[name] for name in changed):
@@ -137,6 +137,10 @@ def updates(base, target):
         files = {f"epub2143/{key}.delta.gz": make_delta(inputs[name], b.read(name), 12 if key == "viewer" else 4)
                  for name, key in ENTRIES.items()}
         files["epub2143/inline.delta.gz"] = stock.inline_delta(b, make_delta)
+        opacity = b.read(stock.OPACITY)
+        if sha256(opacity).hexdigest() != stock.EXPECTED[stock.OPACITY]:
+            raise ValueError("Unexpected frame opacity library")
+        files[f"epub2143/files/{stock.OPACITY}.bin"] = opacity
         return files
 
 

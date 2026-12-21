@@ -32,7 +32,7 @@ Android 4.4.2에서 같은 43장 책을 닫았다가 다시 열 때 정상 종�
 * [리소스](wrapper/ViewerResourcesTest.java)는 부모 우선순위, 서비스 열거, 한글 URL, 누락, 네 스레드의 동시 열기를 검사한다.
 * [뷰어 종료](wrapper/test_epub_cleanup.py)는 정리 요청 전후에 자식이 제거된 경우, 자식이 남아 있거나 교체된 경우, 중복 요청과 메인 큐 종료를 검사한다. `wrapper`에서 `python3 -B -m unittest test_epub_cleanup`으로 실행한다.
 * [전송](wrapper/KitKatTransportTest.java)은 루프백 판정과 압축 조건, 파일 클라이언트 정책을 검사한다. [리스너](wrapper/FileReadWindowTest.java)는 별도 호출의 격리, 타임아웃 순서, 취소와 종료 처리를 검사한다. 호스트에서는 OkHttp 4.12.0, Okio JVM 3.6.0, Kotlin 표준 라이브러리 1.9.10을 클래스 경로에 둔다. 빌드에 쓰는 compileonly/fileclient 선언은 APK와 시험 런타임에서 제외한다.
-* [마스크](wrapper/device-tests/FrameCheck.java)는 Android의 Canvas를 사용한다. 아래 명령은 Android 빌드 도구와 adb가 경로에 있고 ANDROID_JAR, ANDROID_SERIAL이 각각 플랫폼 JAR과 시험 기기를 가리킬 때 이 문서의 폴더에서 실행한다.
+* [화면 버퍼 검사](wrapper/device-tests/FrameCheck.java)는 네이티브 라이브러리를 불러온 경우와 마스크를 사용한 경우를 별도 프로세스에서 확인한다. 두 실행에서 모두 `PASS 3150`을 확인한다. Linux x86-64에서 NDK r25c 경로를 `ANDROID_NDK_HOME`에 지정한다. Android 빌드 도구와 adb가 실행 경로에 있고 `ANDROID_JAR`, `ANDROID_SERIAL`이 각각 플랫폼 JAR과 API 19 ARMv7 시험 기기를 가리킬 때 이 문서의 폴더에서 실행한다.
 
 ```bash
 out=$(mktemp -d)
@@ -41,6 +41,10 @@ javac --release 8 -cp "$ANDROID_JAR" -d "$out/classes" \
   wrapper/membership/FrameOpacity.java wrapper/device-tests/FrameCheck.java
 jar cf "$out/tests.jar" -C "$out/classes" .
 d8 --min-api 19 --lib "$ANDROID_JAR" --output "$out/frames.jar" "$out/tests.jar"
-adb push "$out/frames.jar" /data/local/tmp/millie-frames.jar
-adb shell 'CLASSPATH=/data/local/tmp/millie-frames.jar app_process /system/bin me.hegelty.kitkatwrapper.FrameCheck'
+bash wrapper/build_frame_opacity.sh "$out/libframeopacity.so"
+device=/data/local/tmp/$(basename "$out")
+adb shell "mkdir '$device'"
+adb push "$out/frames.jar" "$out/libframeopacity.so" "$device/"
+adb shell "CLASSPATH=$device/frames.jar app_process /system/bin me.hegelty.kitkatwrapper.FrameCheck mask"
+adb shell "CLASSPATH=$device/frames.jar app_process -Djava.library.path=$device:/system/lib /system/bin me.hegelty.kitkatwrapper.FrameCheck native"
 ```
