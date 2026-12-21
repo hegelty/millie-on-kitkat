@@ -9,7 +9,7 @@ import time
 from measure_epub_layout import Device, measure, process_id, require_focus
 
 
-def settle(before, samples, difference, *, sparse=False, continuous=False):
+def settle(before, samples, difference, *, sparse=False, continuous=False, observe_ms=0):
     """Keep first change separate from the last frame that needed settling."""
     first = changed = None
     was_small = False
@@ -27,6 +27,10 @@ def settle(before, samples, difference, *, sparse=False, continuous=False):
             was_small = small
         if changed is None or difference(candidate, frame) > 100:
             changed, candidate = elapsed, frame
+        # The first paint can still revert after several seconds if the
+        # reader is busy. Keep sampling rather than sleeping after a pass.
+        if elapsed * 1000 < observe_ms:
+            continue
         if elapsed - changed >= 2.35 and small and elapsed >= 4.5:
             return frame, dict(first_ms=None, stable_ms=None, changed_pixels=pixels,
                                sparse_first_ms=round(first * 1000),
@@ -106,7 +110,8 @@ def turn_summary(rows, *, layout=None, exclude_first=False):
 
 
 def trip(steps, check, capture, difference, tap, report, *, sparse=False, return_limit=100,
-         summary=False, layout=None, exclude_first=False, continuous=False, wait_for_paint=None):
+         summary=False, layout=None, exclude_first=False, continuous=False, wait_for_paint=None,
+         observe_first_ms=0):
     # Hold only the comparison regions in memory. Never print the images,
     # coordinates, book metadata or accessibility tree.
     pages = []
@@ -139,7 +144,10 @@ def trip(steps, check, capture, difference, tap, report, *, sparse=False, return
                 if not wait_for_paint:
                     time.sleep(.01 if continuous else .03)
 
-        after, metrics = settle(before, samples(), difference, sparse=sparse, continuous=continuous)
+        after, metrics = settle(before, samples(), difference, sparse=sparse, continuous=continuous,
+                                observe_ms=observe_first_ms if index == 0 else 0)
+        if index == 0 and observe_first_ms:
+            metrics["observe_first_ms"] = observe_first_ms
         if continuous:
             # Include process/focus validation and frame capture between taps.
             if previous_start is not None:
@@ -188,6 +196,12 @@ def main():
     parser.add_argument("--continuous", action="store_true",
                         help="Allow another press after 1.25 s and at least 280 ms of stability. "
                              "Check the final page again after 2.35 s.")
+    parser.add_argument("--shelf-wait-ms", type=int,
+                        help="Extra delay after opening from the shelf, before validation. "
+                             "Defaults to 4000 with --continuous and 0 otherwise.")
+    parser.add_argument("--observe-first-ms", type=int, default=0,
+                        help="Minimum time to monitor the first turn for a late reversal. "
+                             "Does not delay the first press or change later intervals.")
     parser.add_argument("--expected-chapters", type=int,
                         help="Stop before turning pages if the shelf tap opens a different chapter count.")
     parser.add_argument("--summary", action="store_true",
@@ -206,6 +220,10 @@ def main():
     args = parser.parse_args()
     left, top, right, bottom = args.box
     cover = args.shelf_tap or args.shelf_pointer
+    if args.shelf_wait_ms is not None and (cover is None or args.shelf_wait_ms < 0):
+        parser.error("--shelf-wait-ms requires a shelf target and a nonnegative delay")
+    if not 0 <= args.observe_first_ms <= 40000:
+        parser.error("--observe-first-ms must be between 0 and 40000")
     if args.expected_chapters is not None and (cover is None or args.expected_chapters < 1):
         parser.error("--expected-chapters requires a shelf target and a positive chapter count")
     if not 0 <= args.return_limit <= 500:
@@ -228,9 +246,13 @@ def main():
     if cover is not None:
         layout = open_from_shelf(device, cover, args.expected_chapters,
                                  pointer=press if args.shelf_pointer else None)
+        wait_ms = args.shelf_wait_ms
+        if wait_ms is None:
+            wait_ms = 4000 if args.continuous else 0
+        layout["shelf_wait_ms"] = wait_ms
         print(json.dumps(dict(layout=layout)), flush=True)
-        if args.continuous:
-            time.sleep(4)
+        if wait_ms:
+            time.sleep(wait_ms / 1000)
 
     def capture():
         return ImageGrab.grab(bbox=tuple(args.box), xdisplay=os.environ["DISPLAY"]).convert("L")
@@ -258,7 +280,8 @@ def main():
             print(json.dumps(row), flush=True)
         trip(args.steps, check, read, difference, tap, report,
              sparse=args.sparse, return_limit=args.return_limit, summary=args.summary or args.exclude_first,
-             layout=layout, exclude_first=args.exclude_first, continuous=args.continuous, wait_for_paint=wait)
+             layout=layout, exclude_first=args.exclude_first, continuous=args.continuous, wait_for_paint=wait,
+             observe_first_ms=args.observe_first_ms)
 
     if args.xdamage:
         from epub_xdamage import watch

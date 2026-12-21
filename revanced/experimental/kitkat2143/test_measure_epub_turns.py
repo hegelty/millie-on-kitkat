@@ -96,6 +96,22 @@ class TurnTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 settle(0, samples, lambda a, b: abs(a - b))
 
+    def test_watch_first_discards_a_late_reversal_even_after_a_stable_second(self):
+        difference = lambda a, b: abs(a - b)
+        samples = [(.37, 103110), (1.3, 103110), (4.098, 0), (4.188, 103110), (6.5, 103110)]
+        _, row = settle(0, samples, difference, continuous=True, observe_ms=6500)
+        self.assertEqual(row["stable_ms"], 4188)
+        self.assertEqual(row["interval_ms"], 6500)
+        with self.assertRaises(RuntimeError):
+            settle(0, samples[:3] + [(6.6, 0)], difference, continuous=True, observe_ms=6500)
+
+    def test_watch_first_does_not_delay_other_presses(self):
+        with patch("measure_epub_turns.settle", wraps=settle) as measure:
+            self.run_trip([20000, 60000, 20000, 0], continuous=True, observe_first_ms=2500)
+        self.assertEqual([c.kwargs["observe_ms"] for c in measure.call_args_list], [2500, 0, 0, 0])
+        self.assertEqual(self.reports[0]["observe_first_ms"], 2500)
+        self.assertNotIn("observe_first_ms", self.reports[1])
+
     def test_small_change_records_a_separate_metric_only_when_requested(self):
         samples = [(.1, 1400), (.3, 3200), (3., 3200), (4.5, 3200)]
         difference = lambda a, b: abs(a - b)
