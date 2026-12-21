@@ -295,9 +295,10 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         pressed = 0;
         int id = ++generation;
         if (cover == null || cover == page) {
-            // A quick repeat outran rendering. Let the app draw normally and
-            // reseed both the location and bitmap from the committed page.
-            if (cover == page) unmaskWhenRestored(id);
+            // A quick repeat outran rendering. The restore was submitted
+            // before the down event. A matching navigation can now paint
+            // directly, without waiting for the idle compositor timeout.
+            reveal();
             hasNext = hasPrevious = false;
             pageNumber = 0;
             web.postDelayed(() -> refresh(delta, id), 560);
