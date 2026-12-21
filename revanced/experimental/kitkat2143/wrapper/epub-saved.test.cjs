@@ -47,6 +47,7 @@ test("all saved chapters complete once and are visible before load, including re
   assert.equal(placed.length, items.length);
   assert.ok(items.every(i => i.load && i.DOM.contents.style.display === "block"));
   assert.equal(finish(), true);
+  assert.equal(finish.measuredRow, false);
   assert.equal(viewer.display, display);
   assert.equal(viewer.locations._getTotalPage, total);
   assert.equal(viewer.epubDocument.kitkatImage, undefined);
@@ -225,6 +226,7 @@ test("prepare a measured single-page row before the opening append, then verify 
     if (mode === "valid") {
       for (const item of items) await render(item.index);
       assert.equal(finish(), true);
+      assert.equal(finish.measuredRow, true);
       assert.deepEqual(calls, [true]);
       assert.equal(viewport.style.display, "block");
     } else {
@@ -233,6 +235,7 @@ test("prepare a measured single-page row before the opening append, then verify 
         assert.equal(viewport.style.display, "inline-flex");
       }
       assert.equal(finish(), false);
+      assert.equal(finish.measuredRow, false);
     }
     assert.equal(doc.kitkatPageSizesReady, undefined);
   }

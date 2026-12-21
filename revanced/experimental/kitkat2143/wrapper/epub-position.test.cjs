@@ -169,7 +169,7 @@ test("skip a full chapter range when text before trailing whitespace proves the 
   assert.equal(items[1]._getTextWidth(viewer.layout), 1018);
 });
 
-function clock(preview) {
+function clock(preview, finish = {}) {
   const timers = new Map();
   const install = require("node:vm").runInNewContext("(" + position.toString() + ")", {
     window: {},
@@ -178,7 +178,7 @@ function clock(preview) {
   });
   const f = fixture();
   f.viewer.isSaved = true;
-  f.settle = install(f.viewer, {}, undefined, preview);
+  f.settle = install(f.viewer, finish, undefined, preview);
   f.step = () => {
     const fn = timers.get(1);
     timers.clear();
@@ -186,6 +186,21 @@ function clock(preview) {
   };
   return f;
 }
+
+test("preview receives the final saved row result after alignment, never on failed loads", () => {
+  for (const measured of [true, false, undefined]) {
+    const finish = {};
+    const seen = [];
+    const {viewer, settle} = clock((v, active, row) => {
+      seen.push([v === viewer, active(), row, v.scrollLeft()]);
+    }, finish);
+    // The scheduler closes the row only after the load listener is registered.
+    finish.measuredRow = measured;
+    settle(true);
+    assert.deepEqual(seen, [[true, true, measured, 536]]);
+  }
+  clock(() => assert.fail("preview on incomplete book"), {measuredRow: true}).settle(false);
+});
 
 test("font correction defers until the preview restores the row, without consuming a retry", () => {
   let painting = true, checks = 0;

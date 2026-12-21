@@ -33,6 +33,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
     private int generation, pressed, pageNumber;
     private float downX, downY;
     private long resumeAfter;
+    private boolean loaded;
     private Bitmap[] waitingFrames;
     private Object openingInput;
 
@@ -84,21 +85,25 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         return p != null && p.web == view ? p : null;
     }
 
-    static void attach(Activity owner, WebView web) {
-        if (!installed || web == null || web.isHardwareAccelerated() || !web.isAttachedToWindow()) return;
+    private static boolean normalDirection(Activity owner) {
         try {
             Object settings = owner.getClass().getMethod("getBookUserSettings").invoke(owner);
-            if (settings == null) return;
+            if (settings == null) return false;
             Object value = settings.getClass().getMethod("getPageDirection").invoke(settings);
             Class<?> type = owner.getClassLoader().loadClass(
                     "kr.co.millie.eink.epub.view.FunctionSettingView$PageDirection");
             Object normal = type.getField("LEFT_RIGHT_PREV_NEXT").get(null);
-            if (value == null || !value.equals(type.getMethod("getValue").invoke(normal))) return;
+            return value != null && value.equals(type.getMethod("getValue").invoke(normal));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unknown) {
-            return;
+            return false;
         }
+    }
+
+    static EpubPagePreview reserve(Activity owner, WebView web) {
+        if (!installed || web == null || web.isHardwareAccelerated() || !web.isAttachedToWindow()
+                || !normalDirection(owner)) return null;
         EpubPagePreview p = new EpubPagePreview(web);
-        if (!p.visible()) return;
+        if (!p.visible()) return null;
         EpubPagePreview old = active == null ? null : active.get();
         if (old != null) old.stop();
         active = new WeakReference<>(p);
@@ -106,6 +111,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         web.addOnLayoutChangeListener(p);
         web.getViewTreeObserver().addOnWindowFocusChangeListener(p);
         p.start();
+        return p;
     }
 
     private boolean visible() {
@@ -126,9 +132,8 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
             stop();
             return;
         }
-        // Allocate off the UI thread during the initial font checks.
-        // Only the UI thread may capture a WebView or publish the buffers.
-        long earliest = SystemClock.uptimeMillis() + 800;
+        // Only allocate blank buffers during pagination. Capturing even the
+        // initial column must wait for the final layout and reading position.
         try {
             new Thread(() -> {
                 try {
@@ -137,8 +142,11 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
                         if (stopped) return;
                         frames[i] = frame();
                     }
-                    if (!stopped) web.postDelayed(() -> begin(frames),
-                            Math.max(0, earliest - SystemClock.uptimeMillis()));
+                    if (!stopped) web.post(() -> {
+                        if (!valid(0)) return;
+                        waitingFrames = frames;
+                        begin();
+                    });
                 } catch (OutOfMemoryError | RuntimeException unavailable) {
                     web.post(this::stop);
                 }
@@ -148,19 +156,29 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         }
     }
 
-    private void begin(Bitmap[] frames) {
-        if (!valid(0)) return;
+    void ready(Activity owner, WebView viewer) {
+        if (web != viewer || !valid(0) || web.isHardwareAccelerated()
+                || web.isOpaque() != opaque || !normalDirection(owner)) {
+            stop();
+            return;
+        }
+        loaded = true;
+        resumeAfter = SystemClock.uptimeMillis() + 800;
+        begin();
+    }
+
+    private void begin() {
+        if (!loaded || waitingFrames == null || !valid(0)) return;
         // A busy renderer can deliver the first navigation seconds after
         // the finger lifts. Do not sample or cover its starting column.
-        if (openingInput != null) {
-            waitingFrames = frames;
-            return;
-        }
+        if (openingInput != null) return;
         long wait = resumeAfter - SystemClock.uptimeMillis();
         if (wait > 0) {
-            web.postDelayed(() -> begin(frames), wait);
+            web.postDelayed(this::begin, wait);
             return;
         }
+        Bitmap[] frames = waitingFrames;
+        waitingFrames = null;
         page = frames[0];
         next = frames[1];
         previous = frames[2];
@@ -318,11 +336,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         if (page == null) {
             openingInput = null;
             resumeAfter = SystemClock.uptimeMillis() + 560;
-            if (waitingFrames != null) {
-                Bitmap[] frames = waitingFrames;
-                waitingFrames = null;
-                begin(frames);
-            }
+            begin();
             return;
         }
         if (pressed != delta || !visible()) { stop(); return; }
@@ -358,7 +372,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         web.postDelayed(() -> prepare(delta, id), 475);
     }
 
-    private void stop() {
+    void stop() {
         if (stopped) return;
         stopped = true;
         generation++;

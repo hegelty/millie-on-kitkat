@@ -42,6 +42,7 @@ class LayoutTests(unittest.TestCase):
 
     def test_tap_command_time_stays_in_the_total(self):
         device = Mock(command=["adb"])
+        received = []
         pid = "u0 123 kr.co.millie.eink"
         focus = "mCurrentFocus=Window{u0 kr.co.millie.eink/."
         device.shell.side_effect = [pid, focus + "BookshelfActivity}", "", "",
@@ -50,7 +51,8 @@ class LayoutTests(unittest.TestCase):
                 patch("measure_epub_layout.lines", return_value=[self.marker, self.chapters, self.layout]), \
                 patch("measure_epub_layout.subprocess.Popen"), \
                 patch("measure_epub_layout.time.monotonic", side_effect=[10, 11.75, 67.5]):
-            stats = measure(device, (1, 2), 120)
+            stats = measure(device, (1, 2), 120, on_log=received.append)
+        self.assertEqual(received, [67.5])
         self.assertEqual(stats["tap_command_ms"], 1750)
         self.assertEqual(stats["tap_to_log_ms"], 57500)
         self.assertEqual(stats["layout_ms"], 45123)

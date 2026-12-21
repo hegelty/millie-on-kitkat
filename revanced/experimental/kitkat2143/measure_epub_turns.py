@@ -111,7 +111,7 @@ def turn_summary(rows, *, layout=None, exclude_first=False):
 
 def trip(steps, check, capture, difference, tap, report, *, sparse=False, return_limit=100,
          summary=False, layout=None, exclude_first=False, continuous=False, wait_for_paint=None,
-         observe_first_ms=0):
+         observe_first_ms=0, layout_received=None):
     # Hold only the comparison regions in memory. Never print the images,
     # coordinates, book metadata or accessibility tree.
     pages = []
@@ -146,6 +146,9 @@ def trip(steps, check, capture, difference, tap, report, *, sparse=False, return
 
         after, metrics = settle(before, samples(), difference, sparse=sparse, continuous=continuous,
                                 observe_ms=observe_first_ms if index == 0 else 0)
+        if index == 0 and layout_received is not None:
+            # Include focus, process and image checks, even with zero explicit wait.
+            metrics["layout_to_input_ms"] = round((start - layout_received) * 1000)
         if index == 0 and observe_first_ms:
             metrics["observe_first_ms"] = observe_first_ms
         if continuous:
@@ -169,8 +172,8 @@ def trip(steps, check, capture, difference, tap, report, *, sparse=False, return
         report(dict(summary=turn_summary(rows, layout=layout, exclude_first=exclude_first)))
 
 
-def open_from_shelf(device, tap, chapters, *, pointer=None):
-    layout = measure(device, tap, 180, collect_gc=True, pointer=pointer)
+def open_from_shelf(device, tap, chapters, *, pointer=None, on_log=None):
+    layout = measure(device, tap, 180, collect_gc=True, pointer=pointer, on_log=on_log)
     if chapters is not None and layout["chapters"] != chapters:
         raise RuntimeError("Unexpected chapter count. Check the book before turning pages.")
     return layout
@@ -243,9 +246,10 @@ def main():
                         "sleep", "0.045", "mouseup", "1"], check=True)
 
     layout = None
+    received = []
     if cover is not None:
         layout = open_from_shelf(device, cover, args.expected_chapters,
-                                 pointer=press if args.shelf_pointer else None)
+                                 pointer=press if args.shelf_pointer else None, on_log=received.append)
         wait_ms = args.shelf_wait_ms
         if wait_ms is None:
             wait_ms = 4000 if args.continuous else 0
@@ -281,7 +285,7 @@ def main():
         trip(args.steps, check, read, difference, tap, report,
              sparse=args.sparse, return_limit=args.return_limit, summary=args.summary or args.exclude_first,
              layout=layout, exclude_first=args.exclude_first, continuous=args.continuous, wait_for_paint=wait,
-             observe_first_ms=args.observe_first_ms)
+             observe_first_ms=args.observe_first_ms, layout_received=received[0] if received else None)
 
     if args.xdamage:
         from epub_xdamage import watch

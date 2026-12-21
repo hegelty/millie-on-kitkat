@@ -1,6 +1,9 @@
 // A software WebView can paint the adjacent column into a private bitmap.
 // Never scroll for that paint. The reader's scroll event commits a location.
-module.exports = function installPreview(viewer, active) {
+module.exports = function installPreview(viewer, active, measuredRow) {
+  // A downloaded reader must have completed the saved-spine scheduler
+  // with the measured LTR row intact. Keep unknown inline readers untouched.
+  if (!(typeof kkBundled2143 !== "undefined" && kkBundled2143) && measuredRow !== true) return;
   const doc = viewer.epubDocument, win = viewer.epubWindow;
   const viewport = viewer.DOM && viewer.DOM.viewport;
   if (!viewport || !win || !doc || viewer.kitkatPreview) return;
@@ -44,12 +47,14 @@ module.exports = function installPreview(viewer, active) {
     const loc = viewer.locations, item = viewer.spine.items[loc.index];
     if (!item || !item.load || !item.DOM || !item.DOM.contents ||
         page % 1 !== 0 || loc.currentPage !== page || loc.freezeCfi ||
-        page + delta < 1 || page + delta > loc.totalPage) return false;
-    // A neighbour across a chapter boundary may not yet be visible.
+        !(page >= 1 && page <= loc.totalPage)) return false;
+    // A chapter boundary is temporary. Leave navigation to the reader
+    // and retain the verified opposite neighbour for a reversal.
     const html = item.DOM.html, contents = item.DOM.contents;
     const start = html.offsetLeft, end = start + html.offsetWidth;
-    if (Math.min(left, left + delta * w) < start ||
-        Math.max(left, left + delta * w) + w > end) return false;
+    if (!(start <= left && left + w <= end)) return false;
+    if (page + delta < 1 || page + delta > loc.totalPage ||
+        left + delta * w < start || left + (delta + 1) * w > end) return 0;
 
     // Do not anticipate a tap on a link, figure, control or annotation.
     const nodes = contents.querySelectorAll(
