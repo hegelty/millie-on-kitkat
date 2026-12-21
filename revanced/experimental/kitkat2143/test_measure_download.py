@@ -85,6 +85,42 @@ class DownloadTests(unittest.TestCase):
         stats = download.summarize(transfer(), [(500000, 1000), (1500000, 1000)])["runs"][0]
         self.assertEqual(stats["active"]["percent_of_reference"], 180)
 
+    def test_time_budget_keeps_measured_intervals_and_counts_tail_once(self):
+        refs = [(1000000, 1000), (4000000, 1000)]
+        normal = download.summarize(transfer(), refs)
+        report = download.summarize(transfer(), refs, budget=True, expected_bytes=[900000])
+        self.assertEqual(report["runs"][0].pop("budget_90_percent"), {
+            "max_duration_ms": 400,
+            "active_saving_ms": 100,
+            "end_to_end_saving_ms": 300,
+            "tap_to_ready_saving_ms": None,
+            "bulk_saving_even_without_tail_ms": 50,
+        })
+        self.assertEqual(report, normal)
+
+    def test_budget_rounds_down_only_after_exact_rate_comparison(self):
+        for size, deadline, saving in ((2000000, 500, 0), (2000001, 499, 1), (1000000, 1000, 0)):
+            with self.subTest(size=size):
+                run, = download.summarize(transfer(), [(size, 1000)], budget=True)["runs"]
+                budget = run["budget_90_percent"]
+                self.assertEqual(budget["max_duration_ms"], deadline)
+                self.assertEqual(budget["active_saving_ms"], saving)
+                self.assertEqual(budget["bulk_saving_even_without_tail_ms"], 0)
+                self.assertEqual(run["active"]["at_least_90_percent"], saving == 0)
+        with self.assertRaises(download.MeasurementError):
+            download.summarize(transfer(), budget=True)
+
+    def test_expected_size_rejects_incomplete_or_mixed_transfers_even_if_quiet(self):
+        small = transfer()
+        small["samples"][7][2] -= 1
+        runs = [transfer(), small]
+        self.assertEqual(download.summarize(runs, expected_bytes=[900000, 899999]),
+                         download.summarize(runs))
+        for sizes in ([], [900000], [899999, 900000], [900000, 900000],
+                      [900000, 899998], [900000, 899999.0], [True, 899999], "PRIVATE"):
+            with self.subTest(sizes=sizes), self.assertRaises(download.MeasurementError):
+                download.summarize(runs, expected_bytes=sizes)
+
     def test_threshold_is_configurable_and_reported(self):
         report = download.summarize(transfer(), bulk_bytes=7000)
         self.assertEqual(report["bulk_bytes"], 7000)
@@ -177,6 +213,26 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(report, self.invoke(data, "-"))
         self.assertNotIn("PRIVATE", json.dumps(report))
         self.assertEqual(report, download.summarize(transfer()))
+
+    def test_budget_and_expected_size_cli(self):
+        report = self.invoke(self.counters, "--counters", "--reference", "500000", "1000",
+                             "--budget", "--expected-bytes", "60000", "--require-ready")
+        self.assertEqual(report["runs"][0]["budget_90_percent"]["max_duration_ms"], 133)
+        self.assertEqual(report["runs"][0]["budget_90_percent"]["tap_to_ready_saving_ms"], 267)
+        self.invoke(self.counters, "--counters", "--budget", fails=True)
+        self.invoke(self.counters, "--counters", "--expected-bytes", "60001", fails=True)
+        self.invoke(self.counters, "--counters", "--expected-bytes", "PRIVATE", fails=True)
+        self.invoke(json.dumps([transfer(), transfer()]), "--expected-bytes", "900000",
+                    "--expected-bytes", "899999", fails=True)
+
+    def test_quiet_after_full_write_does_not_prove_success_in_checked_batch(self):
+        ready = dict(transfer(), ready_ms=900)
+        quiet = transfer()
+        data = json.dumps([ready, quiet])
+        sizes = ("--expected-bytes", "900000", "--expected-bytes", "900000")
+        self.assertIsNone(self.invoke(data, *sizes)["runs"][1]["tap_to_ready"])
+        self.invoke(data, *sizes, "--require-ready", fails=True)
+        self.invoke(json.dumps([ready, ready]), *sizes, "--require-ready")
 
     def test_counter_reset_missing_or_extra_column_and_invalid_bits(self):
         for line in ("600 1 560000 0 0 1", "600 4080120 559999 0 0 1",
