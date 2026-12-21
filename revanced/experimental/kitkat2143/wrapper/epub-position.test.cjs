@@ -201,11 +201,32 @@ test("only a measured single-column first chapter defers the first repeat scan",
     if (mode === "unresolved") viewer.scrollTo(0);
     settle(true);
     assert.equal(checks, 1);
+    if (mode === "single") {
+      step();
+      assert.equal(checks, 1);
+    }
     step();
     step();
     step();
     assert.equal(checks, 4);
-    assert.deepEqual(delays, mode === "single" ? [1000, 1000, 3000] : [500, 1500, 3000]);
+    assert.deepEqual(delays, mode === "single" ? [0, 1400, 600, 3000] : [500, 1500, 3000]);
+    assert.equal(viewer.kitkatRequestedLocation, undefined);
+  }
+});
+
+test("input during or just after onLoad cancels the deferred opening scan", () => {
+  for (const afterLoad of [false, true]) {
+    const {viewer, events, settle, step, delays} = clock(null, {measuredRow: true});
+    let checks = 0;
+    viewer.epubCfi.parse = () => ({chapterIndex: 0});
+    viewer.getPage = () => { checks++; return 1; };
+    settle(true);
+    if (afterLoad) step();
+    events.touchstart();
+    step();
+    step();
+    assert.equal(checks, 1);
+    assert.deepEqual(delays, afterLoad ? [0, 1400] : [0]);
     assert.equal(viewer.kitkatRequestedLocation, undefined);
   }
 });

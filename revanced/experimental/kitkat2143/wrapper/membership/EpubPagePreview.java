@@ -28,6 +28,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
     private final int width, height, slop;
     private final boolean opaque;
     private Bitmap page, previous, next, cover;
+    private FrameOpacity opacity;
     private boolean hasNext, hasPrevious, drawing, preparing;
     private boolean confirmNext, confirmPrevious;
     private volatile boolean stopped;
@@ -128,11 +129,13 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         if (!valid(0)) return;
         Runtime runtime = Runtime.getRuntime();
         long bytes = 12L * width * height;
-        if (bytes <= 0 || bytes > 20L * 1024 * 1024 ||
-                runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory() < bytes + (24L << 20)) {
+        long available = runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory();
+        long budget = Math.min(20L << 20, available - (24L << 20));
+        if (bytes <= 0 || bytes > budget) {
             stop();
             return;
         }
+        boolean checkPixels = !opaque && bytes + FrameOpacity.bytes(width) <= budget;
         // Only allocate blank buffers during pagination. Capturing even the
         // initial column must wait for the final layout and reading position.
         try {
@@ -143,8 +146,11 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
                         if (stopped) return;
                         frames[i] = frame();
                     }
+                    if (stopped) return;
+                    FrameOpacity mask = checkPixels ? new FrameOpacity(width) : null;
                     if (!stopped) web.post(() -> {
                         if (!valid(0)) return;
+                        opacity = mask;
                         waitingFrames = frames;
                         begin();
                     });
@@ -164,7 +170,9 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
             return;
         }
         loaded = true;
-        resumeAfter = SystemClock.uptimeMillis() + 800;
+        // Give the opening gesture priority over the first full WebView
+        // capture. A confirmed turn will start its own, shorter timer.
+        resumeAfter = SystemClock.uptimeMillis() + 1250;
         begin();
     }
 
@@ -208,8 +216,14 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         drawing = true;
         try {
             // The spare frame can still contain a different column.
-            if (!opaque) target.eraseColor(android.graphics.Color.TRANSPARENT);
+            if (!opaque) {
+                if (opacity != null) target.setHasAlpha(true);
+                target.eraseColor(android.graphics.Color.TRANSPARENT);
+            }
             web.draw(new Canvas(target));
+            // A transparent WebView may still paint an entire opaque page.
+            // Only that captured frame may bypass source-over blending.
+            if (opacity != null && opacity.opaque(target)) target.setHasAlpha(false);
         } finally {
             drawing = false;
         }
@@ -409,6 +423,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         if (tree.isAlive()) tree.removeOnWindowFocusChangeListener(this);
         if (preparing && web.isAttachedToWindow()) web.evaluateJavascript(FINISH, null);
         reveal();
+        opacity = null;
         waitingFrames = null;
         page = previous = next = null;
     }
