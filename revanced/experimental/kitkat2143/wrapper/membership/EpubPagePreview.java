@@ -421,10 +421,11 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
             hasPrevious = false;
             confirmNext = confirmPrevious;
         }
-        // Keep the confirmed page in the software buffer while the
-        // reader measures the real scroll. Avoid a redundant full-screen
-        // WebView paint immediately before preparing its next neighbour.
-        web.postDelayed(() -> prepare(delta, id), 475);
+        // The reverse frame now holds the flag for the boundary just
+        // crossed. Give illustrated pages more time to paint by starting
+        // their next preview as soon as we would after the opening turn.
+        boolean crossed = delta == 1 ? confirmPrevious : confirmNext;
+        web.postDelayed(() -> prepare(delta, id), crossed ? 320 : 475);
     }
 
     void stop() {
