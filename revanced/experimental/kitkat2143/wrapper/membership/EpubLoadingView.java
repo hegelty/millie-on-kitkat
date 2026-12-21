@@ -20,7 +20,6 @@ import java.util.regex.Pattern;
 final class EpubLoadingView extends View implements Runnable {
     private static final Pattern COUNT = Pattern.compile("kitkat-epub-layout-([0-9]{1,6})-([1-9][0-9]{0,5})");
     private final Activity activity;
-    private final Runnable afterLayout = EpubMapper.afterLayout();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path book = new Path();
     private final float dp;
@@ -103,7 +102,6 @@ final class EpubLoadingView extends View implements Runnable {
             previous = state;
             if ("kitkat-epub-load-ready".equals(state)) {
                 ready = true;
-                afterLayout.run();
                 EpubPagePreview.attach(activity, web);
                 showStatus("페이지 배치 완료", true, null, -1);
             } else if ("kitkat-epub-finishing".equals(state)) {

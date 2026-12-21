@@ -198,8 +198,7 @@ final class EpubMapper {
         if (Build.VERSION.SDK_INT == 19 && decor.isAttachedToWindow()) listener.onViewAttachedToWindow(decor);
     }
 
-    private Runnable pendingEvent;
-    private boolean requested;
+    private boolean eventRequested;
     private Bitmap loadingFrame;
     private int loadingId;
 
@@ -212,39 +211,22 @@ final class EpubMapper {
         return result != null && !result.isRecycled() ? result : null;
     }
 
-    // The progress view is attached to one reader. A late title from an
-    // older window must never start work for its replacement.
-    static Runnable afterLayout() {
-        EpubMapper owner = active;
-        return () -> {
-            if (owner != null) owner.loaded(active);
-        };
-    }
-
-    // Schedule the event mapper only after a real Book has been created.
-    // Keep its allocations off the opening path. An early touch still
-    // takes the normal factory path and always wins the slot.
-    void deferEvent(Slot source, Runnable prepare) {
-        if (source == null || source != sites.get("Book") || stopped || requested
-                || pendingEvent != null || sites.containsKey("ContentEvent")) return;
-        pendingEvent = prepare;
-    }
-
-    void loaded(EpubMapper current) {
-        Runnable job = pendingEvent;
-        pendingEvent = null;
-        if (this != current || job == null || stopped || sites.containsKey("ContentEvent")) return;
-        requested = true;
-        job.run();
+    // The first Book factory runs while the reader is still paginating.
+    // Waiting for the final title used to race a tap on the visible text.
+    // A real event may always take the normal factory path during preparation.
+    boolean requestEvent(Slot source) {
+        if (eventRequested || stopped || source == null || source != sites.get("Book")
+                || sites.containsKey("ContentEvent")) return false;
+        eventRequested = true;
+        return true;
     }
 
     void offerTouch(EpubMapper current, Slot ready) {
-        if (requested) offer(current, "ContentEvent", ready);
+        if (eventRequested) offer(current, "ContentEvent", ready);
     }
 
     void stop() {
         stopped = true;
-        pendingEvent = null;
         loadingFrame = null;
         sites.clear();
     }
@@ -336,7 +318,7 @@ final class EpubMapper {
 
         void touch(EpubMapper owner) {
             new Thread(() -> {
-                setPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                setPriority(android.os.Process.THREAD_PRIORITY_DEFAULT + 1);
                 prepare(owner, "ContentEvent", "readerFor", "ContentEvent$EventJsonWrapper");
             }, "EpubEvent").start();
         }
@@ -437,7 +419,7 @@ final class EpubMapper {
                 if (slot != null && result != null && result.getClass() == mapper) {
                     slot.remember(result, writer, reader);
                     EpubMapper owner = active;
-                    owner.deferEvent(slot, () -> preparation.touch(owner));
+                    if (owner.requestEvent(slot)) preparation.touch(owner);
                 }
             }
         });

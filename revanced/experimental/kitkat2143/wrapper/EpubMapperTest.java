@@ -34,48 +34,30 @@ public final class EpubMapperTest {
     }
 
     private static void preparation() {
-        // A missing or early progress title must not make the actual
-        // event wait for preparation or allow it to replace a real slot.
-        for (boolean earlyTitle : new boolean[]{false, true}) {
-            EpubMapper owner = new EpubMapper();
-            if (earlyTitle) owner.loaded(owner);
-            owner.deferEvent(owner.slot("Book"), () -> { throw new AssertionError(); });
-            EpubMapper.Slot real = owner.slot("ContentEvent");
-            owner.loaded(owner);
-            owner.offerTouch(owner, new EpubMapper.Slot());
-            check(owner.slot("ContentEvent") == real);
-            owner.stop();
-        }
+        EpubMapper owner = new EpubMapper(), next = new EpubMapper();
+        EpubMapper.Slot prepared = new EpubMapper.Slot();
+        check(!owner.requestEvent(null));
+        check(!owner.requestEvent(owner.slot("PreloadData")));
+        check(!owner.requestEvent(next.slot("Book")));
+        EpubMapper.Slot book = owner.slot("Book");
+        check(owner.requestEvent(book));
+        check(!owner.requestEvent(book));
+        owner.offerTouch(owner, prepared);
+        check(owner.slot("ContentEvent") == prepared);
 
-        // A real touch before load or while the job runs wins the slot.
-        for (String mode : new String[]{"normal", "early", "during", "stopped",
-                "replaced", "closed", "late", "noBook", "already"}) {
-            EpubMapper.Shelf window = new EpubMapper.Shelf();
-            EpubMapper owner = window.begin(new Object());
-            EpubMapper next = new EpubMapper();
-            EpubMapper.Slot prepared = new EpubMapper.Slot();
+        for (String mode : new String[]{"early", "during", "stopped", "closed", "replaced", "noBook"}) {
+            owner = new EpubMapper();
+            book = owner.slot("Book");
             EpubMapper.Slot real = null;
-            int[] starts = {0};
-            check(window.take() == owner);
-            if (mode.equals("already")) real = owner.slot("ContentEvent");
-            owner.deferEvent(owner.slot("PreloadData"), () -> { throw new AssertionError(); });
-            if (!mode.equals("noBook")) {
-                EpubMapper.Slot book = owner.slot("Book");
-                owner.deferEvent(book, () -> starts[0]++);
-                owner.deferEvent(book, () -> { throw new AssertionError(); });
-            }
-            check(starts[0] == 0);
             if (mode.equals("early")) real = owner.slot("ContentEvent");
             if (mode.equals("stopped")) owner.stop();
-            owner.loaded(mode.equals("replaced") ? next : owner);
-            owner.loaded(owner);
-            boolean ran = mode.equals("normal") || mode.equals("during")
-                    || mode.equals("closed") || mode.equals("late");
-            check(starts[0] == (ran ? 1 : 0));
+            if (!mode.equals("noBook")) {
+                check(owner.requestEvent(book) == !(mode.equals("early") || mode.equals("stopped")));
+            }
             if (mode.equals("during")) real = owner.slot("ContentEvent");
             if (mode.equals("closed")) owner.stop();
-            owner.offerTouch(mode.equals("late") ? next : owner, prepared);
-            check((owner.slot("ContentEvent") == prepared) == mode.equals("normal"));
+            owner.offerTouch(mode.equals("replaced") ? next : owner, prepared);
+            check(owner.slot("ContentEvent") != prepared);
             if (real != null) check(owner.slot("ContentEvent") == real);
             check(next.slot("ContentEvent") != prepared);
         }

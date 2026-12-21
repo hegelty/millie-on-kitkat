@@ -282,6 +282,16 @@ async function compileBundle(t, source, kind) {
 public class Fixture {
     public static void main(String[] args) {
         String input = args[0];
+        if (args[1].equals("tap")) {
+            System.out.println(PrecompileViewer.pairTap(input));
+            for (String invalid : new String[] {"", input + input, input.replace("_onSelEnd", "end")}) {
+                try {
+                    PrecompileViewer.pairTap(invalid);
+                    throw new AssertionError("invalid selection site");
+                } catch (IllegalStateException expected) {}
+            }
+            return;
+        }
         if (args[1].equals("nodes")) {
             System.out.println(PrecompileViewer.collectCfiNodes(input));
             for (String invalid : new String[] {"", input + input, input.replace("epub-ignore", "ignore")}) {
@@ -320,6 +330,64 @@ public class Fixture {
   const result = await execFile("java", ["-cp", dir, "me.hegelty.kitkatwrapper.Fixture", source, kind]);
   return result.stdout;
 }
+
+test("pair only the primary mouse fallback of an unfinished KitKat tap", async t => {
+  const source = [
+    '([{key:"_onSelStart",value:function(t){',
+    'this.starts++;this._isTouchStart=t.type==="touchstart";',
+    'var r=this._isTouchStart?t.touches[0]:t;this._touchType=r.touchType;',
+    'this._isPressDown=!0,this._startX=r.clientX;',
+    'if(this._isTouchStart)this._longPressTimer=setTimeout(()=>{if(!this.selections)this.selections++;},500);',
+    'else this.selections++;}},{key:"_onSelEnd",value:function(t){',
+    'this._isPressDown=false;clearTimeout(this._longPressTimer);this.ends++;}}])'
+  ].join("");
+  const patched = await compileBundle(t, source, "tap");
+  function fixture(text, touches = [{}]) {
+    const state = {starts: 0, ends: 0, selections: 0};
+    let timer, now = 1000;
+    const [start, end] = vm.runInNewContext(text, {
+      Date: {now: () => now},
+      setTimeout(fn) { timer = fn; return 1; },
+      clearTimeout(id) { if (id === 1) timer = null; }
+    });
+    const target = {}, point = {clientX: 35.5, clientY: 52.2};
+    const send = event => start.value.call(state, event);
+    if (touches) send({type: "touchstart", target, touches: touches.map(t => ({...point, ...t}))});
+    return {
+      state,
+      mouse(overrides, delay = 320) {
+        now += delay;
+        send({type: "mousedown", button: 0, target, clientX: 36, clientY: 52, ...overrides});
+      },
+      hold() { if (timer) timer(); },
+      end(type) { end.value.call(state, {type}); }
+    };
+  }
+  for (const [text, starts, selections] of [[source, 2, 1], [patched, 1, 0]]) {
+    const tap = fixture(text);
+    tap.mouse();
+    tap.hold();
+    tap.end("mouseup");
+    assert.deepEqual([tap.state.starts, tap.state.ends, tap.state.selections], [starts, 1, selections]);
+    assert.ok(!tap.state._kkDown);
+  }
+  const held = fixture(patched);
+  held.hold();
+  held.end("touchend");
+  assert.equal(held.state.selections, 1);
+  assert.equal(held.state._kkDown, null);
+  held.mouse();
+  assert.equal(held.state.selections, 2);
+  for (const [touches, event, delay] of [
+    [null], [[{}, {}]], [[{touchType: "stylus"}]], [undefined, {button: 2}],
+    [undefined, {target: {}}], [undefined, {clientX: 38}], [undefined, {clientY: 49}],
+    [undefined, {}, -1], [undefined, {}, 900]
+  ]) {
+    const other = fixture(patched, touches);
+    other.mouse(event, delay);
+    assert.equal(other.state.selections, 1);
+  }
+});
 
 test("pinned CFI collection preserves every descendant index with one output array", async t => {
   const original = String.raw`({key:"getChildNodes",value:function(t){if(t){for(var e=[],n=t.childNodes.length,r=0;r<n;r++){var i=t.childNodes[r];(i.nodeType!==Node.TEXT_NODE||i.nodeType===Node.TEXT_NODE&&/\S+/g.test(i.textContent))&&e.push(i),i.nodeType===Node.ELEMENT_NODE&&(y(i,"epub-ignore")||e.push.apply(e,Ot(this.getChildNodes(i))))}return e}}})`;

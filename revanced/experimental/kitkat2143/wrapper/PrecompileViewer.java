@@ -55,6 +55,26 @@ public final class PrecompileViewer {
                 + "Go.frame>=Ei){Ei+=Br.autoSleep||120;");
     }
 
+    // A busy KitKat WebView can deliver touchstart, mousedown, mouseup
+    // without a touchend. The reader starts a selection immediately on
+    // mousedown, even for a short tap. Keep the original down and the
+    // actual release, cancelling only the matching pending long press.
+    static String pairTap(String reader) {
+        String start = "key:\"_onSelStart\",value:function(t){";
+        String down = "this._isPressDown=!0,this._startX=r.clientX;";
+        String end = "key:\"_onSelEnd\",value:function(t){";
+        reader = replaceOnce(reader, start, start
+                + "var kkDown=this._kkDown;this._kkDown=null;"
+                + "if(kkDown&&t.type==='mousedown'&&t.button===0&&this._isPressDown&&this._isTouchStart"
+                + "&&t.target===kkDown.node&&Math.abs(t.clientX-kkDown.x)<2&&Math.abs(t.clientY-kkDown.y)<2){"
+                + "var kkAge=Date.now()-kkDown.time;"
+                + "if(kkAge>=0&&kkAge<900){clearTimeout(this._longPressTimer);return;}}");
+        reader = replaceOnce(reader, down, down
+                + "if(this._isTouchStart&&t.touches&&t.touches.length===1&&this._touchType!=='stylus')"
+                + "this._kkDown={node:t.target,x:r.clientX,y:r.clientY,time:Date.now()};");
+        return replaceOnce(reader, end, end + "this._kkDown=null;");
+    }
+
     // CFI indices count a pre-order walk. The bundled recursion copies
     // every child's result into a spread temporary and then into its parent.
     // Visit ignored elements in order and skip their descendants. The
@@ -88,7 +108,7 @@ public final class PrecompileViewer {
             }
             return "key:\"_onSelStart\"(){}";
         });
-        reader = collectCfiNodes(reader);
+        reader = pairTap(collectCfiNodes(reader));
         String timer = EpubLayoutBatch.TOUCH_TIMER;
         if (!reader.contains("kitkatPrepareSpine") || reader.contains(".focus(),")
                 || !reader.contains(timer) || reader.indexOf(timer) != reader.lastIndexOf(timer)
