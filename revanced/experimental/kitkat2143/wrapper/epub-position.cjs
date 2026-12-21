@@ -113,7 +113,8 @@ module.exports = function position(viewer, finish, accelerateTurns, installPrevi
         !html || !contents.firstChild || !html.offsetWidth ||
         typeof item.setWidth !== "function") return false;
     const boundary = size - width;
-    if (body.scrollWidth <= boundary || body.scrollWidth > size) return false;
+    const extent = body.scrollWidth;
+    if (extent <= boundary || extent > size) return false;
     const range = doc.createRange();
     const left = html.getBoundingClientRect().left;
     // Trailing whitespace and empty blocks are common. Look behind them
@@ -136,14 +137,17 @@ module.exports = function position(viewer, finish, accelerateTurns, installPrevi
     }
     range.selectNodeContents(contents);
     const boxes = range.getClientRects();
-    let end = 0;
+    // First look for content in the last two columns. Once the penultimate
+    // one is occupied, only a box past its right edge can change the result.
+    let limit = boundary - width;
     for (let i = boxes.length - 1; i >= 0; --i) {
       const box = boxes[i];
-      if (!box.width || !box.height) continue;
-      if (box.right - left > boundary) return false;
-      end = Math.max(end, box.right - left);
+      const right = box.right - left;
+      if (right <= limit || !box.width || !box.height) continue;
+      if (!(right <= boundary)) return false;
+      limit = boundary;
     }
-    return end > boundary - width;
+    return limit === boundary;
   }
 
   let acceptedSearch;

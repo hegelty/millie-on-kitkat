@@ -169,6 +169,62 @@ test("skip a full chapter range when text before trailing whitespace proves the 
   assert.equal(items[1]._getTextWidth(viewer.layout), 1018);
 });
 
+test("check only the rectangles that can affect the trailing page", () => {
+  const {viewer, items, settle} = fixture();
+  const item = items[0];
+  const {contents, html, body} = item.DOM;
+  const create = viewer.epubDocument.createRange;
+  let reads = 0, dimensions = 0, edge = 1018, raw = 1018, boxes = [];
+  item._getTextWidth = () => raw;
+  Object.defineProperty(body, "scrollWidth", {get() { reads++; return edge; }});
+  viewer.epubDocument.createRange = () => {
+    const range = create();
+    const list = range.getClientRects;
+    range.getClientRects = function () {
+      if (this.node !== contents) return list.call(this);
+      return boxes.map(([x, w, h]) => ({
+        right: html.getBoundingClientRect().left + x,
+        get width() { dimensions++; return w; },
+        get height() { dimensions++; return h; }
+      }));
+    };
+    return range;
+  };
+  settle(true);
+  const read = () => item._getTextWidth(viewer.layout);
+  reads = 0;
+  boxes = [[480, 30, 30], [530, 10, 20], [536, 1, 1]];
+  assert.equal(read(), 536);
+  assert.equal(reads, 1);
+  assert.equal(dimensions, 2);
+  // A late image can occupy the final column anywhere in document order.
+  boxes.unshift([537, 1, 1]);
+  assert.equal(read(), 1018);
+  boxes[0] = [600, 0, 10];
+  assert.equal(read(), 536);
+  boxes[0] = [600, 10, 0];
+  assert.equal(read(), 536);
+  edge = 536;
+  assert.equal(read(), 1018);
+  edge = 1072;
+  assert.equal(read(), 536);
+  edge = 1200;
+  assert.equal(read(), 1018);
+  assert.equal(reads, 7);
+
+  // With three columns, content in the first one alone cannot justify
+  // removing a page. A fractional change across either edge matters.
+  raw = edge = 1554;
+  boxes = [[536, 10, 10]];
+  assert.equal(read(), 1554);
+  boxes.push([536.25, 1, 1]);
+  assert.equal(read(), 1072);
+  boxes.push([1072.25, 1, 1]);
+  assert.equal(read(), 1554);
+  boxes = [[NaN, 1, 1], [1072, 1, 1]];
+  assert.equal(read(), 1554);
+});
+
 function clock(preview, finish = {}) {
   const timers = new Map(), delays = [];
   const install = require("node:vm").runInNewContext("(" + position.toString() + ")", {
