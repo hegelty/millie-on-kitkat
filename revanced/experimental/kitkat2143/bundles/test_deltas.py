@@ -37,7 +37,7 @@ class DeltaTests(unittest.TestCase):
         columns = Archive({**original, **additions, stock.VIEWER: b"/* columns */" + VIEWER})
         changed = {stock.LOGIN: b"login-new", "AndroidManifest.xml": b"manifest-v2",
                    "classes2.dex": b"runtime-v2", stock.READER: MARKER, stock.VIEWER: MERGED,
-                   stock.SEARCH: b"search-startPage-new"}
+                   stock.INLINE: VIEWER.replace(b"+ 1", b"+ 2"), stock.SEARCH: b"search-startPage-new"}
         changed.update({path: b"control-v2" for path in controls})
         target = Archive({**columns, **changed})
         expected = {name: sha256(data).hexdigest() for name, data in (changed | additions).items()}
@@ -51,6 +51,15 @@ class DeltaTests(unittest.TestCase):
             standalone = stock.entries(original, target, bundles.make_delta)
             update = bundles.updates(columns, target)
             check.assert_called_once_with(columns, bundles.COLUMNS)
+            self.assertEqual(standalone["epub2143/inline.delta.gz"], update["epub2143/inline.delta.gz"])
+            for invalid in (Archive(columns), Archive(target)):
+                invalid[stock.INLINE] = b"unexpected bridge"
+                with self.assertRaises(ValueError):
+                    bundles.updates(columns, invalid)
+                with self.assertRaises(ValueError):
+                    stock.entries(original, invalid, bundles.make_delta)
+            with self.assertRaisesRegex(ValueError, "Unexpected input layout"):
+                bundles.updates(target, target)
 
         for base, entries, files in ((original, stock.DELTAS, standalone), (columns, bundles.ENTRIES, update)):
             with self.subTest(profile=entries):
@@ -63,15 +72,23 @@ class DeltaTests(unittest.TestCase):
                 self.assertEqual(reader, bundles.make_delta(READER, MARKER, block=4))
                 self.assertNotIn(LICENSE, gzip.decompress(reader))
                 self.assertEqual(bundles.apply_delta(READER + base[stock.VIEWER], viewer), MERGED)
+                inline = files["epub2143/inline.delta.gz"]
+                self.assertEqual(bundles.apply_delta(MERGED, inline), target[stock.INLINE])
+                with self.assertRaisesRegex(ValueError, "already updated"):
+                    bundles.apply_delta(base[stock.VIEWER], inline)
                 search = files["epub2143/search.delta.gz"]
                 self.assertEqual(bundles.apply_delta(base[stock.SEARCH], search), target[stock.SEARCH])
                 with self.assertRaisesRegex(ValueError, "already updated"):
                     bundles.apply_delta(target[stock.SEARCH], search)
-                for path in (stock.READER, stock.VIEWER, stock.SEARCH):
+                for path in (stock.READER, stock.VIEWER, stock.INLINE, stock.SEARCH):
                     self.assertNotIn(f"epub2143/files/{path}.bin", files)
 
                 staged = bundles.apply_deltas(base.read, files, entries)
-                self.assertEqual(staged, {path: target[path] for path in entries})
+                self.assertEqual(staged, bundles.apply_deltas(base.get, files, entries))
+                self.assertEqual(staged, {path: target[path] for path in (*entries, stock.INLINE)})
+                conflict = {**base, stock.INLINE: b"unexpected bridge"}
+                with self.assertRaisesRegex(ValueError, "Unexpected inline viewer bridge"):
+                    bundles.apply_deltas(conflict.get, files, entries)
                 self.assertEqual(base[stock.READER], READER)
                 with self.assertRaisesRegex(ValueError, "already updated"):
                     bundles.apply_delta(MARKER + base[stock.VIEWER], viewer)

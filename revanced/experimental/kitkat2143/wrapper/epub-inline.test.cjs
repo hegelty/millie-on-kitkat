@@ -282,6 +282,10 @@ async function compileBundle(t, source, kind) {
 public class Fixture {
     public static void main(String[] args) {
         String input = args[0];
+        if (args[1].equals("inline")) {
+            System.out.println(PrecompileViewer.inlineBridge(input));
+            return;
+        }
         if (args[1].equals("tap")) {
             System.out.println(PrecompileViewer.pairTap(input));
             for (String invalid : new String[] {"", input + input, input.replace("_onSelEnd", "end")}) {
@@ -330,6 +334,17 @@ public class Fixture {
   const result = await execFile("java", ["-cp", dir, "me.hegelty.kitkatwrapper.Fixture", source, kind]);
   return result.stdout;
 }
+
+test("the inline bridge keeps its scope and the already loaded reader", async t => {
+  const bridge = await compileBundle(t,
+    'var privateBridge = 123; this.seen = [kkBundled2143, this === window, ePub];', "inline");
+  const doc = {ePub: {}, kkBundled2143: "outer"};
+  doc.window = doc;
+  vm.runInNewContext(bridge, doc);
+  assert.deepEqual([...doc.seen], [false, true, doc.ePub]);
+  assert.equal(doc.kkBundled2143, "outer");
+  assert.equal(doc.privateBridge, undefined);
+});
 
 test("pair only the primary mouse fallback of an unfinished KitKat tap", async t => {
   const source = [

@@ -112,22 +112,32 @@ def apply_delta(source, delta):
 def apply_deltas(read, files, entries):
     """Stage the regular deltas in stock.DELTAS or ENTRIES before any writes."""
     inputs = stock.delta_inputs(read, entries)
-    return {path: apply_delta(inputs[path], files[f"epub2143/{key}.delta.gz"])
-            for path, key in entries.items()}
+    changes = {path: apply_delta(inputs[path], files[f"epub2143/{key}.delta.gz"])
+               for path, key in entries.items()}
+    try:
+        existing = read(stock.INLINE)
+    except KeyError:  # ZipFile.read, unlike a nullable patcher lookup.
+        existing = None
+    if existing is not None:
+        raise ValueError("Unexpected inline viewer bridge in input")
+    changes[stock.INLINE] = apply_delta(changes[stock.VIEWER], files["epub2143/inline.delta.gz"])
+    return changes
 
 
 def updates(base, target):
     check_file(base, COLUMNS)
     with ZipFile(base) as a, ZipFile(target) as b:
         names = payload(a)
-        if len(names) != 1363 or names != payload(b):
+        if len(names) != 1363 or stock.INLINE in names or names | {stock.INLINE} != payload(b):
             raise ValueError("Unexpected input layout")
         changed = {name for name in names if a.read(name) != b.read(name)}
         if changed != ENTRIES.keys() or any(sha256(b.read(name)).hexdigest() != stock.EXPECTED[name] for name in changed):
             raise ValueError(f"Unexpected change set: {sorted(changed)}")
         inputs = stock.delta_inputs(a.read, ENTRIES)
-        return {f"epub2143/{key}.delta.gz": make_delta(inputs[name], b.read(name), 12 if key == "viewer" else 4)
-                for name, key in ENTRIES.items()}
+        files = {f"epub2143/{key}.delta.gz": make_delta(inputs[name], b.read(name), 12 if key == "viewer" else 4)
+                 for name, key in ENTRIES.items()}
+        files["epub2143/inline.delta.gz"] = stock.inline_delta(b, make_delta)
+        return files
 
 
 def compile_bundle(out, desktop, entries, *, profile, title, stem):

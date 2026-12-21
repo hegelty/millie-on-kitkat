@@ -133,13 +133,18 @@ final class EpubLayoutBatch {
     }
 
     static String rewriteViewer(String source, int wait, TouchRewrite touch) {
+        return rewriteViewer(source, wait, touch, null);
+    }
+
+    static String rewriteViewer(String source, int wait, TouchRewrite touch, String baseUrl) {
         if (source == null) return null;
         if (source.length() < 2048 && source.contains(INLINE)) {
             if (wait <= 300 || source.indexOf(INLINE) != source.lastIndexOf(INLINE)
                     || source.contains(SELECTION)) return source;
             return source.replace(INLINE, INLINE.replace("=300;", "=" + wait + ";"));
         }
-        if (!source.contains(SELECTION)) return source;
+        int selection = source.indexOf(SELECTION);
+        if (selection < 0) return source;
         Edits edits = new Edits();
         // Both supported focus helpers have exactly one .focus(), sequence.
         // Use the existing runtime to validate the whole function. Delegate
@@ -152,6 +157,7 @@ final class EpubLayoutBatch {
             String sample = SELECTION + source.substring(start, end);
             if (!(SELECTION + "(){}").equals(touch.apply(sample))) return source;
             edits.replace(start, end, "(){}");
+            if (baseUrl != null) inlineBridge(source, baseUrl, selection, start, end, edits);
         } else {
             String rewritten = touch.apply(source);
             if (rewritten == source) return source;
@@ -163,6 +169,38 @@ final class EpubLayoutBatch {
             edits.replace(at, at + TOUCH_TIMER.length(), TOUCH_TIMER.replace("300", String.valueOf(wait)));
         }
         return rewrite(source, edits);
+    }
+
+    // A full inline reader already supplies ePub. Only this local template
+    // can use the smaller bridge. Keep the original script for the bundled
+    // marker, alternate templates and ambiguous selection helpers.
+    private static void inlineBridge(String source, String baseUrl, int selection, int start, int end, Edits edits) {
+        String tag = "<script src=\"./app_eink.js\"></script>";
+        if (!"file:///android_asset/epubViewer/dist/".equals(baseUrl)
+                || source.length() < 2048 || !source.startsWith("<!DOCTYPE html>")) return;
+        int at = source.lastIndexOf(tag);
+        if (at < end || source.length() - at > 128 || source.indexOf(tag) != at
+                || source.contains("__kkEpub2143")) return;
+        int open = source.indexOf("<script>");
+        if (open < 0 || open > 2048 || open >= Math.min(start, selection)
+                || open != source.lastIndexOf("<script>") || source.lastIndexOf(SELECTION) != selection
+                || !source.startsWith(SELECTION + ",value:", selection)) return;
+        // The library itself contains HTML fragments, including "<base".
+        String head = source.substring(0, open).toLowerCase(java.util.Locale.US);
+        String closing = "</script>";
+        int close = source.indexOf("</", open);
+        while (close >= 0 && !source.regionMatches(true, close, "</script", 0, 8)) {
+            close = source.indexOf("</", close + 2);
+        }
+        if (head.contains("<base") || head.contains("<script") || close < end || close <= selection
+                || !source.startsWith(closing, close)
+                || close + closing.length() > at || at - close > 32
+                || !source.substring(close + closing.length(), at).trim().isEmpty()
+                || !source.substring(at + tag.length()).trim().replace("\n", "").equals("</body></html>")) return;
+        int append = source.indexOf(MethodOffsets.APPEND_KEY, open);
+        int spine = source.indexOf("=this.spine.items.slice()", open);
+        if (append < 0 || append >= close || spine < 0 || spine >= close) return;
+        edits.replace(at, at + tag.length(), "<script src=\"./app_eink_inline.js\"></script>");
     }
 
     static String rewrite(String source) {
