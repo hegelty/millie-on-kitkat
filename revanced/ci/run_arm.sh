@@ -114,9 +114,24 @@ for attempt in {1..6}; do
     fi
     timeout 30 adb wait-for-device
 done
-# Bound file transfer separately from the single package installation.
+# Even after a small command succeeds, old adbd can close the first sync
+# stream. Retry the copy independently of the single package installation.
 remote=/data/local/tmp/reader.apk
-timeout -k 5 150 adb push "$apk" "$remote"
+for attempt in 1 2 3; do
+    if timeout -k 5 150 adb push "$apk" "$remote" > "$work/push.log" 2>&1; then
+        cat "$work/push.log"
+        break
+    else
+        rc=$?
+    fi
+    cat "$work/push.log" >&2
+    if ((attempt == 3)); then exit "$rc"; fi
+    if ((rc != 124)) && ! grep -Eiq 'failed to read copy response: EOF|device offline|connection reset|closed' "$work/push.log"; then
+        exit "$rc"
+    fi
+    timeout 60 adb wait-for-device
+    sleep 3
+done
 timeout -k 5 180 adb shell pm install "$remote" | tr -d '\r' | tee "$work/install.log"
 grep -Fxq Success "$work/install.log"
 installed=$(timeout 20 adb shell pm path kr.co.millie.eink | tr -d '\r')
