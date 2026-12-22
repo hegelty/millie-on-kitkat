@@ -88,7 +88,20 @@ fi
 # No login request or account is needed for the form and keyboard checks.
 adb shell svc data disable
 adb shell settings put secure show_ime_with_hard_keyboard 1
-adb install --no-streaming "$apk"
+# Classic ADB sometimes closes the sync channel before acknowledging a large APK.
+# Retry that transport failure only. A package-manager rejection is final.
+for attempt in 1 2 3; do
+    if adb install --no-streaming "$apk" > "$work/install.log" 2>&1; then
+        cat "$work/install.log"
+        break
+    fi
+    cat "$work/install.log" >&2
+    if [[ "$attempt" == 3 ]] || ! grep -Fq 'failed to read copy response: EOF' "$work/install.log"; then
+        exit 1
+    fi
+    timeout 60 adb wait-for-device
+    sleep 3
+done
 installed=$(adb shell pm path kr.co.millie.eink | tr -d '\r')
 if [[ "$installed" != package:/* || "$installed" == *$'\n'* ]]; then
     echo "Expected one installed Millie APK path" >&2

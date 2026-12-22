@@ -76,6 +76,14 @@ gh api repos/hegelty/millie-on-kitkat/releases/latest | python3 revanced/ci/publ
 
 번들을 갱신할 때 버전을 올리고 `CHANGELOG.md`, 루트 `patches.json`, `.rvp`와 `SHA256SUMS`도 함께 갱신하세요. 날짜는 시간대 접미사가 없는 ISO 8601 형식입니다. 릴리즈에는 검증한 파일을 그대로 첨부합니다. 소스 변경과 릴리즈 이벤트에 맞춰 배포하며 하루에 한 번 재확인합니다. 필요하면 GitHub Actions의 **Publish Manager feeds**에서 수동으로 실행할 수 있습니다.
 
+### 다음 정식 릴리즈의 사이트 전환
+
+현재 정식 게시기는 개발판의 체크섬 두 개를 요구하므로 과거 0.3.9 파일과 해당 체크섬을 그대로 보관합니다. 새 번들은 ReVanced로만 빌드합니다. 다음 정식 릴리즈에서 다음 순서로 게시기를 전환합니다.
+
+1. 검증한 `dev`를 정식 릴리즈 PR로 `main`에 병합합니다. 새 게시기는 이전 정식 태그와 이행용 체크섬을 읽고 ReVanced 피드만 게시합니다.
+2. 릴리즈에는 검증한 `.rvp`만 첨부합니다. 정식·개발판 주소에서 각각 버전과 다운로드를 확인하고 기존 `/patches-bundle.json`과 `/dev/patches-bundle.json`이 모두 404인지 확인합니다.
+3. 새 게시기가 동작한 뒤 보관 파일과 이행용 메타데이터를 `dev`에서 제거합니다. 이미 공개한 정식 태그와 첨부 파일은 유지합니다.
+
 ## 참고 자료와 라이선스
 
 - [ReVanced Manager 2.6.0](https://github.com/ReVanced/revanced-manager/releases/tag/v2.6.0)

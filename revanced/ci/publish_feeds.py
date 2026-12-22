@@ -33,7 +33,8 @@ def load_channel(name):
         checksum, file = row.split()
         # Published tags such as v0.3.8 also list an obsolete distribution.
         # Do not load its metadata, fetch it, or expose it to the site.
-        if not legacy and ((name == "dev" and row == ARCHIVE_ROW)
+        # The first tag after the switch may still carry the frozen archive row.
+        if not legacy and (row == ARCHIVE_ROW
                            or (name != "dev" and file == bundle.removesuffix(".rvp") + ".mpp")):
             legacy = True
             continue

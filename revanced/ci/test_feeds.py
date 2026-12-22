@@ -127,6 +127,21 @@ class Channels(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "distribution entry"):
                 feeds.load_channel("dev")
 
+    def test_first_release_after_retirement_needs_only_rvp(self):
+        current = contents("0.3.11")
+        current["revanced/dist/SHA256SUMS"] += (ARCHIVE_ROW + "\n").encode()
+        self.refs["refs/tags/v0.3.11"] = current
+        self.refs["refs/remotes/origin/dev"] = current
+        for path in ("patches-bundle.json", "dev/patches-bundle.json"):
+            dest = self.site / path
+            dest.parent.mkdir(exist_ok=True)
+            dest.write_text("stale")
+        feeds.publish(release("0.3.11"), self.site)
+        self.assertEqual(self.read("patches.json")["version"], "0.3.11")
+        self.assertIn("/releases/download/v0.3.11/", self.read("patches.json")["download_url"])
+        self.assertIn("/dev/", self.read("dev/patches.json")["download_url"])
+        self.assertFalse(list(self.site.rglob("patches-bundle.json")))
+
     def test_invalid_tag_or_mismatched_release(self):
         self.refs["refs/tags/v0.3.0"] = self.release
         for tag in ["dev", "main", "v0.3.0", "v0.3.0-beta"]:
