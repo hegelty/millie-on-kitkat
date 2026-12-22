@@ -1,14 +1,14 @@
 import hashlib
 import io
-import zipfile
 import json
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 import publish_feeds as feeds
-from generate_site import generate
+from generate_site import ARCHIVE_ROW, generate
 
 
 def contents(version, dex=b"dex\n039"):
@@ -117,6 +117,31 @@ class Channels(unittest.TestCase):
             with self.subTest(values=values), self.assertRaises(ValueError):
                 feeds.publish(dict(release("0.2.7"), **values), self.site)
 
+    def test_archive_row_is_ignored_only_when_pinned(self):
+        path = "revanced/dist/SHA256SUMS"
+        first = self.dev[path]
+        self.dev[path] += ARCHIVE_ROW.encode()
+        feeds.load_channel("dev")
+        for row in [ARCHIVE_ROW.replace("0.3.9", "0.3.8"), "0" + ARCHIVE_ROW[1:], ARCHIVE_ROW + "\n" + ARCHIVE_ROW]:
+            self.dev[path] = first + row.encode()
+            with self.assertRaisesRegex(ValueError, "distribution entry"):
+                feeds.load_channel("dev")
+
+    def test_first_release_after_retirement_needs_only_rvp(self):
+        current = contents("0.3.11")
+        current["revanced/dist/SHA256SUMS"] += (ARCHIVE_ROW + "\n").encode()
+        self.refs["refs/tags/v0.3.11"] = current
+        self.refs["refs/remotes/origin/dev"] = current
+        for path in ("patches-bundle.json", "dev/patches-bundle.json"):
+            dest = self.site / path
+            dest.parent.mkdir(exist_ok=True)
+            dest.write_text("stale")
+        feeds.publish(release("0.3.11"), self.site)
+        self.assertEqual(self.read("patches.json")["version"], "0.3.11")
+        self.assertIn("/releases/download/v0.3.11/", self.read("patches.json")["download_url"])
+        self.assertIn("/dev/", self.read("dev/patches.json")["download_url"])
+        self.assertFalse(list(self.site.rglob("patches-bundle.json")))
+
     def test_invalid_tag_or_mismatched_release(self):
         self.refs["refs/tags/v0.3.0"] = self.release
         for tag in ["dev", "main", "v0.3.0", "v0.3.0-beta"]:
@@ -141,17 +166,46 @@ class Channels(unittest.TestCase):
 
 
 class AndroidBundle(unittest.TestCase):
-    def test_dev_reader_and_legacy_entry_points(self):
+    def test_dev_has_only_the_2143_reader(self):
         metadata = json.loads((feeds.REPO / "patches.json").read_text())
+        self.assertEqual(metadata["morphe"]["version"], "0.3.9")
         version = metadata["version"]
         path = feeds.REPO / "revanced/dist" / f"millie-eink-patches-{version}.rvp"
         with self.subTest(bundle=path.name), zipfile.ZipFile(path) as archive:
             self.assertIn(f"Version: {version}\r\n", archive.read("META-INF/MANIFEST.MF").decode())
             dex = archive.read("classes.dex")
-            for marker in ("2.14.3.0", "2.4.0.0", "getEpubPatch", "res/1b.xml",
-                           "getMillieKitKatTlsPatch", "getMillieEpubTouchPatch"):
+            for marker in ("2.14.3.0", "getEpubPatch", "res/1b.xml"):
                 self.assertIn(marker.encode(), dex, marker)
+            for marker in ("2.4.0.0", "getMillieKitKatTlsPatch", "getMillieEpubTouchPatch"):
+                self.assertNotIn(marker.encode(), dex, marker)
+            self.assertFalse(any(name.startswith("millie/") or "MilliePatchKt" in name
+                                 for name in archive.namelist()))
+            self.assertEqual(archive.namelist(), sorted(set(archive.namelist())))
             self.assertTrue(archive.read("epub2143/payload.properties"))
             self.assertTrue(archive.read("epub2143/login.delta.gz"))
             runtime = archive.read("epub2143/files/classes2.dex.bin")
             self.assertIn(b"ReaderLayout;", runtime, "Missing KitKat reader layout")
+
+    def test_standalone_reader_input_matches_distribution(self):
+        from build import COMPILER, READER_DATA, ROOT, VERSION, reader_entries
+
+        payload = reader_entries(READER_DATA)
+        with zipfile.ZipFile(READER_DATA) as archive:
+            self.assertCountEqual(archive.namelist(), payload.keys())
+        for entry in ("inline.delta.gz", "search.delta.gz", "files/lib/armeabi-v7a/libframeopacity.so.bin"):
+            self.assertTrue(payload["epub2143/" + entry])
+        self.assertTrue(payload["META-INF/licenses/NOTICE"])
+        file = ROOT / "dist" / f"millie-eink-patches-{VERSION}.rvp"
+        self.assertEqual(payload, reader_entries(file))
+        self.assertNotIn("*", COMPILER)
+        checksum = hashlib.sha256(file.read_bytes()).hexdigest()
+        self.assertEqual((file.parent / "SHA256SUMS").read_text(), f"{checksum}  {file.name}\n{ARCHIVE_ROW}\n")
+
+    def test_reader_rejects_unpinned_content(self):
+        from build import reader_entries
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as archive:
+            archive.writestr("epub2143/payload.properties", "unexpected")
+        with self.assertRaisesRegex(ValueError, "Unexpected"):
+            reader_entries(buf)
