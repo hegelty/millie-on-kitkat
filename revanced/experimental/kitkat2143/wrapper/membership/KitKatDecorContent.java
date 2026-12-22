@@ -89,7 +89,9 @@ final class KitKatDecorContent {
                             !(owner instanceof Activity); i++) {
                         owner = ((ContextWrapper) owner).getBaseContext();
                     }
-                    if (!viewer.isInstance(owner) || parent.getChildAt(0) != image) return;
+                    boolean shelf = owner instanceof Activity &&
+                            "kr.co.millie.eink.bookshelf.BookshelfActivity".equals(owner.getClass().getName());
+                    if ((!shelf && !viewer.isInstance(owner)) || parent.getChildAt(0) != image) return;
                     if (!(param.args[1] instanceof Integer)) return;
                     int id = (int) param.args[1];
                     android.content.res.Resources res = image.getResources();
@@ -97,6 +99,10 @@ final class KitKatDecorContent {
                         String pkg = owner.getPackageName();
                         if (id == 0 || id != res.getIdentifier("progress_loading", "raw", pkg) ||
                                 parent.getId() <= 0 || parent.getId() != res.getIdentifier("bookshelf_loading", "id", pkg)) return;
+                        if (shelf) {
+                            ShelfLoadingImage.watch(image, parent, id);
+                            return;
+                        }
                         Bitmap frame = EpubMapper.takeLoadingFrame(id);
                         if (frame == null) return;
                         image.setImageBitmap(frame);

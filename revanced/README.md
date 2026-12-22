@@ -22,7 +22,7 @@ Python 3.11 이상과 JDK 17 이상이 필요합니다. `java`를 PATH에 등록
 python3 revanced/build.py
 ```
 
-출력은 [`dist/millie-eink-patches-0.3.11.rvp`](dist/millie-eink-patches-0.3.11.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
+출력은 [`dist/millie-eink-patches-0.3.12.rvp`](dist/millie-eink-patches-0.3.12.rvp)와 [`dist/SHA256SUMS`](dist/SHA256SUMS)입니다. `.rvp`에는 JVM 클래스, Android DEX, 차이 데이터, Conscrypt ARMv7 라이브러리 및 라이선스 고지가 들어갑니다. 의존성 캐시와 중간 결과는 Git에서 제외한 `work/revanced/`에 생성됩니다.
 
 번들 전체의 SHA-256을 재현하려면 [검증에 사용한 압축 환경](VERIFICATION.md)도 확인하세요.
 

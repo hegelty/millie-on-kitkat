@@ -27,6 +27,22 @@
 )
 ```
 
+### 서재 로딩 그림
+
+API 19의 서재는 로딩 영역을 숨긴 뒤에도 Glide가 애니메이션을 다시 시작할 수 있다. [그림 감시 코드](../wrapper/membership/ShelfLoadingImage.java)는 `bookshelf_loading`의 첫 번째 그림에 `progress_loading`을 연결할 때 한 번만 등록한다. 그리기 직전에 부모가 `GONE`이면 재생 중인 그림을 멈추고, 화면에 다시 보이면 직접 멈춘 그림만 재생한다. 표지, 진행 안내와 뷰어의 로딩 처리는 그대로 둔다.
+
+저장소 루트에서 [상태 전환 검사](../wrapper/ShelfLoadingImageTest.java)를 실행할 수 있다.
+
+```sh
+src=revanced/experimental/kitkat2143/wrapper
+platform="$ANDROID_HOME/platforms/android-35/android.jar"
+out=work/revanced/shelf-test
+mkdir -p "$out"
+javac --release 8 -cp "$platform" -d "$out" \
+  "$src/membership/ShelfLoadingImage.java" "$src/ShelfLoadingImageTest.java"
+java -cp "$out:$platform" me.hegelty.kitkatwrapper.ShelfLoadingImageTest
+```
+
 ### 개발판의 EPUB 스크립트
 
 앱이 갱신한 EPUB 라이브러리를 HTML에 넣어 보낸 경우, [변환기](../wrapper/membership/EpubLayoutBatch.java)가 로컬 뷰어 경로와 문서 구조를 확인한 뒤 작은 `app_eink_inline.js`를 선택한다. 내장 라이브러리용 표식이 있거나 문서를 판별할 수 없으면 기존 `app_eink.js`를 유지한다. 두 프로필 모두 원래 두 스크립트로 전체 뷰어를 먼저 만든다. 이 결과에 같은 [추가 델타](Delta.kt)를 적용해 작은 파일을 구성한다.
