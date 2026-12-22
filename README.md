@@ -37,16 +37,16 @@ Android 4.4 기반 전자책 단말기에서 밀리 e-ink 앱을 사용할 수 �
 
 ### 휴대폰에서 패치하기
 
-사용하는 Manager에서 아래 주소 하나를 패치 소스로 등록하세요. 정식판은 최신 정식 릴리즈를, 개발판은 `dev` 브랜치의 최신 번들을 받습니다.
+ReVanced Manager에서 아래 주소 중 하나를 패치 소스로 등록하세요.
 
-| Manager | 정식판 | 개발판 |
-| --- | --- | --- |
-| ReVanced | <https://millie.hegelty.me/patches.json> | <https://millie.hegelty.me/dev/patches.json> |
-| Morphe | <https://millie.hegelty.me/patches-bundle.json> | <https://millie.hegelty.me/dev/patches-bundle.json> |
+| 채널 | 패치 소스 |
+| --- | --- |
+| 최신 정식 릴리즈 | <https://millie.hegelty.me/patches.json> |
+| 개발판 (`dev` 브랜치) | <https://millie.hegelty.me/dev/patches.json> |
 
 **2.14.3.0**은 정식 번들 0.3.8부터 실험적으로 지원합니다. 소스를 새로고침하고 공식 원본 APK에서 **Millie KitKat reader experiment** 하나만 켜세요. 이미 패치한 APK에는 다시 적용할 수 없습니다. API 19에는 [키 보호 제한](revanced/experimental/kitkat2143/bundles/README.md)이 있어 시험용 계정을 권장합니다.
 
-**Android 4.4.2에 설치할 때**는 v1 서명이 필요합니다. ReVanced Manager 2.6.0을 권장합니다. Morphe Manager에서 v1이 빠진 경우 [휴대폰에서 다시 서명하는 방법](revanced/README.md#kitkat-모바일-서명)을 따르세요. 기존 앱을 덮어 설치하려면 이전과 같은 서명 키도 필요합니다.
+**Android 4.4.2에 설치할 때**는 v1 서명이 필요합니다. ReVanced Manager 2.6.0을 권장합니다. 기존 앱을 덮어 설치하려면 이전과 같은 서명 키도 필요합니다.
 
 #### ReVanced Manager 설치 순서
 

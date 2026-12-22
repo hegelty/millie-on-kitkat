@@ -14,11 +14,9 @@
 !/docs/.nojekyll
 !/docs/index.html
 !/docs/patches.json
-!/docs/patches-bundle.json
 !/docs/dev/
 /docs/dev/*
 !/docs/dev/patches.json
-!/docs/dev/patches-bundle.json
 !/docs/v5/
 /revanced/*
 !/revanced/.gitignore
