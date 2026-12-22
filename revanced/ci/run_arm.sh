@@ -96,24 +96,27 @@ size=$(timeout 20 adb shell wm size | tr -d '\r')
 dpi=$(timeout 20 adb shell wm density | tr -d '\r')
 printf '%s\n' "$size" "$dpi"
 [[ "$size" == "Physical size: ${width}x${height}" && "$dpi" == "Physical density: $density" ]]
-# On a fresh API 19 boot, adbd may restart during a large copy. Bound that
-# operation independently, and never retry an installation or a launch error.
-remote=/data/local/tmp/reader.apk
-for attempt in 1 2 3; do
-    if timeout -k 5 150 adb push "$apk" "$remote" > "$work/push.log" 2>&1; then
-        cat "$work/push.log"
+# QEMU restricts the guest throughout the test. Turning off mobile data on
+# KitKat can invalidate an existing ADB connection. Wait for a bounded probe
+# on the new connection before copying anything or launching the app.
+if ! timeout -k 2 10 adb shell svc data disable; then
+    echo "Lost the ADB response while disabling mobile data. Checking the device setting." >&2
+fi
+for attempt in {1..6}; do
+    sleep 2
+    if data=$(timeout -k 2 8 adb shell settings get global mobile_data | tr -d '\r') && [[ "$data" == 0 ]]; then
+        echo "KitKat mobile data off, ADB ready"
         break
-    else
-        rc=$?
     fi
-    cat "$work/push.log" >&2
-    if ((attempt == 3)); then exit "$rc"; fi
-    if ((rc != 124)) && ! grep -Eiq 'failed to read copy response: EOF|device offline|connection reset|closed' "$work/push.log"; then
-        exit "$rc"
+    if ((attempt == 6)); then
+        echo "No working offline ADB connection after disabling mobile data" >&2
+        exit 1
     fi
-    timeout 60 adb wait-for-device
-    sleep 3
+    timeout 30 adb wait-for-device
 done
+# Bound file transfer separately from the single package installation.
+remote=/data/local/tmp/reader.apk
+timeout -k 5 150 adb push "$apk" "$remote"
 timeout -k 5 180 adb shell pm install "$remote" | tr -d '\r' | tee "$work/install.log"
 grep -Fxq Success "$work/install.log"
 installed=$(timeout 20 adb shell pm path kr.co.millie.eink | tr -d '\r')
@@ -121,9 +124,6 @@ if [[ "$installed" != package:/* || "$installed" == *$'\n'* ]]; then
     echo "Expected one installed Millie APK path" >&2
     exit 1
 fi
-# The guest already has restricted networking. Turn off mobile data before
-# the first launch and use the AVD's software keyboard, with no account.
-timeout 30 adb shell svc data disable
 python3 -u revanced/ci/check_release_startup.py --serial "$ANDROID_SERIAL" --api "$api" --version "$release"
 python3 -u revanced/experimental/kitkat2143/check_login_stability.py --serial "$ANDROID_SERIAL" \
     --keyboard --resume-keyboard
