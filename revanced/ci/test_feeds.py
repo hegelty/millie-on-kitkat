@@ -155,3 +155,27 @@ class AndroidBundle(unittest.TestCase):
             self.assertTrue(archive.read("epub2143/login.delta.gz"))
             runtime = archive.read("epub2143/files/classes2.dex.bin")
             self.assertIn(b"ReaderLayout;", runtime, "Missing KitKat reader layout")
+
+    def test_standalone_reader_input_matches_distribution(self):
+        from build import COMPILER, READER_DATA, ROOT, VERSION, reader_entries
+
+        payload = reader_entries(READER_DATA)
+        with zipfile.ZipFile(READER_DATA) as archive:
+            self.assertCountEqual(archive.namelist(), payload.keys())
+        for entry in ("inline.delta.gz", "search.delta.gz", "files/lib/armeabi-v7a/libframeopacity.so.bin"):
+            self.assertTrue(payload["epub2143/" + entry])
+        self.assertTrue(payload["META-INF/licenses/NOTICE"])
+        file = ROOT / "dist" / f"millie-eink-patches-{VERSION}.rvp"
+        self.assertEqual(payload, reader_entries(file))
+        self.assertNotIn("*", COMPILER)
+        checksum = hashlib.sha256(file.read_bytes()).hexdigest()
+        self.assertEqual((file.parent / "SHA256SUMS").read_text(), f"{checksum}  {file.name}\n")
+
+    def test_reader_rejects_unpinned_content(self):
+        from build import reader_entries
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as archive:
+            archive.writestr("epub2143/payload.properties", "unexpected")
+        with self.assertRaisesRegex(ValueError, "Unexpected"):
+            reader_entries(buf)

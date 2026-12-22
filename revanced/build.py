@@ -17,10 +17,15 @@ REPO = ROOT.parent
 WORK = REPO / "work/revanced"
 TOOLS = WORK / "tools"
 CLI = TOOLS / "revanced-cli-6.0.0-all.jar"
-VERSION = "0.3.9"
-MORPHE_VERSION = json.loads((REPO / "patches.json").read_text()).get("morphe", {}).get("version", VERSION)
+VERSION = "0.3.10"
+# Ignore stale or unrelated JARs in the shared tool cache.
+COMPILER = os.pathsep.join(map(str, (
+    TOOLS / "kotlin-compiler-2.3.10.jar", TOOLS / "kotlin-script-runtime-2.3.10.jar",
+    TOOLS / "annotations-26.0.2.jar", CLI,
+)))
+READER_DATA = ROOT / "payloads/2.14.3.0/reader.zip"
 READER = ROOT / "experimental/kitkat2143/bundles"
-READER_DIGEST = "17b80a3a7e04d9ad9ecf18f647c0dd5d4028eaef899f6a47ba22d7bed745f4b0"
+READER_DIGEST = "11f8a6d134f7518d92dc375c73456d064afc65c74fb1c20eb850d6cb2ef0be6b"
 
 
 def reader_entries(bundle):
@@ -39,12 +44,10 @@ def reader_entries(bundle):
 
 
 def write_checksums(dist):
-    bundles = [dist / f"millie-eink-patches-{VERSION}.rvp",
-               dist / f"millie-eink-patches-{MORPHE_VERSION}.mpp"]
-    (dist / "SHA256SUMS").write_text("".join(
+    path = dist / f"millie-eink-patches-{VERSION}.rvp"
+    (dist / "SHA256SUMS").write_text(
         f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
-        for path in bundles if path.exists()
-    ))
+    )
 
 
 def java(*args):
@@ -82,9 +85,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test-apk", type=Path, action="append", default=[], help="Run core checks against a local original APK (Millie 2.4.0.0)")
     parser.add_argument("--reject-apk", type=Path, action="append", default=[], help="Verify an unsupported APK is rejected (requires --test-apk)")
+    parser.add_argument("--reader-bundle", type=Path,
+                        help="Refresh pinned reader data and notices from a verified ReVanced bundle")
     args = parser.parse_args()
     if args.reject_apk and not args.test_apk:
         parser.error("--reject-apk requires at least one --test-apk")
+    if args.reader_bundle and args.reader_bundle.suffix != ".rvp":
+        parser.error("--reader-bundle requires a ReVanced .rvp file")
+    reader = reader_entries(args.reader_bundle or READER_DATA)
     java("-version")
     download_tools()
     output = WORK / "patch-classes"
@@ -93,11 +101,11 @@ def main():
     output.mkdir()
     sources = sorted((ROOT / "src/main/kotlin").rglob("*.kt"))
     sources.extend(READER / name for name in ("Delta.kt", "Stock.kt", "ReVanced.kt"))
-    java("-cp", str(TOOLS / "*"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    java("-cp", COMPILER, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
          "-Xskip-prerelease-check", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
          "-cp", CLI, "-d", output, *sources)
     entries = {p.relative_to(output).as_posix(): p.read_bytes() for p in output.rglob("*") if p.is_file()}
-    entries.update(reader_entries(ROOT / "dist" / f"millie-eink-patches-{MORPHE_VERSION}.mpp"))
+    entries.update(reader)
     payloads = ROOT / "payloads"
     current = (payloads / "2.4.0.0").glob("*")
     for p in [payloads / "conscrypt.sha256", *current]:
@@ -136,13 +144,16 @@ def main():
         tests = WORK / "test-classes"
         tests.mkdir(exist_ok=True)
         cp = os.pathsep.join(map(str, [CLI, bundle]))
-        java("-cp", str(TOOLS / "*"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        java("-cp", COMPILER, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
              "-Xskip-prerelease-check", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
              "-cp", cp, "-d", tests, *sorted((ROOT / "src/test/kotlin").rglob("*.kt")))
         java("-cp", cp + os.pathsep + str(tests), "me.crema.patches.SelfTestKt",
              *[str(p.resolve()) for p in args.test_apk],
              *(["--reject"] + [str(p.resolve()) for p in args.reject_apk] if args.reject_apk else []))
     generate(REPO, VERSION)
+    if args.reader_bundle:
+        READER_DATA.parent.mkdir(parents=True, exist_ok=True)
+        write_zip(READER_DATA, reader)
     print(f"Built {bundle}", flush=True)
 
 

@@ -7,7 +7,7 @@ from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
-from build import CLI, TOOLS, WORK, download_tools, java, write_zip
+from build import CLI, COMPILER, TOOLS, WORK, download_tools, java, write_zip
 
 
 def main():
@@ -16,7 +16,7 @@ def main():
     with TemporaryDirectory(dir=WORK) as folder:
         tmp = Path(folder)
         classes = tmp / "classes"
-        java("-cp", str(TOOLS / "*"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        java("-cp", COMPILER, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
              "-Xskip-prerelease-check", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
              "-cp", CLI, "-d", classes, HERE / "Millie22DalvikPatch.kt")
         entries = {p.relative_to(classes).as_posix(): p.read_bytes()

@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
-from build import CLI, TOOLS, WORK, download_tools, java, write_zip
+from build import CLI, COMPILER, TOOLS, WORK, download_tools, java, write_zip
 
 NATIVE_FILES = {
     "libsqlcipher.so": ("kitkat2143/libsqlcipher.so", "76899bc06cbc4e57b282cf3ade340b9f6fa6809db6e97312992711518db3954f"),
@@ -55,7 +55,7 @@ def main():
     with TemporaryDirectory(dir=WORK) as folder:
         tmp = Path(folder)
         classes = tmp / "classes"
-        java("-cp", str(TOOLS / "*"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        java("-cp", COMPILER, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
              "-Xskip-prerelease-check", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
              "-cp", CLI, "-d", classes, *sources)
         entries.update({p.relative_to(classes).as_posix(): p.read_bytes()

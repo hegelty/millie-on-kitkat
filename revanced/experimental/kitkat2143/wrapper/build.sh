@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 usage() {
-  echo "usage: build.sh INPUT_APK ANDROID_JAR BUILD_TOOLS MORPHE_JAR WORK_DIR OUTPUT_APK [LAUNCH_ACTIVITY_JAVA | MODE DEXPOSED_AAR [CORE_AAR SAVEDSTATE_AAR [SQLCIPHER_SO]]]" >&2
+  echo "usage: build.sh INPUT_APK ANDROID_JAR BUILD_TOOLS PATCH_TOOLS_DIR WORK_DIR OUTPUT_APK [LAUNCH_ACTIVITY_JAVA | MODE DEXPOSED_AAR [CORE_AAR SAVEDSTATE_AAR [SQLCIPHER_SO]]]" >&2
   echo "--policy-reference and --agent-reference take the official 2.14.3 APK and no AAR (API 24)." >&2
   echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui, --dexposed-viewer, --dexposed-room, --dexposed-legacy, --dexposed-key-contract, --dexposed-key-request" >&2
   echo "--dexposed-viewer requires the 2.14.3 API 19 preview, UI AARs, ANDROID_NDK_HOME (r25c) and MILLIE_CONSCRYPT_AAR. Its output is unsigned." >&2
@@ -28,7 +28,8 @@ src=$(cd "$(dirname "$0")" && pwd)
 apk=$(realpath "$1")
 platform=$(realpath "$2")
 tools=$(realpath "$3")
-morphe=$(realpath "$4")
+arsc=$(python3 "$src/../require_tool.py" arsc "$4/ARSCLib-1.4.0.jar")
+cli=$(python3 "$src/../require_tool.py" cli "$4/revanced-cli-6.0.0-all.jar")
 mkdir -p "$5"
 work=$(realpath "$5")
 dest=$(realpath -m "$6")
@@ -78,9 +79,8 @@ else
     exit 2
   }
 fi
-echo "21f8c7a3f92a809d1d0f1927e6cd132eb3c0b5cc044341f55a3892ae90254628  $morphe" | sha256sum -c -
 mkdir -p "$work"/{host,android,dex}
-javac --release 11 -cp "$morphe" -d "$work/host" "$src/MoveLauncher.java"
+javac --release 11 -cp "$arsc" -d "$work/host" "$src/MoveLauncher.java"
 unzip -p "$apk" AndroidManifest.xml > "$work/original.xml"
 if [ "$#" -ge 8 ]; then
   aar=$(realpath "$8")
@@ -98,20 +98,20 @@ if [ "$#" -ge 8 ]; then
     providers="$hook/viewer"
     python3 "$src/prepare_viewer.py" "$providers"
     unzip -p "$apk" res/1b.xml > "$hook/login.xml"
-    javac --release 11 -cp "$morphe:$platform" -d "$work/host" "$src/LoginLayout.java"
-    java -cp "$morphe:$work/host" LoginLayout "$hook/login.xml" "$hook/login19.xml"
+    javac --release 11 -cp "$arsc:$platform" -d "$work/host" "$src/LoginLayout.java"
+    java -cp "$arsc:$work/host" LoginLayout "$hook/login.xml" "$hook/login19.xml"
   else
     sources+=("$src/membership/LocaleHook.java")
   fi
   if [ "$7" != --dexposed ]; then
-    javac --release 11 -cp "$morphe" -d "$work/host" "$src/AddLocaleProvider.java"
-    java -cp "$morphe:$work/host" AddLocaleProvider "$work/original.xml" "$work/wrapper.xml" "$7"
+    javac --release 11 -cp "$arsc" -d "$work/host" "$src/AddLocaleProvider.java"
+    java -cp "$arsc:$work/host" AddLocaleProvider "$work/original.xml" "$work/wrapper.xml" "$7"
     sources+=("$providers/LocaleProvider.java")
     if [[ $7 == --dexposed-upper || $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then
       sources+=("$src/membership/UpperLocaleProvider.java")
     fi
   else
-    java -cp "$morphe:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml" me.hegelty.kitkatwrapper.DexposedLaunchActivity
+    java -cp "$arsc:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml" me.hegelty.kitkatwrapper.DexposedLaunchActivity
     sources+=("$src/membership/LaunchActivity.java" "$src/membership/DexposedLaunchActivity.java")
   fi
   if [[ $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then sources+=("$src/membership/LegacyAppCompatProvider.java"); fi
@@ -213,15 +213,15 @@ if [ "$#" -ge 8 ]; then
     fi
     "${compiler[@]}" --min-api 19 --lib "$platform" --classpath "$hook/core.jar" --classpath "$hook/savedstate.jar" --output "$hook/adapters" "$hook/adapters.jar"
     if [[ $7 == --dexposed-viewer && -f "${platform%/*}/data/api-versions.xml" ]]; then
-      javac --release 11 -cp "$morphe" -d "$work/host" "$src/../audit/Api19Audit.java"
-      java -cp "$work/host:$morphe" Api19Audit --require-19 "${platform%/*}/data/api-versions.xml" \
+      javac --release 11 -cp "$cli" -d "$work/host" "$src/../audit/Api19Audit.java"
+      java -cp "$work/host:$cli" Api19Audit --require-19 "${platform%/*}/data/api-versions.xml" \
         "$hook/adapters/classes.dex"
     fi
     cp "$hook/adapters/classes.dex" "$hook/kitkat-androidx.dex"
     additions+=("--asset" "$hook/kitkat-androidx.dex")
   fi
 else
-  java -cp "$morphe:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml"
+  java -cp "$arsc:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml"
   activity=${7:-$src/LaunchActivity.java}
   if [[ $activity == --policy-reference ]]; then activity="$src/platformprobe/reference/LaunchActivity.java"; fi
   if [[ $activity == --agent-reference ]]; then

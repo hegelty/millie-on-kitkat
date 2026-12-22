@@ -173,7 +173,7 @@ CI는 공개 Manager 피드에서 번들을 받고 밀리 공식 URL에서 원�
 |---|---|
 | 언어·리소스·매니페스트 설정 | 한국어·기본 리소스만 남기기, 한국어 로케일 고정, 목표 API 19, ICU 라이브러리 동봉, `configChanges` 변경을 시험했다. 밀리의 원래 화면에서는 언어를 설정한 뒤에도 같은 플랫폼 호출이 실행됐다. |
 | 언어 태그 대체 구현 | KitKat 대조 코드에서 ICU4J, Kotlin 확장, AndroidX `LocaleListCompat`가 한국어 입력으로 `ko-KR`을 반환했다. 옛 언어 코드·변형·빈 로케일에서는 구현별 차이가 있었다. D8 표준 디슈거링은 비교 대상인 `LocalDate.now()`를 변환했으나 `Locale.toLanguageTag()` 직접 호출은 남겼다. [언어별 결과](../revanced/experimental/kitkat2143/locale/README.md) |
-| Smali·Morphe 정적 패치 | 독립 AppCompat 대조 앱에서 하위 직접 호출 교체와 상위 메서드의 API 19 분기 복구를 각각 검증했다. KitKat에서 단일 DEX로 설치한 대조 앱은 `ko-KR`을 반환했다. 밀리 배포 APK의 일반 DEX에 같은 패치를 적용했을 때 일치한 호출은 0건이었다. [Morphe 시험과 대조 앱](../revanced/experimental/kitkat2143/morphe/README.md) |
+| Smali·Morphe 정적 패치 | 독립 AppCompat 대조 앱에서 하위 직접 호출 교체와 상위 메서드의 API 19 분기 복구를 각각 검증했다. KitKat에서 단일 DEX로 설치한 대조 앱은 `ko-KR`을 반환했다. 밀리 배포 APK의 일반 DEX에 같은 패치를 적용했을 때 일치한 호출은 0건이었다. Morphe 시험과 대조 앱 |
 | AppCompat를 밀리 APK에 동봉 | 보조 DEX로 공개·수정 AppCompat를 동봉하거나, Smali로 수정 브리지와 호환 함수를 기본 DEX에 병합하거나, ReVanced로 공개 클래스 410개 전체를 기본 DEX에 병합했다. 앱은 계속 같은 호출에서 종료됐다. 같은 밀리 프로세스에서 수정 브리지를 직접 선택하면 `ko-KR`이 반환됐고 실제 앱이 선택한 델리게이트에서는 예외가 재현됐다. |
 | 로더·실행 모드·진입 화면 | 스레드 컨텍스트 로더 변경, 빌드 프로필 제거, Dalvik JIT 해제로 원래 호출의 오류를 해결하지 못했다. 기존 로그인 액티비티 직접 실행, 한국어 런처 래퍼, 자식 액티비티로 원래 화면을 감싸는 시험도 로그인 양식 전에 종료됐다. 시작·로그인 화면 클래스는 모두 `final`이었다. 일부 실행에서는 별도로 `Notification.Builder.setLargeIcon` 관련 예외가 먼저 나타났다. |
 | 공개 AndroidX 소스 빌드 | AppCompat 1.6.1을 쓴 샘플은 KitKat에서 기동했다. 1.7.1은 기본 매니페스트 병합 시 최소 API 21 요구로 빌드가 중단됐다. 최소 API 병합 예외와 Kotlin 의존성 버전을 맞춘 독립 소스 빌드에서는 화면과 `en-US` 출력을 확인했다. |

@@ -15,7 +15,8 @@ import stock
 
 ROOT = HERE.parents[3]
 DOC = (HERE / "README.md").relative_to(ROOT).as_posix()
-NAMES = sorted(f"{stem}.{ext}" for stem in (STEM, stock.STEM) for ext in ("mpp", "rvp"))
+STEMS = (STEM, stock.STEM)
+NAMES = sorted(f"{stem}.rvp" for stem in STEMS)
 LIMIT = 32 * 1024 * 1024
 
 
@@ -36,34 +37,35 @@ def release_readme(revision):
     return re.sub(r"\]\((?!https?://|#)([^)]+)\)", link, readme)
 
 
-def shared_entries(bundle):
-    """Compare actual patch data, excluding the two patchers' compiled adapters."""
+def validate_bundle(bundle):
+    """Check the patch data and bundled licenses of each ReVanced profile."""
     with ZipFile(BytesIO(bundle)) as archive:
         members = [info for info in archive.infolist()
                    if info.filename.startswith(("epub2143/", "META-INF/licenses/"))]
         names = {info.filename for info in members}
         if len(names) != len(members) or "epub2143/viewer.delta.gz" not in names:
-            raise ValueError("Missing viewer or duplicate shared bundle entries")
+            raise ValueError("Missing viewer or duplicate bundle entries")
         if sum(info.file_size for info in members) > LIMIT:
-            raise ValueError("Oversized shared bundle entries")
-        return {info.filename: sha256(archive.read(info)).digest() for info in members}
+            raise ValueError("Oversized bundle entries")
+        for info in members:
+            archive.read(info)  # Check CRCs even when the outer checksum matches.
 
 
 def contents(readme, read):
     # Trust the selected commit, never the bundled SHA256SUMS by itself.
-    rows = re.findall(r"^\| `([^`]+\.(?:rvp|mpp))` \| `([a-f0-9]{64})` \|$", readme, re.M)
+    rows = re.findall(r"^\| `([^`\n]+)` \| `([a-f0-9]{64})` \|$", readme, re.M)
+    # Reject stale profile tables without treating unrelated checksums as bundles.
+    rows = [(name, digest) for name, digest in rows if name.endswith(".rvp") or Path(name).stem in STEMS]
     if sorted(name for name, _ in rows) != NAMES:
-        raise ValueError("Expected the four bundle checksums in the selected commit's README")
+        raise ValueError("Expected the two ReVanced bundle checksums in the selected commit's README")
     expected = dict(rows)
     files = {}
     for name in NAMES:
         data = read(name)
         if sha256(data).hexdigest() != expected[name]:
             raise ValueError(f"Bundle differs from the selected commit: {name}")
+        validate_bundle(data)
         files[name] = data
-    for stem in (STEM, stock.STEM):
-        if shared_entries(files[f"{stem}.rvp"]) != shared_entries(files[f"{stem}.mpp"]):
-            raise ValueError(f"Inconsistent ReVanced and Morphe patch data: {stem}")
     files["README.md"] = readme.encode("utf-8")
     files["SHA256SUMS"] = "".join(
         f"{sha256(data).hexdigest()}  {name}\n" for name, data in files.items()

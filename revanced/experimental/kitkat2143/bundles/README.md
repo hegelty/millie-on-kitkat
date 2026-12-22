@@ -1,6 +1,6 @@
 # 밀리 e-ink 2.14.3.0 KitKat 실험 패치
 
-**공식 원본에는 `reader-experiment` 한 개만 적용한다.** ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3에서 검증했다. 두 입력에서 같은 APK 내용이 만들어진다. 패치를 이어서 적용하지 않는다.
+**공식 원본에는 `reader-experiment` 한 개만 적용한다.** 기존 `columns` 시험판에는 `epub-update`를 사용한다. 두 입력에 맞는 ReVanced CLI 6.0.0용 `.rvp`가 하나씩 있으며 결과 APK의 서명 외 내용은 같다. 패치를 이어서 적용하지 않는다.
 
 | 입력 | 패치 이름 | 범위 |
 | --- | --- | --- |
@@ -13,7 +13,7 @@
 
 호환 어댑터는 초기화 중 같은 컨텍스트와 클래스 로더에서 한 번만 연다. 등록을 마치거나 로더가 바뀌면 임시 DEX와 최적화 파일을 정리한다. 책장 행의 제목과 권수 ID는 레이아웃 콜백 한 번에 두 개만 조회한다.
 
-검색어나 정렬이 바뀌면 첫 페이지를 요청하고 이전 요청의 늦은 응답을 무시한다. 검색을 지우면 진행 중인 응답도 무효화한다. [검색 패치](../wrapper/search_compat.py)는 원본과 결과 스크립트의 해시를 검사하며 두 패처에 변경분만 포함한다.
+검색어나 정렬이 바뀌면 첫 페이지를 요청하고 이전 요청의 늦은 응답을 무시한다. 검색을 지우면 진행 중인 응답도 무효화한다. [검색 패치](../wrapper/search_compat.py)는 원본과 결과 스크립트의 해시를 검사하며 각 번들에 변경분만 포함한다.
 
 저장소 루트에서 아래 명령으로 실제 2.14.3.0 스크립트를 가상 응답으로 시험할 수 있다. Node와 acorn이 필요하다. 원본 파일은 로컬 임시 디렉터리에만 둔다.
 
@@ -29,7 +29,7 @@
 
 ### 개발판의 EPUB 스크립트
 
-앱이 갱신한 EPUB 라이브러리를 HTML에 넣어 보낸 경우, [변환기](../wrapper/membership/EpubLayoutBatch.java)가 로컬 뷰어 경로와 문서 구조를 확인한 뒤 작은 `app_eink_inline.js`를 선택한다. 내장 라이브러리용 표식이 있거나 문서를 판별할 수 없으면 기존 `app_eink.js`를 유지한다. 두 패처 모두 먼저 원래 두 스크립트로 전체 뷰어를 만든다. 이 결과에 같은 [추가 델타](Delta.kt)를 적용해 작은 파일을 구성한다.
+앱이 갱신한 EPUB 라이브러리를 HTML에 넣어 보낸 경우, [변환기](../wrapper/membership/EpubLayoutBatch.java)가 로컬 뷰어 경로와 문서 구조를 확인한 뒤 작은 `app_eink_inline.js`를 선택한다. 내장 라이브러리용 표식이 있거나 문서를 판별할 수 없으면 기존 `app_eink.js`를 유지한다. 두 프로필 모두 원래 두 스크립트로 전체 뷰어를 먼저 만든다. 이 결과에 같은 [추가 델타](Delta.kt)를 적용해 작은 파일을 구성한다.
 
 ### 0.3.9 EPUB 메뉴와 KitKat 호환성
 
@@ -53,23 +53,23 @@ Android 4.4.2 ARMv7 에뮬레이터(1072×1448, 320dpi)에서 로그인 없이 �
 
 ### 12월 17일 화면 폭 조정
 
-개발판 0.3.5는 KitKat에서 서재 탭 네 개와 하단 페이지 버튼이 남은 가로 폭을 나눠 쓰고 EPUB 동작 메뉴를 같은 폭의 두 열로 표시한다. 책 본문 글꼴과 기기 밀도는 유지한다. [ReVanced 개발판](https://millie.hegelty.me/dev/patches.json)과 [Morphe 개발판](https://millie.hegelty.me/dev/patches-bundle.json)에서 같은 패치를 선택할 수 있다. [모바일 서명 안내](../../../README.md#kitkat-모바일-서명)를 참고한다.
+개발판 0.3.5는 KitKat에서 서재 탭 네 개와 하단 페이지 버튼이 남은 가로 폭을 나눠 쓰고 EPUB 동작 메뉴를 같은 폭의 두 열로 표시한다. 책 본문 글꼴과 기기 밀도는 유지한다. 개발판 패치 목록은 [ReVanced 개발판](https://millie.hegelty.me/dev/patches.json)에서 확인한다.
 
 ### 12월 17일 로그인 입력 수정
 
-로그인 화면이 만들어질 때 두 입력란의 터치 포커스와 커서 표시가 켜진다. 로고와 입력란이 상단 가까이에 표시된다. Morphe 개발판은 [패치 소스](https://millie.hegelty.me/dev/patches-bundle.json)를 새로고침하고 0.3.4 이상에서 공식 원본을 다시 패치한다. 아래 체크섬은 이 커밋에서 만든 개별 시험 번들에 해당한다.
+로그인 화면이 만들어질 때 두 입력란의 터치 포커스와 커서 표시가 켜진다. 로고와 입력란이 상단 가까이에 표시된다. 이 변경은 개발판 0.3.4에 포함됐다. 아래 체크섬은 개별 시험 번들에 해당한다.
 
 ### 12월 14일 EPUB 진행 표시 시험판
 
 책을 열면 준비 상태를 표시한다. 뷰어가 첫 장을 표시하기 시작하면 아래쪽에 배치 안내가 나오고, 처리한 장 수를 아는 경우에만 비율을 표시한다. 이 비율은 남은 시간이나 독서 진도와 다르다. 마지막 장을 처리하면 마무리 안내를 표시하고 실제 배치가 끝나면 완료 안내를 2초간 표시한다.
 
-[기존 0.3.0 배포 파일의 체크섬과 적용 안내](https://github.com/hegelty/millie-on-kitkat/blob/0a42f3e/revanced/experimental/kitkat2143/bundles/README.md)는 별도로 확인할 수 있다.
+기존 0.3.0 배포 파일의 체크섬과 적용 안내는 커밋 `0a42f3e`에 기록돼 있다.
 
 단면 EPUB에서 글꼴과 장 너비가 달라져도 저장한 글자를 기준으로 위치를 다시 계산한다. 사용자가 이동하면 이전 위치로 되돌리지 않는다. 장 끝에 내용이 있는지 확인하는 작업과 화면 끝의 글자를 찾는 작업을 줄였다. 서재에서는 KitKat의 행·열 접근성 정보를 사용한다. 터치로 입력란을 선택하면 화면 키보드가 열린다. 입력란 위 여백을 줄이고 한글 안내와 로그인 버튼에 앱의 글꼴을 적용했다. 기존 0.3.0 배포본과 파일 이름이 같으므로 아래 SHA-256으로 구분한다. 공식 2.14.3.0 APK를 다시 패치하고, 이전 설치와 같은 서명 키로 서명한 후 덮어 설치한다. 이미 패치된 APK에는 재적용하지 않는다.
 
 ### 적용 전 확인
 
-* ReVanced CLI에서는 `.rvp`, Morphe Desktop에서는 `.mpp` 파일 하나를 고른다. 동일 버전 번호만으로 입력을 구별할 수 없다. 아래 표는 빌더에서 확인한 입력 파일 전체의 SHA-256이다. 패치 실행 때에는 기본 DEX와 각 변경 대상의 원본도 검사한다.
+* 입력 APK에 맞는 `.rvp` 파일 하나를 고른다. 동일 버전 번호만으로 입력을 구별할 수 없다. 아래 표는 빌더에서 확인한 입력 파일 전체의 SHA-256이다. 패치 실행 때에는 기본 DEX와 각 변경 대상의 원본도 검사한다.
 
 | 이름 끝부분 | 빌드에 쓴 입력 APK | SHA-256 |
 | --- | --- | --- |
@@ -80,13 +80,14 @@ Android 4.4.2 ARMv7 에뮬레이터(1072×1448, 320dpi)에서 로그인 없이 �
 
 ## 준비
 
-저장소 루트에서 JDK 17 이상과 Python 3.11 이상을 사용한다. 아래 시험은 JDK 21, Android SDK Build Tools 35.0.0과 [Morphe Desktop 2.6.3 전체 JAR](https://github.com/MorpheApp/morphe-desktop/releases/tag/v2.6.3)로 실행했다. 공통 빌더가 [고정한 컴파일러와 패처](../../../tools.lock.json)를 확인한다. 앱 파일, 계정 정보, 서명 키, 생성된 번들을 저장소에 넣지 않는다.
+저장소 루트에서 JDK 17 이상과 Python 3.11 이상을 사용한다. 기존 시험에는 JDK 21과 Android SDK Build Tools 35.0.0을 사용했다. `python3 revanced/build.py`로 [고정된 도구](../../../tools.lock.json)를 준비한다. `wrapper/build.sh`의 네 번째 인자는 `ARSCLib-1.4.0.jar`와 `revanced-cli-6.0.0-all.jar`가 있는 `work/revanced/tools` 디렉터리다. 앱 파일, 계정 정보, 서명 키, 생성된 번들을 저장소에 넣지 않는다.
 
 ```bash
 set -eu
 umask 077
 dir=revanced/experimental/kitkat2143
-desktop=/path/to/morphe-desktop.jar
+python3 revanced/build.py
+revanced_tools="$PWD/work/revanced/tools"
 tools="$ANDROID_HOME/build-tools/35.0.0"
 original=/path/to/official-2.14.3.0.apk
 columns=work/revanced/millie-2.14.3.0-carta-g-columns.apk
@@ -104,13 +105,13 @@ python3 "$dir/bundles/package_bundles.py" verify "$archive" --commit "$revision"
 (cd "$out" && sha256sum -c SHA256SUMS)
 ```
 
-검사기는 지정한 커밋의 README에 기록된 네 해시와 대조하고, README의 커밋 링크, 체크섬 목록, ZIP 전체 바이트를 확인한 뒤 새 디렉터리에만 압축을 푼다. `--extract`를 빼면 검사만 한다. ReVanced CLI가 없으면 저장소 루트에서 `PYTHONPATH=revanced python3 -c 'from build import download_tools; download_tools()'`로 준비한다. 직접 빌드하는 절차를 건너뛰고 아래 **만든 번들 적용**으로 이동한다. 입력 APK 한 개만 준비하면 되며 목표 APK는 필요하지 않다.
+검사기는 지정한 커밋의 README에 기록된 두 `.rvp`의 SHA-256과 각 번들의 패치 데이터를 확인한다. README의 커밋 링크, 체크섬 목록, ZIP 전체 바이트를 대조한 뒤 새 디렉터리에만 압축을 푼다. `--extract`를 빼면 검사만 한다. 예전처럼 네 개의 번들을 담은 ZIP이나 체크섬 표는 거부한다. 직접 빌드하는 절차를 건너뛰고 아래 **만든 번들 적용**으로 이동한다. 입력 APK 한 개만 준비하면 되며 목표 APK는 필요하지 않다.
 
 ## 직접 빌드와 검증
 
 [기존 네이티브 시험 번들](../README.md) `work/revanced/millie-eink-2.14.3-kitkat-experiment.1.rvp`의 라이선스와 [통합 빌드](../wrapper/build.sh)가 필요하다. 빌더는 원본 APK와 [변경·추가 항목 20개](stock.py)의 SHA-256을 대조한다. 매니페스트·뷰어·재서명 호환 자산은 차분으로 기록한다.
 
-통합 뷰어 빌드는 Linux x86-64용 Android NDK r25c를 사용한다. `ANDROID_NDK_HOME`에 NDK 경로를 지정한다. [빌드 스크립트](../wrapper/build_frame_opacity.sh)가 API 19용 ARMv7 [화면 불투명도 검사](../wrapper/frame_opacity.c)를 컴파일한다. 두 패처의 공식 원본용 번들과 `columns` 업데이트 번들에 같은 라이브러리가 포함된다.
+통합 뷰어 빌드는 Linux x86-64용 Android NDK r25c를 사용한다. `ANDROID_NDK_HOME`에 NDK 경로를 지정한다. [빌드 스크립트](../wrapper/build_frame_opacity.sh)가 API 19용 ARMv7 [화면 불투명도 검사](../wrapper/frame_opacity.c)를 컴파일한다. 공식 원본용 번들과 `columns` 업데이트 번들에 같은 라이브러리가 포함된다.
 
 [네이티브 시험 APK 준비 방법](../README.md#실험-패치-적용-및-검증)에 따라 서명한 `input_apk`와 [뷰어용 Node 의존성](../wrapper/epub-es5.cjs)이 있는 `NODE_PATH`를 준비한다. 뷰어 변환에 사용한 버전은 상위 README의 `@babel/core@7.28.5` 설치 예에 있다. 아래 `dexposed`, `core`, `savedstate`는 각각 Dexposed 0.1.1, AndroidX Core 1.13.0, lifecycle-viewmodel-savedstate 2.8.1 AAR 파일 경로이다. 새로 만든 중간 APK는 서명하지 않는다.
 
@@ -120,23 +121,25 @@ viewer="$work/base.apk"
 MILLIE_2143_ORIGINAL_APK="$original" \
 MILLIE_CONSCRYPT_AAR=work/revanced/tools/conscrypt-android-2.5.2.aar \
 bash "$dir/wrapper/build.sh" "$input_apk" "$ANDROID_HOME/platforms/android-35/android.jar" \
-  "$tools" "$desktop" "$work" "$viewer" --dexposed-viewer "$dexposed" "$core" "$savedstate"
+  "$tools" "$revanced_tools" "$work" "$viewer" --dexposed-viewer "$dexposed" "$core" "$savedstate"
 python3 "$dir/wrapper/m7a_compat.py" "$viewer" "$work/reader.apk"
 python3 "$dir/bundles/build_bundles.py" --stock "$original" "$work/reader.apk" \
-  --morphe "$desktop" --android-tools "$tools"
+  --android-tools "$tools"
 ```
 
 기존 시험판용은 위 결과와 `columns` APK가 있을 때만 빌드한다.
 
 ```bash
-python3 "$dir/bundles/build_bundles.py" "$columns" "$work/reader.apk" --morphe "$desktop" --android-tools "$tools"
+python3 "$dir/bundles/build_bundles.py" "$columns" "$work/reader.apk" --android-tools "$tools"
 ```
 
-출력은 `work/revanced/epub-bundle/`이다. `--morphe`를 생략하면 RVP만 생성한다. `--test`는 CLI 적용, 비서명 항목 전체 대조, 재적용 거부를 시험한다. `--android-tools`는 이 시험에 API 19 서명과 ZIP 정렬 검사를 추가한다. 임시 APK와 임시 키는 시험 후 삭제한다. 빌드 결과 목록은 요청한 시험이 모두 통과한 뒤 출력한다.
+빌더는 한 번에 `.rvp` 파일 하나를 만든다. `--stock`을 지정하면 `reader-experiment`를, 생략하면 `epub-update`를 빌드한다. 기본 출력 디렉터리는 `work/revanced/epub-bundle/`이며 `--out`으로 바꿀 수 있다.
+
+`--test`는 ReVanced CLI 적용 성공, 서명 외 항목 전체 일치와 재적용 거부를 검사한다. `--android-tools`에 Android SDK Build Tools 디렉터리를 주면 위 시험과 함께 4바이트 ZIP 정렬과 API 19에서 필요한 v1 서명을 검사한다. 요청한 검사를 모두 통과한 뒤 해당 `.rvp`만 교체하고 SHA-256을 출력한다. 임시 APK와 시험 키는 삭제한다.
 
 ### ZIP 재생성
 
-네 파일의 해시가 아래 표와 같은 커밋을 선택한다. `--bundles`는 빌드 결과 디렉터리를 가리키며 생략하면 기본 경로를 쓴다. 도구가 커밋에 저장된 README의 상대 링크를 해당 SHA의 GitHub 링크로 바꾸고, 파일 순서와 시각을 고정해 번들 네 개, README와 `SHA256SUMS`만 담는다. 기존 ZIP은 덮어쓰지 않는다.
+ZIP을 만들려면 두 프로필을 모두 빌드하고, 두 `.rvp`의 SHA-256이 아래 표와 일치하는 커밋을 지정한다. `--bundles`를 생략하면 기본 출력 디렉터리를 사용한다. 기존 디렉터리를 재사용해도 아래 두 파일만 읽으며 다른 산출물은 삭제하지 않는다. 검사기는 커밋에 저장된 README의 상대 링크를 해당 SHA의 GitHub 링크로 바꾸고 파일 순서와 시각을 고정한다. ZIP에는 `epub-update`와 `reader-experiment`의 `.rvp` 두 개, `README.md`, `SHA256SUMS`가 순서대로 들어간다. 기존 ZIP은 덮어쓰지 않는다.
 
 ```bash
 out=work/revanced/epub-bundle
@@ -163,30 +166,15 @@ input="$original"
 # input="$columns"
 ```
 
-두 CLI에서 패치는 기본 비활성이며 다른 패치와 함께 사용하지 않는다. ReVanced CLI 6은 원시 DEX를 그대로 써도 컴퓨터의 코어 수에 따라 중복 DEX를 생성할 수 있다. [ReVanced 어댑터](ReVanced.kt)는 원본·보조 DEX를 준비한 뒤 다시 컴파일할 중복 클래스 목록을 비운다. CLI의 `-b`는 RVP의 배포자 서명과 빌드 출처 검증을 생략하므로 직접 빌드했거나 신뢰하는 커밋의 해시와 대조한 로컬 번들에만 사용한다. CLI가 패치 실패 후에도 APK를 저장할 수 있으므로 성공 로그와 전체 내용 비교를 모두 확인한다.
+두 패치 모두 기본적으로 꺼져 있다. 선택한 패치 하나만 활성화한다. ReVanced CLI 6은 원시 DEX를 그대로 써도 컴퓨터의 코어 수에 따라 중복 DEX를 생성할 수 있다. [ReVanced 어댑터](ReVanced.kt)는 원본·보조 DEX를 준비한 뒤 다시 컴파일할 중복 클래스 목록을 비운다. CLI의 `-b`는 RVP의 배포자 서명과 빌드 출처 검증을 생략하므로 직접 빌드했거나 신뢰하는 커밋의 해시와 대조한 로컬 번들에만 사용한다. CLI가 패치 실패 후에도 APK를 저장할 수 있으므로 성공 로그와 전체 내용 비교를 모두 확인한다.
 
 ```bash
-java -jar work/revanced/tools/revanced-cli-6.0.0-all.jar patch \
+java -jar "$revanced_tools/revanced-cli-6.0.0-all.jar" patch \
   -p "$out/$stem.rvp" -b --exclusive -e "$name" --purge \
   --keystore "$out/local-test.keystore" -o "$out/$stem-rvp.apk" "$input"
 python3 "$dir/bundles/verify_output.py" "$input" "$out/$stem-rvp.apk"
 "$tools/zipalign" -c 4 "$out/$stem-rvp.apk"
 "$tools/apksigner" verify --min-sdk-version 19 "$out/$stem-rvp.apk"
-```
-
-Morphe Desktop 2.6.3의 기본 서명 결과에서 API 19 검증이 `Missing META-INF/MANIFEST.MF`로 실패했다. 아래처럼 미서명 APK를 정렬하고 Android SDK로 v1 서명한다. `ks`에는 본인의 로컬 시험용 서명 키 저장소를 지정한다. [Morphe 어댑터](Morphe.kt)는 두 패치 모두에서 Desktop 내부 설정의 원본 APK를 읽는다. 원시 모드에서 매니페스트와 드로어블을 디코딩하지 않고 정확한 바이너리로 다루기 위한 방법이다. 다른 패처 버전에서의 동작은 확인하지 않았다.
-
-```bash
-ks=/path/to/local-test.p12
-java -jar "$desktop" patch -p "$out/$stem.mpp" --exclusive -e "$name" \
-  --unsigned --save-original=OFF -o "$out/$stem-raw.apk" "$input"
-"$tools/zipalign" -f 4 "$out/$stem-raw.apk" "$out/$stem-aligned.apk"
-"$tools/apksigner" sign --ks "$ks" --min-sdk-version 19 \
-  --v1-signing-enabled true --v4-signing-enabled false \
-  --out "$out/$stem-mpp.apk" "$out/$stem-aligned.apk"
-python3 "$dir/bundles/verify_output.py" "$input" "$out/$stem-mpp.apk"
-"$tools/zipalign" -c 4 "$out/$stem-mpp.apk"
-"$tools/apksigner" verify --min-sdk-version 19 "$out/$stem-mpp.apk"
 ```
 
 [결과 검사기](verify_output.py)는 입력 APK 전체의 SHA-256으로 종류를 구분한다. 변경·추가 파일은 고정된 해시와 대조하고 나머지는 입력과 대조한다. 현재 소스에서는 두 입력 모두 서명을 제외한 1,365개 항목을 검사한다. 공식 원본에서는 14개를 변경하고 6개를 추가한다. 기존 `columns` 시험판에서는 10개를 변경하고 인라인 뷰어와 화면 불투명도 검사 라이브러리를 추가한다.
@@ -197,19 +185,15 @@ python3 "$dir/bundles/verify_output.py" "$input" "$out/$stem-mpp.apk"
 
 ```bash
 adb install -r "$out/$stem-rvp.apk"
-# Morphe 결과를 선택했다면 위 명령 대신 다음을 사용한다.
-# adb install -r "$out/$stem-mpp.apk"
 ```
 
 ## 확인한 범위
 
-2026-12-18 개발판 0.3.9에서는 두 입력과 두 패처의 네 조합 모두 서명 외 1,364개 항목이 당시 통합 빌드와 일치했다. 두 패처 모두 재적용을 거부했다. API 19 서명과 ZIP 정렬 검사도 통과했다. [기기 검증과 제한](../RELEASE-0.3.0.md), [기존 EPUB 실험 기록](../README.md)을 참고한다.
+개발판 0.3.10의 원본용 및 기존 `columns` 시험판용 번들을 ReVanced CLI 6.0.0으로 적용했다. 두 결과 모두 기준 APK와 서명을 제외한 1,365개 항목이 일치했다. Android API 19의 v1 서명과 ZIP 정렬, 중복 적용 거부도 확인했다.
 
-### 2026-12-18 개발판 0.3.9 단독 번들 SHA-256
+### 2026-12-22 개발판 0.3.10 단독 번들 SHA-256
 
 | 파일 | SHA-256 |
 | --- | --- |
-| `millie-eink-2.14.3-epub-update.mpp` | `fa179959d843832d52160d23538bd99d64f5fcf5e67e0ddc9477fda12062db95` |
-| `millie-eink-2.14.3-epub-update.rvp` | `94e7c71ebf7d0059fe2cb95d46247cf0280de6d6b45810df46cf99a6560a578d` |
-| `millie-eink-2.14.3-reader-experiment.mpp` | `d013e7872ff833a50552ca4d4073fc36b63ed95fa8106f802e54c1fa42ceeae1` |
-| `millie-eink-2.14.3-reader-experiment.rvp` | `083082c2f55f6935198ca1cbc1b2f0b807d6013a33491d5296c82c4b37f7248b` |
+| `millie-eink-2.14.3-epub-update.rvp` | `535c71e1323c8946dfe301ac5b6463454e92585d6e726215a7be76478aec4b1b` |
+| `millie-eink-2.14.3-reader-experiment.rvp` | `01668aae5c63c0b6ba24a9a803510686573e396777343b726dd9a27928f86d2f` |
