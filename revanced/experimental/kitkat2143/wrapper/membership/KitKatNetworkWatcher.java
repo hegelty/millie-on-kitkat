@@ -15,6 +15,9 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /** API 19 implementation of the process-wide default network subscription. */
 public final class KitKatNetworkWatcher extends BroadcastReceiver {
@@ -61,24 +64,50 @@ public final class KitKatNetworkWatcher extends BroadcastReceiver {
         return Arrays.asList(String.valueOf(info.getType()), info.getExtraInfo());
     }
 
-    @Override public void onReceive(Context context, Intent intent) {
+    @Override public synchronized void onReceive(Context context, Intent intent) {
         if (!ConnectivityManager.CONNECTIVITY_ACTION.equals(intent.getAction())) return;
-        Object[] snapshot;
-        synchronized (this) {
-            List<String> current = activeNetwork(connectivity);
-            if (current == null ? lastNetwork == null : current.equals(lastNetwork)) return;
+        List<String> current = activeNetwork(connectivity);
+        if (current == null ? lastNetwork == null : current.equals(lastNetwork)) return;
+        Object[] snapshot = listeners.toArray();
+        // renewAll can close idle OkHttp sockets. Keep the broadcast alive
+        // until that work finishes, without running socket I/O on the UI.
+        PendingResult result = goAsync();
+        try {
+            Renewals.QUEUE.execute(() -> {
+                try {
+                    renew(snapshot);
+                } finally {
+                    result.finish();
+                }
+            });
             lastNetwork = current;
-            snapshot = listeners.toArray();
+        } catch (RuntimeException failure) {
+            result.finish();
+            Log.w("MillieNetwork", "Could not schedule connection renewal: "
+                    + failure.getClass().getName());
         }
+    }
+
+    // Only the first actual change needs a worker. Keep transitions in
+    // order and release the thread again when the connection is stable.
+    private static final class Renewals {
+        static final ThreadPoolExecutor QUEUE = new ThreadPoolExecutor(
+                0, 1, 15, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>());
+    }
+
+    private void renew(Object[] snapshot) {
+        int renewed = 0;
         for (Object listener : snapshot) {
             try {
                 renewAll.invoke(listener);
-            } catch (InvocationTargetException e) {
-                throw new IllegalStateException("Could not renew network clients", e.getCause());
-            } catch (IllegalAccessException e) {
-                throw new IllegalStateException(e);
+                renewed++;
+            } catch (InvocationTargetException | IllegalAccessException e) {
+                Throwable cause = e instanceof InvocationTargetException ? e.getCause() : e;
+                if (cause instanceof Error) throw (Error) cause;
+                // A broken listener must not strand the remaining clients.
+                Log.w("MillieNetwork", "Could not renew network client: " + cause.getClass().getName());
             }
         }
-        Log.i("MillieNetwork", "Default connection changed; renewed " + snapshot.length + " listeners");
+        Log.i("MillieNetwork", "Default connection changed; renewed " + renewed + " listeners");
     }
 }

@@ -27,7 +27,17 @@ Android 4.4.2에서 같은 43장 책을 닫았다가 다시 열 때 정상 종�
 
 [종료 처리](wrapper/membership/EpubCleanup.java)는 일반적인 `closeEPub()` 호출은 그대로 두고 API 19에서 해당 뷰어의 정리 메서드만 처리한다. 메인 스레드에서 부모가 같은 자식 뷰를 여전히 보유하는지 확인한다. 이미 분리한 WebView에는 접근하지 않는다. 남은 자식이 있을 때는 종료된 화면으로 완료 알림이 가지 않도록 한 뒤 원래 정리 메서드를 호출한다. [Android의 UI 스레드 규칙](https://developer.android.com/guide/components/processes-and-threads#Threads)과 [WebView.destroy 사용 조건](https://developer.android.com/reference/android/webkit/WebView#destroy())을 따른다.
 
+## 도서 다운로드 후 네트워크 전환
+
+Android 4.4.2에서 43장 도서의 다운로드를 마친 직후 데이터 연결을 끊으면 서재가 종료됐다. 기본 연결 변경을 받은 메인 스레드가 `renewAll()`에서 OkHttp 유휴 소켓을 닫으면서 `NetworkOnMainThreadException`을 일으켰다.
+
+[연결 감시기](wrapper/membership/KitKatNetworkWatcher.java)는 연결 종류와 추가 정보가 바뀔 때의 리스너 목록을 보존한다. 첫 변경이 생기면 작업 스레드 하나가 등록 순서대로 갱신한다. 작업을 마치거나 제출에 실패하면 [비동기 브로드캐스트](https://developer.android.com/reference/android/content/BroadcastReceiver#goAsync())를 종료한다. 15초 동안 추가 작업이 없으면 스레드를 해제한다.
+
+같은 AVD에서 수정판을 덮어 설치한 뒤 데이터 연결을 세 번 끊고 두 번 복구했다. 한 프로세스가 서재를 유지하면서 변경마다 리스너 하나를 한 번씩 갱신했다. 이 검사는 연결 변경 중의 다운로드 재개나 전송 속도를 측정하지 않는다.
+
 ## 회귀 검사
+
+* [연결 갱신](wrapper/test_kitkat_network_watcher.py)은 중복 알림, 접속 정보 변경, 작업 중 리스너 추가, 갱신 실패와 작업 제출 거부를 검사한다. `wrapper`에서 `python3 -B -m unittest test_kitkat_network_watcher`로 실행한다.
 
 * [리소스](wrapper/ViewerResourcesTest.java)는 부모 우선순위, 서비스 열거, 한글 URL, 누락, 네 스레드의 동시 열기를 검사한다.
 * [뷰어 종료](wrapper/test_epub_cleanup.py)는 정리 요청 전후에 자식이 제거된 경우, 자식이 남아 있거나 교체된 경우, 중복 요청과 메인 큐 종료를 검사한다. `wrapper`에서 `python3 -B -m unittest test_epub_cleanup`으로 실행한다.
