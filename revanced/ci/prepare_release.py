@@ -40,7 +40,7 @@ def main():
     if not tag:
         with urlopen("https://api.github.com/repos/hegelty/millie-on-kitkat/releases/latest", timeout=60) as r:
             tag = json.load(r)["tag_name"]
-    checkout, _, checksums, _ = stable_channel(tag)
+    checkout, _, checksum = stable_channel(tag)
     # Pages deploys alongside this workflow. Never use the previous release.
     for attempt in range(7):
         if attempt:
@@ -58,7 +58,7 @@ def main():
         work = Path(folder)
         original = work / "original.apk"
         patched = work / "patched.apk"
-        download(public["download_url"], work / bundle, checksums[bundle])
+        download(public["download_url"], work / bundle, checksum)
         download(cli["url"], work / CLI, cli["sha256"])
         url = f"https://apis.millie.co.kr/v1/download/apk/millie-app-{args.release}.apk"
         download(url, original, profile["sha256"])

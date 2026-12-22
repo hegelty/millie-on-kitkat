@@ -45,29 +45,27 @@ def channel(metadata, changelog, ref, version=None):
         url = f"https://{PROJECT}/releases/download/{ref}/{bundle}"
     else:
         raise ValueError("The release tag must match the bundle version")
-    feed = dict(metadata, description=latest["description"], download_url=url)
-    override = feed.pop("morphe", None)
-    return feed, history, morphe_feed(feed, override)
+    feed = {"download_url": url, "created_at": metadata["created_at"],
+            "description": latest["description"], "version": latest["version"]}
+    return feed, history
 
 
-def morphe_feed(feed, override=None):
-    # Build the URL ourselves even when dev updates only the Morphe bundle.
-    if override is None:
-        return dict(feed, download_url=feed["download_url"].removesuffix(".rvp") + ".mpp")
-    if (set(override) != {"version", "created_at", "description"}
-            or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", override["version"])):
-        raise ValueError("Invalid Morphe metadata")
-    datetime.fromisoformat(override["created_at"])
-    base = feed["download_url"].rsplit("/", 1)[0]
-    return dict(override, download_url=f"{base}/millie-eink-patches-{override['version']}.mpp")
+def remove_retired_feeds(root, check=False):
+    # A reused staging directory may still contain files from an older checkout.
+    for relative in ("patches-bundle.json", "dev/patches-bundle.json"):
+        path = root / relative
+        if check and path.exists():
+            raise ValueError(f"Stale site data: {path}. Run python3 revanced/generate_site.py")
+        if not check:
+            path.unlink(missing_ok=True)
 
 
 def generate(repo=REPO, version=None, check=False):
     # A local development build must never promote itself to stable.
-    feed, history, morphe = channel(json.loads((repo / "patches.json").read_text(encoding="utf-8")),
+    feed, history = channel(json.loads((repo / "patches.json").read_text(encoding="utf-8")),
                             (repo / "CHANGELOG.md").read_text(encoding="utf-8"), "dev", version)
-    outputs = {"docs/dev/patches.json": feed, "docs/dev/patches-bundle.json": morphe,
-               "docs/v5/patches/history": history}
+    remove_retired_feeds(repo / "docs", check)
+    outputs = {"docs/dev/patches.json": feed, "docs/v5/patches/history": history}
     for name, data in outputs.items():
         path = repo / name
         content = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
