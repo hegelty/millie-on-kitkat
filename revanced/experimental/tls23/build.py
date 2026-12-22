@@ -12,7 +12,7 @@ from zipfile import ZipFile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
-from build import CLI, TOOLS, WORK, download_tools, java, write_zip
+from build import CLI, COMPILER, TOOLS, WORK, download_tools, java, write_zip
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -42,7 +42,7 @@ def main():
         if hashlib.sha256(extension).hexdigest() != "f6926aac9b245e61c06c607a577ecea83548cf2b009785fc1e7c4d870a2a384c":
             parser.error("Unexpected runtime DEX. Use javac 11 and SDK Build Tools 35.0.0.")
         subprocess.run(["javac", "--release", "8", "-cp", CLI, "-d", host, HERE / "PrimaryDex.java"], check=True)
-        java("-cp", str(TOOLS / "*"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        java("-cp", COMPILER, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
              "-Xskip-prerelease-check", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
              "-cp", os.pathsep.join(map(str, [CLI, host])), "-d", host, HERE / "Tls23Patch.kt")
         entries = {p.relative_to(host).as_posix():p.read_bytes() for p in host.rglob("*") if p.is_file()}

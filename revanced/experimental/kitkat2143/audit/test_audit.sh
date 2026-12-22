@@ -2,10 +2,11 @@
 # Test local control flow, superclass lookup and the strict DEX build check.
 set -euo pipefail
 if [[ $# != 2 ]]; then
-    echo "usage: test_audit.sh ANDROID_PLATFORM_DIR MORPHE_JAR" >&2
+    echo "usage: test_audit.sh ANDROID_PLATFORM_DIR REVANCED_CLI_JAR" >&2
     exit 2
 fi
 src=$(cd "$(dirname "$0")" && pwd)
+cli=$(python3 "$src/../require_tool.py" cli "$2")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work"/{clean,modern}
@@ -39,10 +40,10 @@ class Modern {
 }
 JAVA
 javac --release 8 -cp "$1/android.jar" -d "$work" "$work/Control.java"
-javac --release 11 -cp "$2" -d "$work" "$src/Api19Audit.java"
+javac --release 11 -cp "$cli" -d "$work" "$src/Api19Audit.java" "$src/Api19Graph.java"
 d8 --min-api 19 --lib "$1/android.jar" --output "$work/clean" "$work/Control.class"
 d8 --min-api 19 --lib "$1/android.jar" --output "$work/modern" "$work/Modern.class"
-audit=(java -cp "$2:$work" Api19Audit --require-19 "$1/data/api-versions.xml")
+audit=(java -cp "$cli:$work" Api19Audit --require-19 "$1/data/api-versions.xml")
 "${audit[@]}" "$work/clean/classes.dex" > "$work/clean.tsv"
 if "${audit[@]}" "$work/modern/classes.dex" > "$work/report.tsv" 2> "$work/diagnostic"; then
     echo "Strict check missed newer APIs" >&2

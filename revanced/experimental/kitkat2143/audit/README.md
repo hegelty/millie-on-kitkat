@@ -26,15 +26,25 @@
 - 비로그인 ARMv7 AVD의 계측 결과는 성공 로그 61건, 실패 0건이다. 파일을 다시 읽은 뒤에도 호출자가 보유한 파일 디스크립터가 유효한지, Flow의 표시 여부가 자식에 전달되는지, Retrofit 및 Kotlin의 런타임 선택과 접근성 속성까지 확인했다.
 - 기존 로그인 AVD에 서명을 유지해 덮어 설치했다. 다운로드에 있는 EPUB을 열고 `EPubViewActivity`에서 본문 표시와 12 → 13 → 12쪽 전환을 확인했다. 12쪽으로 돌아왔을 때 본문 영역의 어두운 픽셀 수가 처음과 같았다. 본문과 계정 정보는 보고서에 남기지 않았다.
 - 보기 설정 글자 중앙을 누르면 설정 패널이 열렸다. 서재 복귀, 책장 목록과 상세, 다운로드, 전체도서, 검색 입력란, 설정, 오픈소스 안내와 서재 복귀까지 같은 앱 프로세스가 유지됐다. 검색어 전송과 새 책 다운로드는 시험하지 않았다.
-- ReVanced CLI와 Morphe Desktop 결과 및 AVD 설치본의 서명 외 ZIP 항목 1,363개가 일치했다. 모바일 매니저의 최종 서명과 카르타 실기기의 제조사별 차이는 별도 확인 대상이다.
+- 당시 ReVanced CLI와 Morphe Desktop으로 만든 결과 및 AVD 설치본의 서명 외 ZIP 항목 1,363개가 일치했다. 모바일 매니저의 최종 서명과 카르타 실기기의 제조사별 차이는 별도 확인 대상이다.
 
 ### 호출 경로 검사 재현
+
+ReVanced CLI 6.0.0에 들어 있는 dexlib2로 검사기 두 개를 컴파일한다. API 19 시스템의 ODEX에서 헤더에 기재된 DEX 구간만 읽는다. 2026-12-22에 시스템 클래스 13,232개와 합성 클래스 2개로 호출 경로 검사기를 실행해 도달 가능한 참조 9개, 분기로 건너뛴 참조 2개, 미해결 0개를 확인했다. 위 3,296개 참조는 0.3.8과 0.3.9를 대상으로 조사한 결과다.
+
+저장소 루트에서 공통 도구를 준비한 뒤 아래 검사 명령은 `audit` 디렉터리에서 실행한다. `REVANCED_CLI_JAR`에는 ReVanced CLI 6.0.0 JAR 파일의 절대 경로를 지정한다.
+
+```sh
+python3 revanced/build.py
+REVANCED_CLI_JAR="$PWD/work/revanced/tools/revanced-cli-6.0.0-all.jar"
+cd revanced/experimental/kitkat2143/audit
+```
 
 아래 정적 검사 절에서 생성한 7개 DEX와 참조 TSV를 사용한다. `BOOT_ODEX_DIR`에는 같은 API 19 ARMv7 시스템 이미지의 framework 디렉터리에서 가져온 core, conscrypt, okhttp, core-junit, bouncycastle, ext, framework, framework2, telephony-common, voip-common, mms-common, android.policy, services, apache-xml, webviewchromium의 ODEX 파일을 둔다. `PATCHED_APK`는 최종 패치 결과다.
 
 ```sh
-javac --release 11 -cp "$MORPHE_JAR" -d "$WORK" Api19Audit.java Api19Graph.java
-java -Xmx5g -cp "$WORK:$MORPHE_JAR" Api19Graph "$BOOT_ODEX_DIR" \
+javac --release 11 -cp "$REVANCED_CLI_JAR" -d "$WORK" Api19Audit.java Api19Graph.java
+java -Xmx5g -cp "$WORK:$REVANCED_CLI_JAR" Api19Graph "$BOOT_ODEX_DIR" \
   "$DEX_DIR"/*-nested.dex "$WORK/launcher.dex" "$WORK/wrapper.dex" "$WORK/adapters.dex" > "$WORK/index.tsv"
 python3 reachability.py "$WORK/index.tsv" "$PATCHED_APK" "$WORK/api19-references.tsv" "$WORK/api19-paths.tsv" --check
 python3 test_reachability.py
@@ -64,7 +74,7 @@ Android 4.4.2 ARMv7, 1072×1448, 320dpi의 기존 AVD에서 앱 데이터와 서
 
 Core 1.13.0의 메서드 목록 하나로 런타임 등록 코드와 R8 보존 규칙을 만든다. R8은 API 19에서만 로드하는 어댑터 DEX에 한해 SDK 값을 19로 고정한다. `SavedStateRegistry.SavedStateProvider`는 컴파일 중에만 선언해 상태 저장 콜백을 보존한다. 최종 DEX에는 앱에서 제공하는 인터페이스를 중복으로 넣지 않는다.
 
-0.3.8 계측은 재현한 19개 경로와 상태 저장, 자동 글자 크기 측정, 플랫폼 기본값 등에서 실패 0건으로 완료했다. ReVanced CLI와 Morphe Desktop으로 패치한 APK 및 두 AVD에서 사용한 APK의 서명 외 ZIP 항목 1,363개가 일치했다. 각 AVD에는 기존 설치를 업데이트할 수 있는 시험 키로 서명했다.
+0.3.8 계측은 재현한 19개 경로와 상태 저장, 자동 글자 크기 측정, 플랫폼 기본값 등에서 실패 0건으로 완료했다. 당시 ReVanced CLI와 Morphe Desktop으로 패치한 APK 및 두 AVD에서 사용한 APK의 서명 외 ZIP 항목 1,363개가 일치했다. 각 AVD에는 기존 설치를 업데이트할 수 있는 시험 키로 서명했다.
 
 ## 0.3.7에서 확인한 증상
 
@@ -81,11 +91,11 @@ Android 4.4.2 ARMv7 에뮬레이터에서 0.3.6의 `MyBookShelfAdapter.onCreateV
 
 ## 기본 정적 검사와 0.3.8 기록
 
-`Api19Audit.java`는 SDK 35의 `data/api-versions.xml`과 각 DEX의 타입·필드·메서드 테이블 및 명령어를 대조한다. SDK 상속 관계는 API 19 시점에 맞추고 앱에 정의된 멤버를 구분한다. 로컬에 준비된 DEX와 프로젝트의 Morphe Desktop 2.6.3 JAR로 실행한다.
+`Api19Audit.java`는 SDK 35의 `data/api-versions.xml`과 각 DEX의 타입·필드·메서드 테이블 및 명령어를 대조한다. SDK 상속 관계는 API 19 시점에 맞추고 앱에 정의된 멤버를 구분한다. 로컬 DEX와 앞서 준비한 ReVanced CLI JAR 파일을 사용한다. `ANDROID_PLATFORM`은 SDK의 `platforms/android-35` 디렉터리다.
 
 ```sh
-javac --release 11 -cp "$MORPHE_JAR" -d "$WORK" Api19Audit.java
-java -cp "$MORPHE_JAR:$WORK" Api19Audit "$ANDROID_PLATFORM/data/api-versions.xml" \
+javac --release 11 -cp "$REVANCED_CLI_JAR" -d "$WORK" Api19Audit.java
+java -cp "$REVANCED_CLI_JAR:$WORK" Api19Audit "$ANDROID_PLATFORM/data/api-versions.xml" \
   "$DEX_DIR"/*-nested.dex "$WORK/launcher.dex" "$WORK/wrapper.dex" "$WORK/adapters.dex" > "$WORK/api19-references.tsv"
 ```
 
@@ -95,11 +105,11 @@ java -cp "$MORPHE_JAR:$WORK" Api19Audit "$ANDROID_PLATFORM/data/api-versions.xml
 
 `local_path`는 같은 메서드 안에서만 판단한다. `branch-skipped` 76곳은 정수 상수와 SDK 비교 등으로 API 19에서 분기를 건너뛴다. `review` 3,220곳에는 호출자에서 버전 검사를 하는 경우, API별 콜백, 런타임 대체 대상, 사용하지 않는 라이브러리도 포함된다. `table-only` 278건은 명령과 연결할 수 없는 타입·필드·메서드 항목이다. 최적화로 대상 이름이 사라진 명령어, 네이티브 코드, 리플렉션, 동적으로 받는 코드의 동작은 이 검사로 확정할 수 없다.
 
-SDK의 `data/api-versions.xml`이 있으면 뷰어 빌드가 어댑터 DEX를 별도로 검사한다. 분기 뒤에 남은 참조와 타입 테이블 항목도 한 건 이상이면 실패한다. Android 빌드 도구가 PATH에 있는 환경에서 다음 명령으로 재검사할 수 있다.
+SDK의 `data/api-versions.xml`이 있으면 뷰어 빌드가 어댑터 DEX를 별도로 검사한다. 분기 뒤에 남은 참조와 타입 테이블 항목도 한 건 이상이면 실패한다. Android 빌드 도구가 PATH에 있는 환경에서 다음 명령으로 재검사할 수 있다. `test_audit.sh`의 두 번째 인자는 ReVanced CLI JAR 파일 경로다.
 
 ```sh
-java -cp "$MORPHE_JAR:$WORK" Api19Audit --require-19 "$ANDROID_PLATFORM/data/api-versions.xml" "$WORK/adapters.dex"
-bash test_audit.sh "$ANDROID_PLATFORM" "$MORPHE_JAR"
+java -cp "$REVANCED_CLI_JAR:$WORK" Api19Audit --require-19 "$ANDROID_PLATFORM/data/api-versions.xml" "$WORK/adapters.dex"
+bash test_audit.sh "$ANDROID_PLATFORM" "$REVANCED_CLI_JAR"
 ```
 
 앱 패키지 `kr.co.millie`의 71곳은 다음과 같이 분류했다.

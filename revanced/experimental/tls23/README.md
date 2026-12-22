@@ -20,11 +20,12 @@ python3 revanced/experimental/tls23/verify.py /path/to/millie-app-2.3.0.0.apk /t
 "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --min-sdk-version 19 --verbose /tmp/millie-tls23-cli.apk
 ```
 
-`provider.delta`는 원본 공개 매니페스트에서 내부 Provider를 선언한 매니페스트로 바꾸는 copy/literal 차이 파일이다. 재생성하려면 공식 APK에서 AndroidManifest.xml을 로컬에 추출한 후 Morphe Desktop 2.6.3에 포함된 ARSCLib를 사용해 다음 명령을 실행한다. 시험한 공식 Morphe JAR의 SHA-256은 `21f8c7a3f92a809d1d0f1927e6cd132eb3c0b5cc044341f55a3892ae90254628`이다.
+`provider.delta`는 원본 공개 매니페스트에서 내부 Provider를 선언한 매니페스트로 바꾸는 copy/literal 차이 파일이다. 재생성하려면 공식 APK에서 AndroidManifest.xml을 로컬에 추출한 후 저장소 루트에서 `python3 revanced/build.py`로 [ARSCLib 1.4.0](https://central.sonatype.com/artifact/io.github.reandroid/ARSCLib/1.4.0)을 준비한다. `revanced/experimental/tls23`에서 실행한다.
 
 ```sh
-javac --release 11 -cp "$MORPHE_JAR" -d /tmp/tls23-classes Declare.java
-java -cp "$MORPHE_JAR:/tmp/tls23-classes" Declare original.xml declared.xml
+ARSC_JAR=../../../work/revanced/tools/ARSCLib-1.4.0.jar
+javac --release 11 -cp "$ARSC_JAR" -d /tmp/tls23-classes Declare.java
+java -cp "$ARSC_JAR:/tmp/tls23-classes" Declare original.xml declared.xml
 python3 make_manifest_delta.py original.xml declared.xml /tmp/provider.delta
 cmp /tmp/provider.delta provider.delta
 ```

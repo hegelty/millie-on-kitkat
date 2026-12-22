@@ -15,16 +15,16 @@ public final class MoveLauncher {
             manifest.readBytes(input);
         }
         ResXmlElement splash = manifest.getMainActivity();
-        if (!"kr.co.millie.eink.SplashActivity".equals(splash.searchAttributeByResourceId(NAME).getDataAsString())) {
+        if (!"kr.co.millie.eink.SplashActivity".equals(splash.searchAttributeByResourceId(NAME).getValueAsString())) {
             throw new IllegalStateException("Unexpected launcher");
         }
         ResXmlElement oldFilter = splash.getElement("intent-filter");
-        if (!"android.intent.action.MAIN".equals(oldFilter.getElement("action").searchAttributeByResourceId(NAME).getDataAsString()) ||
-            !"android.intent.category.LAUNCHER".equals(oldFilter.getElement("category").searchAttributeByResourceId(NAME).getDataAsString())) {
+        if (!"android.intent.action.MAIN".equals(oldFilter.getElement("action").searchAttributeByResourceId(NAME).getValueAsString()) ||
+            !"android.intent.category.LAUNCHER".equals(oldFilter.getElement("category").searchAttributeByResourceId(NAME).getValueAsString())) {
             throw new IllegalStateException("Unexpected launcher filter");
         }
         ResXmlElement wrapper = manifest.getApplicationElement().newElement("activity");
-        wrapper.getOrCreateAndroidAttribute("name", NAME).setDataAsString(args.length == 3 ? args[2] : "me.hegelty.kitkatwrapper.LaunchActivity");
+        wrapper.getOrCreateAndroidAttribute("name", NAME).setValueAsString(args.length == 3 ? args[2] : "me.hegelty.kitkatwrapper.LaunchActivity");
         wrapper.getOrCreateAndroidAttribute("exported", EXPORTED).setValueAsBoolean(true);
         wrapper.newElement("intent-filter").merge(oldFilter);
         oldFilter.removeSelf();
