@@ -1,6 +1,6 @@
 # Millie e-ink patches 0.3.0
 
-**2026-12-14 EPUB 진행 표시 추가판**입니다. ReVanced와 Morphe Desktop용 **2.14.3.0 실험 패치**를 교체했습니다. **2.4.0.0 정식 패치**는 그대로입니다. 원본 APK와 계정 정보는 포함하지 않습니다.
+**2026-12-14 EPUB 진행 표시 추가판**입니다. ReVanced용 **2.14.3.0 실험 패치**를 교체했습니다. **2.4.0.0 정식 패치**는 그대로입니다. 원본 APK와 계정 정보는 포함하지 않습니다.
 
 ## 기존 2.14.3 사용자
 
@@ -13,21 +13,17 @@
 - 서재에서 접근성 서비스가 목록 정보를 요청할 때 발생한 종료 오류를 수정했습니다. KitKat에서 제공하는 행과 열 정보는 유지됩니다.
 - 아이디와 비밀번호를 터치하면 화면 키보드가 열립니다. 키보드가 열려도 두 입력란과 로그인 버튼이 보이도록 여백을 줄였습니다.
 - 입력 안내와 버튼에 앱의 한글 글꼴을 적용하고 선택된 칸은 굵은 테두리로 표시합니다.
-- 파일 이름은 이전과 같습니다. 수정본 SHA-256은 ReVanced `reader-experiment.rvp`가 `ad7c16abdab4…`, Morphe `reader-experiment.mpp`가 `a7f9705b86e1…`로 시작합니다.
+- 당시 `reader-experiment.rvp` 수정본의 SHA-256은 `ad7c16abdab4…`로 시작합니다.
 
 ## 파일 선택
 
 | 가지고 있는 APK | 사용할 파일 이름 | 설명 |
 | --- | --- | --- |
-| 공식 2.4.0.0 | `millie-eink-patches-0.3.0` | KitKat TLS와 EPUB touch 기본 활성화. Manager 피드도 이 버전을 제공합니다. |
+| 공식 2.4.0.0 | `millie-eink-patches-0.3.0` | KitKat TLS와 EPUB touch 기본 활성화. 당시 Manager 피드에서 제공했습니다. |
 | 공식 2.14.3.0 | `millie-eink-2.14.3-reader-experiment` | 로그인부터 서재·EPUB까지 통합한 실험판입니다. 기존 시험판이 필요 없습니다. |
 | 예전 로컬 `columns` 시험판 | `millie-eink-2.14.3-epub-update` | 같은 통합판으로 갱신합니다. 공식 원본에는 사용할 수 없습니다. |
 
-ReVanced CLI 6.0.0은 `.rvp`, Morphe Desktop 2.6.3은 `.mpp` 한 개만 선택하세요. 같은 이름의 예전 파일은 새 `SHA256SUMS-0.3.0.txt`와 대조하세요. 2.14.3 실험 패치는 직접 선택해야 합니다. Morphe에서는 미서명으로 내보낸 뒤 Android SDK로 ZIP 정렬과 v1 서명을 진행하세요. 기존 설치를 갱신하려면 같은 서명 키가 필요합니다.
-
-[원본 확인과 적용 방법](https://github.com/hegelty/millie-on-kitkat/blob/main/revanced/experimental/kitkat2143/bundles/README.md) · [2.4 설치 안내](https://github.com/hegelty/millie-on-kitkat/blob/v0.3.0/README.md)
-
-패치 네 개를 모은 ZIP을 검증할 때는 [진행 표시 빌드 커밋](https://github.com/hegelty/millie-on-kitkat/commit/7bebb5f) `7bebb5f`를 사용하세요.
+이 문서는 과거 시험 기록입니다. 현재 [설치 안내](../../../README.md)와 [2.14.3.0 실험 번들 적용 방법](bundles/README.md)을 참고하세요.
 
 ## 2.14.3 실험 범위
 

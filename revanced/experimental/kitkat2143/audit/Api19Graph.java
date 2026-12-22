@@ -171,7 +171,11 @@ public final class Api19Graph {
             if (odex.getInt(0) != 0x0a796564) throw new IllegalArgumentException("Not Dalvik ODEX: " + file);
             int offset = odex.getInt(8);
             odex.limit(offset + odex.getInt(12)).position(offset);
-            files.add(new DexBackedDexFile(API, odex.slice().order(ByteOrder.LITTLE_ENDIAN)));
+            // The CLI's dexlib2 accepts a byte array. Keep the slice bounded
+            // to the DEX so the ODEX header and dependency table stay outside.
+            byte[] dex = new byte[odex.remaining()];
+            odex.get(dex);
+            files.add(new DexBackedDexFile(API, dex));
         }
         for (int i = 1; i < args.length; i++) files.add(DexFileFactory.loadDexFile(new File(args[i]), API));
         files.forEach(dex -> providers.add(new DexClassProvider(dex)));

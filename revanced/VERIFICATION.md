@@ -1,19 +1,12 @@
 # 검증 결과와 알려진 제한 사항
 
-검증일: 2026-12-13. 현재 배포 번들: **0.3.0**, 정식 지원 앱: **2.4.0.0**, 별도 실험 자산: **2.14.3.0**.
+## 2026-12-22 ReVanced 개발판 0.3.10
 
-## 0.3.0 Morphe 정식 지원
-
-2.4.0.0용 `millie-eink-patches-0.3.0.mpp`를 Morphe Desktop 2.6.3에서 시험했습니다. 공식 원본에 **Millie e-ink KitKat TLS**와 **Millie e-ink EPUB touch**를 적용한 출력은 ReVanced 0.3.0 번들로 같은 원본에 적용한 출력과 서명 정보를 제외한 **1,146개 ZIP 항목이 모두 일치**했습니다.
-
-두 출력 모두 API 19 v1 서명 정렬 검사를 통과했고, DEX CRC·클래스 수·변경 자산과 `assets/m7a`의 두 호출 수정, `gc1` 기록 및 `agconfig` 141 항목을 같은 값으로 확인했습니다. Morphe 결과를 다시 입력으로 사용하면 이미 Conscrypt가 포함됐다는 패치 오류로 중단됐습니다.
-
-| 파일 | 크기 | SHA-256 |
-| --- | ---: | --- |
-| `millie-eink-patches-0.3.0.rvp` | 6,686,032바이트 | `1a3b4805eed261bce596521435fb57f5c3461ee8993c8c7358ad34e5c34e6f36` |
-| `millie-eink-patches-0.3.0.mpp` | 6,673,042바이트 | `ae1d8df22597475bc9a483dd460b71baafbda3fc051377c6351601e66760d2ca` |
-
-Morphe MPP와 ReVanced RVP는 같은 `MillieCore` 페이로드와 두 패치를 사용합니다.
+* 도구 캐시에는 [체크섬 목록](tools.lock.json)에 있는 파일만 두고 빌드했습니다. `dist/`를 비우고 [리더 데이터](payloads/2.14.3.0/reader.zip)로 다시 만든 번들과 SHA-256이 일치했습니다. 같은 방식으로 0.3.9 당시의 소스와 데이터를 빌드해 기존 0.3.9 파일도 재현했습니다.
+* 배포 파일은 OpenJDK 21.0.11, Python 3.14.3, zlib 1.3.1.zlib-ng에서 재현했습니다. Python 3.12.3과 zlib 1.3에서도 내부 파일 48개의 이름과 압축 해제한 내용은 모두 같았습니다. 이 환경에서는 38개 항목의 압축 크기가 달라 전체 번들의 SHA-256이 달라졌습니다.
+* ReVanced CLI 6.0.0으로 공식 2.4.0.0에는 기본 두 패치, 공식 2.14.3.0에는 **Millie KitKat reader experiment** 하나를 적용했습니다. 두 결과 모두 Android 4.4.2용 v1 서명과 ZIP 정렬을 확인했습니다.
+* 2.14.3.0의 서명 외 1,365개 항목을 API 19 ARMv7 AVD에서 확인한 기준 APK와 대조했습니다. 기준 APK는 검증된 이전 빌드에서 네트워크 전환 수정이 담긴 `classes2.dex`만 바꿨습니다. 호환 레이어 생성 직후의 중간 APK는 기준본과 `assets/m7a` 한 항목이 달랐습니다. 배포용 번들은 최종 기준본으로 검증했습니다.
+* 새 변환 도구가 생성한 매니페스트, 로그인 레이아웃과 `classes2.dex`는 기준 파일과 일치했습니다. [실험용 두 번들](experimental/kitkat2143/bundles/README.md)에서 중복 적용 거부도 확인했습니다. 이번 검증은 모바일 Manager에서 직접 패치하는 절차를 포함하지 않습니다.
 
 ## 0.3.0 정식 지원과 실험 자산
 
@@ -21,7 +14,7 @@ Morphe MPP와 ReVanced RVP는 같은 `MillieCore` 페이로드와 두 패치를 
 
 새 번들은 6,686,032바이트이며 SHA-256은 `1a3b4805eed261bce596521435fb57f5c3461ee8993c8c7358ad34e5c34e6f36`입니다. Manager 피드의 기본 선택과 2.4.0.0 지원 범위는 0.2.7과 같습니다.
 
-2.14.3.0용 ReVanced·Morphe 실험 자산은 Manager 피드와 분리되어 있으며 공식 원본과 기존 시험판 양쪽에서 같은 통합 APK를 생성합니다. 빈 API 19 ARMv7 AVD에서 원래 런처로 로그인 화면을 확인했습니다. 실계정 로그인과 EPUB 열람은 이전 시험판에서 검증했습니다. [0.3.0 릴리스 안내](experimental/kitkat2143/RELEASE-0.3.0.md)
+당시 2.14.3.0용 실험 자산은 Manager 피드와 분리해 제공했습니다. 공식 원본과 기존 시험판에서 같은 통합 APK를 생성했습니다. 빈 API 19 ARMv7 AVD에서 원래 런처로 로그인 화면을 확인했습니다. 실계정 로그인과 EPUB 열람은 이전 시험판에서 검증했습니다. [0.3.0 릴리스 안내](experimental/kitkat2143/RELEASE-0.3.0.md)
 
 ## 0.2.7 공식 지원 범위
 
