@@ -31,6 +31,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
     private FrameOpacity opacity;
     private boolean hasNext, hasPrevious, drawing, preparing;
     private boolean confirmNext, confirmPrevious;
+    private boolean waitingForBoundaryRestore, expiredCapture;
     private volatile boolean stopped;
     private int generation, pressed, pageNumber;
     private float downX, downY;
@@ -261,9 +262,19 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
     private void prepare(int delta, int id) {
         if (!valid(id) || preparing || pressed != 0) return;
         preparing = true;
+        waitingForBoundaryRestore = expiredCapture = false;
         cover = page;
         web.postDelayed(() -> {
-            if (preparing && valid(id)) stop();
+            if (!preparing || !valid(id)) return;
+            if (!waitingForBoundaryRestore) { stop(); return; }
+            // A slow illustration can keep the UI thread in draw() until the
+            // timeout is already queued ahead of the restore acknowledgement.
+            // Discard both neighbours now. Give only an outstanding restore
+            // a bounded chance to complete so the next real turn can refresh.
+            expiredCapture = true;
+            hasNext = hasPrevious = false;
+            pageNumber = 0;
+            web.postDelayed(() -> { if (preparing && valid(id)) stop(); }, 50);
         }, id == 0 ? 3200 : 950);
         shift(delta, id, true);
     }
@@ -297,18 +308,24 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
                     stop();
                     return;
                 }
+                waitingForBoundaryRestore = confirm && id != 0;
                 web.evaluateJavascript(FINISH, value -> {
                     if (!valid(id)) return;
                     int number;
                     try { number = Integer.parseInt(value); }
                     catch (NumberFormatException invalid) { stop(); return; }
-                    if (number < 1 || (pageNumber != 0 && number != pageNumber) || target.sameAs(page)) {
+                    if (expiredCapture || number < 1 || (pageNumber != 0 && number != pageNumber)
+                            || target.sameAs(page)) {
                         // A delayed font/layout pass can leave the previous
                         // compositor frame in both buffers. Never display it
                         // as a turn. Rebuild only after a real navigation.
                         preparing = hasNext = hasPrevious = false;
                         pageNumber = 0;
-                        unmaskWhenRestored(id);
+                        // The cover still shows the current page. Drop it for
+                        // the next WebView draw without forcing an identical
+                        // full-page repaint just before the next input.
+                        if (expiredCapture) cover = null;
+                        else unmaskWhenRestored(id);
                         return;
                     }
                     pageNumber = number;
