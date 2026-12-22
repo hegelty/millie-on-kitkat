@@ -10,7 +10,7 @@ import sys
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from generate_site import REPO, channel, remove_retired_feeds
+from generate_site import ARCHIVE_ROW, REPO, channel, remove_retired_feeds
 
 
 def read_ref(ref, path):
@@ -33,7 +33,8 @@ def load_channel(name):
         checksum, file = row.split()
         # Published tags such as v0.3.8 also list an obsolete distribution.
         # Do not load its metadata, fetch it, or expose it to the site.
-        if not legacy and file == bundle.removesuffix(".rvp") + ".mpp":
+        if not legacy and ((name == "dev" and row == ARCHIVE_ROW)
+                           or (name != "dev" and file == bundle.removesuffix(".rvp") + ".mpp")):
             legacy = True
             continue
         if file != bundle or digest is not None:
