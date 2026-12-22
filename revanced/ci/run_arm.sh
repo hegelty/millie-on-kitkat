@@ -43,13 +43,17 @@ unzip -q "$work/tools.zip" -d "$work/sdk"
 unzip -q "$work/image.zip" -d "$work/sdk/$sysdir"
 ln -s "$ANDROID_HOME/platform-tools" "$work/sdk/platform-tools"
 printf 'path=%s\ntarget=android-%s\n' "$work/avds/test.avd" "$api" > "$work/avds/test.ini"
+width=800
+height=1080
+density=240
 cat > "$work/avds/test.avd/config.ini" <<EOF
 abi.type=armeabi-v7a
 hw.cpu.arch=arm
 hw.cpu.model=cortex-a8
-hw.lcd.width=800
-hw.lcd.height=1080
-hw.lcd.density=240
+hw.lcd.width=$width
+hw.lcd.height=$height
+hw.lcd.density=$density
+hw.keyboard=no
 hw.ramSize=1024
 vm.heapSize=128
 disk.dataPartition.size=1900M
@@ -64,9 +68,12 @@ if adb devices | cut -f1 | grep -Fxq "$ANDROID_SERIAL"; then
     echo "Emulator $ANDROID_SERIAL is already in use" >&2
     exit 1
 fi
+# The classic engine otherwise silently boots a 320x480 skin even when
+# hw.lcd.width and hw.lcd.height are present in the AVD configuration.
 ANDROID_SDK_ROOT="$work/sdk" ANDROID_HOME="$work/sdk" ANDROID_AVD_HOME="$work/avds" \
 ANDROID_SDK_HOME="$work/prefs" "$work/sdk/tools/emulator" -avd test -port "$port" \
-    -engine classic -no-window -no-audio -no-snapshot -no-boot-anim -gpu off \
+    -engine classic -skin "${width}x${height}" -dpi-device "$density" \
+    -no-window -no-audio -no-snapshot -no-boot-anim -gpu off \
     -qemu -net nic -net user,restrict=on > "$work/emulator.log" 2>&1 &
 emulator_pid=$!
 for ((attempt=0; attempt<120; attempt++)); do
@@ -83,30 +90,40 @@ if [[ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" != 1 ]]; 
     cat "$work/emulator.log" >&2
     exit 1
 fi
-[[ "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" == armeabi-v7a ]]
-[[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == "$api" ]]
-# No login request or account is needed for the form and keyboard checks.
-adb shell svc data disable
-adb shell settings put secure show_ime_with_hard_keyboard 1
-# Classic ADB sometimes closes the sync channel before acknowledging a large APK.
-# Retry that transport failure only. A package-manager rejection is final.
+[[ "$(timeout 20 adb shell getprop ro.product.cpu.abi | tr -d '\r')" == armeabi-v7a ]]
+[[ "$(timeout 20 adb shell getprop ro.build.version.sdk | tr -d '\r')" == "$api" ]]
+size=$(timeout 20 adb shell wm size | tr -d '\r')
+dpi=$(timeout 20 adb shell wm density | tr -d '\r')
+printf '%s\n' "$size" "$dpi"
+[[ "$size" == "Physical size: ${width}x${height}" && "$dpi" == "Physical density: $density" ]]
+# On a fresh API 19 boot, adbd may restart during a large copy. Bound that
+# operation independently, and never retry an installation or a launch error.
+remote=/data/local/tmp/reader.apk
 for attempt in 1 2 3; do
-    if adb install --no-streaming "$apk" > "$work/install.log" 2>&1; then
-        cat "$work/install.log"
+    if timeout -k 5 150 adb push "$apk" "$remote" > "$work/push.log" 2>&1; then
+        cat "$work/push.log"
         break
+    else
+        rc=$?
     fi
-    cat "$work/install.log" >&2
-    if [[ "$attempt" == 3 ]] || ! grep -Fq 'failed to read copy response: EOF' "$work/install.log"; then
-        exit 1
+    cat "$work/push.log" >&2
+    if ((attempt == 3)); then exit "$rc"; fi
+    if ((rc != 124)) && ! grep -Eiq 'failed to read copy response: EOF|device offline|connection reset|closed' "$work/push.log"; then
+        exit "$rc"
     fi
     timeout 60 adb wait-for-device
     sleep 3
 done
-installed=$(adb shell pm path kr.co.millie.eink | tr -d '\r')
+timeout -k 5 180 adb shell pm install "$remote" | tr -d '\r' | tee "$work/install.log"
+grep -Fxq Success "$work/install.log"
+installed=$(timeout 20 adb shell pm path kr.co.millie.eink | tr -d '\r')
 if [[ "$installed" != package:/* || "$installed" == *$'\n'* ]]; then
     echo "Expected one installed Millie APK path" >&2
     exit 1
 fi
-python3 revanced/ci/check_release_startup.py --serial "$ANDROID_SERIAL" --api "$api" --version "$release"
-python3 revanced/experimental/kitkat2143/check_login_stability.py --serial "$ANDROID_SERIAL" \
+# The guest already has restricted networking. Turn off mobile data before
+# the first launch and use the AVD's software keyboard, with no account.
+timeout 30 adb shell svc data disable
+python3 -u revanced/ci/check_release_startup.py --serial "$ANDROID_SERIAL" --api "$api" --version "$release"
+python3 -u revanced/experimental/kitkat2143/check_login_stability.py --serial "$ANDROID_SERIAL" \
     --keyboard --resume-keyboard
