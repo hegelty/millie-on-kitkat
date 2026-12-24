@@ -54,14 +54,11 @@ def published_bundle(work):
 
 def checkout_bundle():
     from build import ROOT, VERSION as bundle_version
-    from generate_site import ARCHIVE_ROW, generate
+    from generate_site import generate
 
     generate(REPO, bundle_version, check=True)
     bundle = ROOT / "dist" / f"millie-eink-patches-{bundle_version}.rvp"
-    active, *other = (bundle.parent / "SHA256SUMS").read_text().splitlines()
-    if other and other != [ARCHIVE_ROW]:
-        raise ValueError("Unexpected extra distribution")
-    checksum, name = active.split()
+    checksum, name = (bundle.parent / "SHA256SUMS").read_text().split()
     if name != bundle.name:
         raise ValueError("Bundle checksum name does not match this checkout")
     verify_digest(bundle, checksum)

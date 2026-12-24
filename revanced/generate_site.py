@@ -8,11 +8,6 @@ import re
 from urllib.parse import urljoin
 
 REPO = Path(__file__).resolve().parent.parent
-# Remove with the frozen archive once main no longer requires two checksums.
-ARCHIVE_ROW = (
-    "7c05c9a32e122c412aba553bb22f23834927d4151458508f91bc454af93ffd60"
-    "  millie-eink-patches-0.3.9.mpp"
-)
 PROJECT = "github.com/hegelty/millie-on-kitkat"
 BLOB_ROOT = f"https://{PROJECT}/blob/"
 

@@ -8,7 +8,7 @@ import zipfile
 from unittest.mock import patch
 
 import publish_feeds as feeds
-from generate_site import ARCHIVE_ROW, generate
+from generate_site import generate
 
 
 def contents(version, dex=b"dex\n039"):
@@ -117,28 +117,38 @@ class Channels(unittest.TestCase):
             with self.subTest(values=values), self.assertRaises(ValueError):
                 feeds.publish(dict(release("0.2.7"), **values), self.site)
 
-    def test_archive_row_is_ignored_only_when_pinned(self):
+    def test_archive_row_is_limited_to_the_transition_tag(self):
         path = "revanced/dist/SHA256SUMS"
-        first = self.dev[path]
-        self.dev[path] += ARCHIVE_ROW.encode()
-        feeds.load_channel("dev")
-        for row in [ARCHIVE_ROW.replace("0.3.9", "0.3.8"), "0" + ARCHIVE_ROW[1:], ARCHIVE_ROW + "\n" + ARCHIVE_ROW]:
-            self.dev[path] = first + row.encode()
-            with self.assertRaisesRegex(ValueError, "distribution entry"):
-                feeds.load_channel("dev")
+        for name in ("dev", "v0.3.13"):
+            data = self.dev if name == "dev" else contents("0.3.13")
+            if name != "dev":
+                self.refs["refs/tags/" + name] = data
+            data[path] += feeds.ARCHIVE_ROW.encode()
+            with self.subTest(channel=name), self.assertRaisesRegex(ValueError, "distribution entry"):
+                feeds.load_channel(name)
+
+    def test_transition_tag_rejects_changed_or_duplicate_archive(self):
+        path = "revanced/dist/SHA256SUMS"
+        current = self.refs["refs/tags/v0.3.12"] = contents("0.3.12")
+        first = current[path]
+        row = feeds.ARCHIVE_ROW
+        for extra in (row.replace("0.3.9", "0.3.12"), "0" + row[1:], row + "\n" + row):
+            current[path] = first + extra.encode()
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "distribution entry"):
+                feeds.load_channel("v0.3.12")
 
     def test_first_release_after_retirement_needs_only_rvp(self):
-        current = contents("0.3.11")
-        current["revanced/dist/SHA256SUMS"] += (ARCHIVE_ROW + "\n").encode()
-        self.refs["refs/tags/v0.3.11"] = current
-        self.refs["refs/remotes/origin/dev"] = current
+        current = contents("0.3.12")
+        current["revanced/dist/SHA256SUMS"] += (feeds.ARCHIVE_ROW + "\n").encode()
+        self.refs["refs/tags/v0.3.12"] = current
+        self.refs["refs/remotes/origin/dev"] = contents("0.3.12")
         for path in ("patches-bundle.json", "dev/patches-bundle.json"):
             dest = self.site / path
             dest.parent.mkdir(exist_ok=True)
             dest.write_text("stale")
-        feeds.publish(release("0.3.11"), self.site)
-        self.assertEqual(self.read("patches.json")["version"], "0.3.11")
-        self.assertIn("/releases/download/v0.3.11/", self.read("patches.json")["download_url"])
+        feeds.publish(release("0.3.12"), self.site)
+        self.assertEqual(self.read("patches.json")["version"], "0.3.12")
+        self.assertIn("/releases/download/v0.3.12/", self.read("patches.json")["download_url"])
         self.assertIn("/dev/", self.read("dev/patches.json")["download_url"])
         self.assertFalse(list(self.site.rglob("patches-bundle.json")))
 
@@ -168,7 +178,7 @@ class Channels(unittest.TestCase):
 class AndroidBundle(unittest.TestCase):
     def test_dev_has_only_the_2143_reader(self):
         metadata = json.loads((feeds.REPO / "patches.json").read_text())
-        self.assertEqual(metadata["morphe"]["version"], "0.3.9")
+        self.assertEqual(set(metadata), {"version", "created_at", "description", "download_url"})
         version = metadata["version"]
         path = feeds.REPO / "revanced/dist" / f"millie-eink-patches-{version}.rvp"
         with self.subTest(bundle=path.name), zipfile.ZipFile(path) as archive:
@@ -199,7 +209,7 @@ class AndroidBundle(unittest.TestCase):
         self.assertEqual(payload, reader_entries(file))
         self.assertNotIn("*", COMPILER)
         checksum = hashlib.sha256(file.read_bytes()).hexdigest()
-        self.assertEqual((file.parent / "SHA256SUMS").read_text(), f"{checksum}  {file.name}\n{ARCHIVE_ROW}\n")
+        self.assertEqual((file.parent / "SHA256SUMS").read_text(), f"{checksum}  {file.name}\n")
 
     def test_reader_rejects_unpinned_content(self):
         from build import reader_entries

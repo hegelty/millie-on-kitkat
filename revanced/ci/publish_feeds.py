@@ -10,7 +10,13 @@ import sys
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from generate_site import ARCHIVE_ROW, REPO, channel, remove_retired_feeds
+from generate_site import REPO, channel, remove_retired_feeds
+
+
+ARCHIVE_ROW = (
+    "7c05c9a32e122c412aba553bb22f23834927d4151458508f91bc454af93ffd60"
+    "  millie-eink-patches-0.3.9.mpp"
+)
 
 
 def read_ref(ref, path):
@@ -31,11 +37,11 @@ def load_channel(name):
     legacy = False
     for row in read_ref(ref, "revanced/dist/SHA256SUMS").decode().splitlines():
         checksum, file = row.split()
-        # Published tags such as v0.3.8 also list an obsolete distribution.
-        # Do not load its metadata, fetch it, or expose it to the site.
-        # The first tag after the switch may still carry the frozen archive row.
-        if not legacy and (row == ARCHIVE_ROW
-                           or (name != "dev" and file == bundle.removesuffix(".rvp") + ".mpp")):
+        # Only these historical tags list an extra file. Never read or serve it.
+        if not legacy and (
+            (name == "v0.3.12" and row == ARCHIVE_ROW)
+            or (name in {"v0.3.0", "v0.3.8"} and file == bundle.removesuffix(".rvp") + ".mpp")
+        ):
             legacy = True
             continue
         if file != bundle or digest is not None:
