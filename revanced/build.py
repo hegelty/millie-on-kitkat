@@ -11,7 +11,7 @@ import subprocess
 import urllib.request
 import zipfile
 
-from generate_site import ARCHIVE_ROW, generate
+from generate_site import generate
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
@@ -47,14 +47,8 @@ def reader_entries(bundle):
 
 def write_checksums(dist):
     path = dist / f"millie-eink-patches-{VERSION}.rvp"
-    archived = dist / ARCHIVE_ROW.split()[1]
-    suffix = ""
-    if archived.is_file():
-        if hashlib.sha256(archived.read_bytes()).hexdigest() != ARCHIVE_ROW.split()[0]:
-            raise ValueError("Changed archive during site migration")
-        suffix = ARCHIVE_ROW + "\n"
     (dist / "SHA256SUMS").write_text(
-        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n{suffix}"
+        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
     )
 
 

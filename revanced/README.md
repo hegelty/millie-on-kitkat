@@ -60,7 +60,7 @@ zipalign -c 4 patched.apk
 
 기본 브랜치는 `main`이며 [개발 및 병합 절차](../CONTRIBUTING.md)에 따라 작업을 `dev`에 병합합니다. [Pages 배포 작업](../.github/workflows/pages.yml)은 `main`의 `docs/`를 복사하고 [배포 스크립트](ci/publish_feeds.py)로 피드를 다시 생성합니다. 도메인은 `millie.hegelty.me`입니다.
 
-ReVanced Manager에서 정식판은 `/patches.json`, 개발판은 `/dev/patches.json`을 사용합니다. 정식판은 GitHub의 `releases/latest`가 반환한 태그에서 버전과 체크섬을 읽고 그 릴리즈에 첨부된 `.rvp`를 가리킵니다. 개발판은 `origin/dev`의 버전과 번들을 사용합니다. 개발판은 2.14.3.0 전용입니다.
+ReVanced Manager에서 정식판은 `/patches.json`, 개발판은 `/dev/patches.json`을 사용합니다. 정식판은 GitHub의 `releases/latest`가 반환한 태그에서 버전과 체크섬을 읽고 그 릴리즈에 첨부된 `.rvp`를 가리킵니다. 개발판은 `origin/dev`의 버전과 번들을 사용합니다. 두 채널 모두 밀리 e-ink 2.14.3.0 전용입니다.
 
 [ReVanced Manager의 변경 이력 구현](https://github.com/ReVanced/revanced-manager/blob/v2.6.0/app/src/main/java/app/revanced/manager/domain/repository/ChangelogsRepository.kt)은 도메인에서 `/v5/patches/history`를 읽습니다. 두 소스는 이 경로를 공유합니다. Android에서는 번들 안에 `classes.dex`가 필요합니다.
 
@@ -74,15 +74,7 @@ git fetch origin --tags
 gh api repos/hegelty/millie-on-kitkat/releases/latest | python3 revanced/ci/publish_feeds.py work/site
 ```
 
-번들을 갱신할 때 버전을 올리고 `CHANGELOG.md`, 루트 `patches.json`, `.rvp`와 `SHA256SUMS`도 함께 갱신하세요. 날짜는 시간대 접미사가 없는 ISO 8601 형식입니다. 릴리즈에는 검증한 파일을 그대로 첨부합니다. 소스 변경과 릴리즈 이벤트에 맞춰 배포하며 하루에 한 번 재확인합니다. 필요하면 GitHub Actions의 **Publish Manager feeds**에서 수동으로 실행할 수 있습니다.
-
-### 다음 정식 릴리즈의 사이트 전환
-
-현재 정식 게시기는 개발판의 체크섬 두 개를 요구하므로 과거 0.3.9 파일과 해당 체크섬을 그대로 보관합니다. 새 번들은 ReVanced로만 빌드합니다. 다음 정식 릴리즈에서 다음 순서로 게시기를 전환합니다.
-
-1. 검증한 `dev`를 정식 릴리즈 PR로 `main`에 병합합니다. 새 게시기는 이전 정식 태그와 이행용 체크섬을 읽고 ReVanced 피드만 게시합니다.
-2. 릴리즈에는 검증한 `.rvp`만 첨부합니다. 정식·개발판 주소에서 각각 버전과 다운로드를 확인하고 기존 `/patches-bundle.json`과 `/dev/patches-bundle.json`이 모두 404인지 확인합니다.
-3. 새 게시기가 동작한 뒤 보관 파일과 이행용 메타데이터를 `dev`에서 제거합니다. 이미 공개한 정식 태그와 첨부 파일은 유지합니다.
+번들을 갱신할 때 버전을 올리고 `CHANGELOG.md`, 루트 `patches.json`, `.rvp`와 `SHA256SUMS`도 함께 갱신하세요. 날짜는 시간대 접미사가 없는 ISO 8601 형식입니다. 릴리즈에는 검증한 `.rvp` 하나만 첨부합니다. 소스 변경과 릴리즈 이벤트에 맞춰 배포하며 하루에 한 번 재확인합니다. 필요하면 GitHub Actions의 **Publish Manager feeds**에서 수동으로 실행할 수 있습니다.
 
 ## 참고 자료와 라이선스
 
