@@ -1,34 +1,41 @@
 #!/usr/bin/env python3
-"""Build an Android/JVM ReVanced bundle with pinned public tools, without Maven credentials."""
+"""Build the Android/JVM ReVanced bundle for the official Millie e-ink 2.14.3.0 APK."""
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
+from tempfile import TemporaryDirectory
 import subprocess
 import urllib.request
 import zipfile
 
-from generate_site import generate
+from generate_site import ARCHIVE_ROW, generate
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
 WORK = REPO / "work/revanced"
 TOOLS = WORK / "tools"
 CLI = TOOLS / "revanced-cli-6.0.0-all.jar"
-VERSION = "0.3.8"
-MORPHE_VERSION = json.loads((REPO / "patches.json").read_text()).get("morphe", {}).get("version", VERSION)
+VERSION = "0.3.12"
+# Ignore stale or unrelated JARs in the shared tool cache.
+COMPILER = os.pathsep.join(map(str, (
+    TOOLS / "kotlin-compiler-2.3.10.jar", TOOLS / "kotlin-script-runtime-2.3.10.jar",
+    TOOLS / "annotations-26.0.2.jar", CLI,
+)))
+READER_DATA = ROOT / "payloads/2.14.3.0/reader.zip"
 READER = ROOT / "experimental/kitkat2143/bundles"
-READER_DIGEST = "050968cebb3fe45838c25135e0f8eff70538eea56ff44b8444819ff5eede48f8"
+READER_DIGEST = "64fcf71a33b7e09f2c9ea7b2a77fa096a91f6033c85fbbc1fd261dad08e74975"
 
 
 def reader_entries(bundle):
-    # Reuse only pinned reader data and notices. Both patch entry points
-    # and classes.dex are always compiled from this checkout.
+    # Only data and notices are reusable. Always compile the single patch and DEX.
     entries = {}
     digest = hashlib.sha256()
     with zipfile.ZipFile(bundle) as archive:
+        if len(archive.namelist()) != len(set(archive.namelist())):
+            raise ValueError("Duplicate reader archive entry")
         for name in sorted(archive.namelist()):
             if name.startswith(("epub2143/", "META-INF/licenses/")):
                 entries[name] = archive.read(name)
@@ -39,12 +46,16 @@ def reader_entries(bundle):
 
 
 def write_checksums(dist):
-    bundles = [dist / f"millie-eink-patches-{VERSION}.rvp",
-               dist / f"millie-eink-patches-{MORPHE_VERSION}.mpp"]
-    (dist / "SHA256SUMS").write_text("".join(
-        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
-        for path in bundles if path.exists()
-    ))
+    path = dist / f"millie-eink-patches-{VERSION}.rvp"
+    archived = dist / ARCHIVE_ROW.split()[1]
+    suffix = ""
+    if archived.is_file():
+        if hashlib.sha256(archived.read_bytes()).hexdigest() != ARCHIVE_ROW.split()[0]:
+            raise ValueError("Changed archive during site migration")
+        suffix = ARCHIVE_ROW + "\n"
+    (dist / "SHA256SUMS").write_text(
+        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n{suffix}"
+    )
 
 
 def java(*args):
@@ -80,38 +91,32 @@ def write_zip(path, entries):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--test-apk", type=Path, action="append", default=[], help="Run core checks against a local original APK (Millie 2.4.0.0)")
+    parser.add_argument("--test-apk", type=Path, action="append", default=[], help="Apply the reader to a local official 2.14.3.0 APK and verify its output")
     parser.add_argument("--reject-apk", type=Path, action="append", default=[], help="Verify an unsupported APK is rejected (requires --test-apk)")
+    parser.add_argument("--reader-bundle", type=Path,
+                        help="Refresh pinned reader data and notices from a verified ReVanced bundle")
     args = parser.parse_args()
     if args.reject_apk and not args.test_apk:
         parser.error("--reject-apk requires at least one --test-apk")
+    if args.reader_bundle and args.reader_bundle.suffix != ".rvp":
+        parser.error("--reader-bundle requires a ReVanced .rvp file")
+    reader = reader_entries(args.reader_bundle or READER_DATA)
     java("-version")
     download_tools()
     output = WORK / "patch-classes"
     if output.exists():
         shutil.rmtree(output)
     output.mkdir()
-    sources = sorted((ROOT / "src/main/kotlin").rglob("*.kt"))
+    sources = [ROOT / "src/main/kotlin/me/crema/patches/MillieCore.kt"]
     sources.extend(READER / name for name in ("Delta.kt", "Stock.kt", "ReVanced.kt"))
-    java("-cp", str(TOOLS / "*"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    java("-cp", COMPILER, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
          "-Xskip-prerelease-check", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
          "-cp", CLI, "-d", output, *sources)
     entries = {p.relative_to(output).as_posix(): p.read_bytes() for p in output.rglob("*") if p.is_file()}
-    entries.update(reader_entries(ROOT / "dist" / f"millie-eink-patches-{MORPHE_VERSION}.mpp"))
-    payloads = ROOT / "payloads"
-    current = (payloads / "2.4.0.0").glob("*")
-    for p in [payloads / "conscrypt.sha256", *current]:
-        if p.is_file():
-            entries["millie/" + p.relative_to(payloads).as_posix()] = p.read_bytes()
-    with zipfile.ZipFile(TOOLS / "conscrypt-android-2.5.2.aar") as aar:
-        native = aar.read("jni/armeabi-v7a/libconscrypt_jni.so")
-    assert hashlib.sha256(native).hexdigest() == (ROOT / "payloads/conscrypt.sha256").read_text().strip()
-    entries["millie/libconscrypt_jni.so"] = native
-    for p in (ROOT / "licenses").iterdir():
-        entries["META-INF/licenses/" + p.name] = p.read_bytes()
+    entries.update(reader)
     entries["META-INF/MANIFEST.MF"] = (
         "Manifest-Version: 1.0\r\nName: Millie e-ink patches\r\n"
-        "Description: Millie e-ink 2.4.0.0 and experimental KitKat reader for 2.14.3.0\r\n"
+        "Description: Millie e-ink 2.14.3.0 KitKat reader\r\n"
         f"Version: {VERSION}\r\nAuthor: millie-eink-repatch\r\n\r\n"
     ).encode()
     jvm = WORK / "patches-jvm.jar"
@@ -125,24 +130,30 @@ def main():
         for name in archive.namelist():
             if name.endswith(".dex"):
                 entries[name] = archive.read(name)
-    assert "classes.dex" in entries, "Manager requires Android DEX inside the RVP"
+    if not entries.get("classes.dex", b"").startswith(b"dex\n"):
+        raise ValueError("Manager requires Android DEX inside the RVP")
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     bundle = dist / f"millie-eink-patches-{VERSION}.rvp"
-    write_zip(bundle, entries)
+    # Validate before replacing the tracked bundle or its checksum.
+    with TemporaryDirectory(dir=WORK) as directory:
+        candidate = Path(directory) / bundle.name
+        write_zip(candidate, entries)
+        java("-jar", CLI, "list-patches", "-p", candidate, "-b")
+        if args.test_apk:
+            from ci.reader import apply_reader, check_rejection
+            for index, original in enumerate(args.test_apk):
+                result = Path(directory) / f"reader-{index}.apk"
+                apply_reader(CLI, candidate, original.resolve(), result)
+                check_rejection(CLI, candidate, result)
+            for unsupported in args.reject_apk:
+                check_rejection(CLI, candidate, unsupported.resolve())
+        generate(REPO, VERSION)
+        candidate.replace(bundle)
     write_checksums(dist)
-    java("-jar", CLI, "list-patches", "-p", bundle, "-b")
-    if args.test_apk:
-        tests = WORK / "test-classes"
-        tests.mkdir(exist_ok=True)
-        cp = os.pathsep.join(map(str, [CLI, bundle]))
-        java("-cp", str(TOOLS / "*"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
-             "-Xskip-prerelease-check", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
-             "-cp", cp, "-d", tests, *sorted((ROOT / "src/test/kotlin").rglob("*.kt")))
-        java("-cp", cp + os.pathsep + str(tests), "me.crema.patches.SelfTestKt",
-             *[str(p.resolve()) for p in args.test_apk],
-             *(["--reject"] + [str(p.resolve()) for p in args.reject_apk] if args.reject_apk else []))
-    generate(REPO, VERSION)
+    if args.reader_bundle:
+        READER_DATA.parent.mkdir(parents=True, exist_ok=True)
+        write_zip(READER_DATA, reader)
     print(f"Built {bundle}", flush=True)
 
 

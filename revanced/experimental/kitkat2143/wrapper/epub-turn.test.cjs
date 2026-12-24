@@ -614,3 +614,53 @@ test("a second turn sees the committed scroll offset before delivery of the scro
   viewer.goToNextPage();
   assert.equal(viewer.locations.currentPage, 3);
 });
+
+test("bound long text scans by live fragments and preserve exact UTF-16 offsets", () => {
+  const vm = require("node:vm");
+  const win = {innerWidth: 536};
+  let active = true, reads = 0, fallback = 0, missing = false;
+  const doc = {
+    defaultView: win,
+    createRange() {
+      return {
+        setStart(node, i) { this.start = i; },
+        setEnd(node, i) { this.end = i; },
+        getBoundingClientRect() { reads++; return boxes[this.start]; },
+        getClientRects() {
+          if (missing) throw Error("detached");
+          reads++;
+          return boxes.slice(this.start, this.end);
+        }
+      };
+    }
+  };
+  const boxes = Array.from({length: 4096}, (_, i) => ({
+    left: i < 2016 ? -80 : i < 2080 ? 12 : 570, width: 8, height: 15,
+    right: i < 2016 ? -72 : i < 2080 ? 20 : 578
+  }));
+  const node = {nodeType: 3, length: boxes.length, ownerDocument: doc};
+  const miss = () => { fallback++; return null; };
+  const locations = {_getRangeInViewport: miss, _getRangeInViewportFromEnd: miss};
+  const viewer = {locations, layout: {isPageMode: true}, epubWindow: win};
+  const install = vm.runInNewContext("(" + accelerateTurns.toString() + ")", {window: win, kkBundled2143: true});
+  install(viewer, doc, () => active);
+  const first = () => locations._getRangeInViewport(node);
+  const last = () => locations._getRangeInViewportFromEnd(node);
+  assert.equal(first().start, 2016);
+  assert.equal(last().end, 2080);
+  assert.ok(reads < 120, String(reads));
+  // Neither mixed directionality nor a zero-width glyph may be skipped.
+  boxes[1999] = {left: 0, right: 0, width: 0, height: 0};
+  boxes[55] = boxes[3899] = {left: 0, right: 0, width: 0, height: 15};
+  assert.equal(first().start, 55);
+  assert.equal(last().end, 3900);
+  assert.equal(fallback, 0);
+  missing = true;
+  assert.equal(first(), null);
+  missing = false;
+  boxes.fill({left: -2, right: -1, width: 1, height: 12});
+  assert.equal(first(), null);
+  active = false;
+  assert.equal(last(), null);
+  assert.equal(fallback, 3);
+});

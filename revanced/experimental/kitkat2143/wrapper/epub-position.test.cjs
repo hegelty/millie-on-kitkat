@@ -169,16 +169,73 @@ test("skip a full chapter range when text before trailing whitespace proves the 
   assert.equal(items[1]._getTextWidth(viewer.layout), 1018);
 });
 
-function clock() {
-  const timers = new Map();
+test("check only the rectangles that can affect the trailing page", () => {
+  const {viewer, items, settle} = fixture();
+  const item = items[0];
+  const {contents, html, body} = item.DOM;
+  const create = viewer.epubDocument.createRange;
+  let reads = 0, dimensions = 0, edge = 1018, raw = 1018, boxes = [];
+  item._getTextWidth = () => raw;
+  Object.defineProperty(body, "scrollWidth", {get() { reads++; return edge; }});
+  viewer.epubDocument.createRange = () => {
+    const range = create();
+    const list = range.getClientRects;
+    range.getClientRects = function () {
+      if (this.node !== contents) return list.call(this);
+      return boxes.map(([x, w, h]) => ({
+        right: html.getBoundingClientRect().left + x,
+        get width() { dimensions++; return w; },
+        get height() { dimensions++; return h; }
+      }));
+    };
+    return range;
+  };
+  settle(true);
+  const read = () => item._getTextWidth(viewer.layout);
+  reads = 0;
+  boxes = [[480, 30, 30], [530, 10, 20], [536, 1, 1]];
+  assert.equal(read(), 536);
+  assert.equal(reads, 1);
+  assert.equal(dimensions, 2);
+  // A late image can occupy the final column anywhere in document order.
+  boxes.unshift([537, 1, 1]);
+  assert.equal(read(), 1018);
+  boxes[0] = [600, 0, 10];
+  assert.equal(read(), 536);
+  boxes[0] = [600, 10, 0];
+  assert.equal(read(), 536);
+  edge = 536;
+  assert.equal(read(), 1018);
+  edge = 1072;
+  assert.equal(read(), 536);
+  edge = 1200;
+  assert.equal(read(), 1018);
+  assert.equal(reads, 7);
+
+  // With three columns, content in the first one alone cannot justify
+  // removing a page. A fractional change across either edge matters.
+  raw = edge = 1554;
+  boxes = [[536, 10, 10]];
+  assert.equal(read(), 1554);
+  boxes.push([536.25, 1, 1]);
+  assert.equal(read(), 1072);
+  boxes.push([1072.25, 1, 1]);
+  assert.equal(read(), 1554);
+  boxes = [[NaN, 1, 1], [1072, 1, 1]];
+  assert.equal(read(), 1554);
+});
+
+function clock(preview, finish = {}) {
+  const timers = new Map(), delays = [];
   const install = require("node:vm").runInNewContext("(" + position.toString() + ")", {
     window: {},
-    setTimeout(f) { timers.set(1, f); return 1; },
+    setTimeout(f, delay) { delays.push(delay); timers.set(1, f); return 1; },
     clearTimeout(id) { timers.delete(id); }
   });
   const f = fixture();
+  f.delays = delays;
   f.viewer.isSaved = true;
-  f.settle = install(f.viewer, {});
+  f.settle = install(f.viewer, finish, undefined, preview);
   f.step = () => {
     const fn = timers.get(1);
     timers.clear();
@@ -186,6 +243,81 @@ function clock() {
   };
   return f;
 }
+
+test("only a measured single-column first chapter defers the first repeat scan", () => {
+  for (const mode of ["single", "long", "other", "unmeasured", "unresolved"]) {
+    const {viewer, items, settle, step, delays} = clock(null, {measuredRow: mode !== "unmeasured"});
+    let checks = 0;
+    if (mode !== "other") viewer.epubCfi.parse = () => ({chapterIndex: 0});
+    viewer.getPage = () => {
+      checks++;
+      return mode === "other" ? 2 : mode === "unresolved" ? 0 : 1;
+    };
+    if (mode === "long") items[0].DOM.contents.end = 950;
+    if (mode === "unresolved") viewer.scrollTo(0);
+    settle(true);
+    assert.equal(checks, 1);
+    if (mode === "single") {
+      step();
+      assert.equal(checks, 1);
+    }
+    step();
+    step();
+    step();
+    assert.equal(checks, 4);
+    assert.deepEqual(delays, mode === "single" ? [0, 1400, 600, 3000] : [500, 1500, 3000]);
+    assert.equal(viewer.kitkatRequestedLocation, undefined);
+  }
+});
+
+test("input during or just after onLoad cancels the deferred opening scan", () => {
+  for (const afterLoad of [false, true]) {
+    const {viewer, events, settle, step, delays} = clock(null, {measuredRow: true});
+    let checks = 0;
+    viewer.epubCfi.parse = () => ({chapterIndex: 0});
+    viewer.getPage = () => { checks++; return 1; };
+    settle(true);
+    if (afterLoad) step();
+    events.touchstart();
+    step();
+    step();
+    assert.equal(checks, 1);
+    assert.deepEqual(delays, afterLoad ? [0, 1400] : [0]);
+    assert.equal(viewer.kitkatRequestedLocation, undefined);
+  }
+});
+
+test("preview receives the final saved row result after alignment, never on failed loads", () => {
+  for (const measured of [true, false, undefined]) {
+    const finish = {};
+    const seen = [];
+    const {viewer, settle} = clock((v, active, row) => {
+      seen.push([v === viewer, active(), row, v.scrollLeft()]);
+    }, finish);
+    // The scheduler closes the row only after the load listener is registered.
+    finish.measuredRow = measured;
+    settle(true);
+    assert.deepEqual(seen, [[true, true, measured, 536]]);
+  }
+  clock(() => assert.fail("preview on incomplete book"), {measuredRow: true}).settle(false);
+});
+
+test("font correction defers until the preview restores the row, without consuming a retry", () => {
+  let painting = true, checks = 0;
+  const {viewer, step, settle} = clock(v => { v.kitkatPreview = {busy: () => painting}; });
+  settle(true);
+  viewer.getPage = () => { checks++; return 3; };
+  step();
+  assert.equal(viewer.scrollLeft(), 536);
+  assert.equal(checks, 0);
+  painting = false;
+  step();
+  assert.equal(viewer.scrollLeft(), 1072);
+  step();
+  step();
+  assert.equal(checks, 3);
+  assert.equal(viewer.kitkatRequestedLocation, undefined);
+});
 
 test("follow the requested character during cached pagination until a direct tap", () => {
   const {viewer, events, step, settle} = clock();

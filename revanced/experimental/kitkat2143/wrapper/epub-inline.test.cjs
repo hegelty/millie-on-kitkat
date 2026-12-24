@@ -282,6 +282,20 @@ async function compileBundle(t, source, kind) {
 public class Fixture {
     public static void main(String[] args) {
         String input = args[0];
+        if (args[1].equals("inline")) {
+            System.out.println(PrecompileViewer.inlineBridge(input));
+            return;
+        }
+        if (args[1].equals("tap")) {
+            System.out.println(PrecompileViewer.pairTap(input));
+            for (String invalid : new String[] {"", input + input, input.replace("_onSelEnd", "end")}) {
+                try {
+                    PrecompileViewer.pairTap(invalid);
+                    throw new AssertionError("invalid selection site");
+                } catch (IllegalStateException expected) {}
+            }
+            return;
+        }
         if (args[1].equals("nodes")) {
             System.out.println(PrecompileViewer.collectCfiNodes(input));
             for (String invalid : new String[] {"", input + input, input.replace("epub-ignore", "ignore")}) {
@@ -320,6 +334,75 @@ public class Fixture {
   const result = await execFile("java", ["-cp", dir, "me.hegelty.kitkatwrapper.Fixture", source, kind]);
   return result.stdout;
 }
+
+test("the inline bridge keeps its scope and the already loaded reader", async t => {
+  const bridge = await compileBundle(t,
+    'var privateBridge = 123; this.seen = [kkBundled2143, this === window, ePub];', "inline");
+  const doc = {ePub: {}, kkBundled2143: "outer"};
+  doc.window = doc;
+  vm.runInNewContext(bridge, doc);
+  assert.deepEqual([...doc.seen], [false, true, doc.ePub]);
+  assert.equal(doc.kkBundled2143, "outer");
+  assert.equal(doc.privateBridge, undefined);
+});
+
+test("pair only the primary mouse fallback of an unfinished KitKat tap", async t => {
+  const source = [
+    '([{key:"_onSelStart",value:function(t){',
+    'this.starts++;this._isTouchStart=t.type==="touchstart";',
+    'var r=this._isTouchStart?t.touches[0]:t;this._touchType=r.touchType;',
+    'this._isPressDown=!0,this._startX=r.clientX;',
+    'if(this._isTouchStart)this._longPressTimer=setTimeout(()=>{if(!this.selections)this.selections++;},500);',
+    'else this.selections++;}},{key:"_onSelEnd",value:function(t){',
+    'this._isPressDown=false;clearTimeout(this._longPressTimer);this.ends++;}}])'
+  ].join("");
+  const patched = await compileBundle(t, source, "tap");
+  function fixture(text, touches = [{}]) {
+    const state = {starts: 0, ends: 0, selections: 0};
+    let timer, now = 1000;
+    const [start, end] = vm.runInNewContext(text, {
+      Date: {now: () => now},
+      setTimeout(fn) { timer = fn; return 1; },
+      clearTimeout(id) { if (id === 1) timer = null; }
+    });
+    const target = {}, point = {clientX: 35.5, clientY: 52.2};
+    const send = event => start.value.call(state, event);
+    if (touches) send({type: "touchstart", target, touches: touches.map(t => ({...point, ...t}))});
+    return {
+      state,
+      mouse(overrides, delay = 320) {
+        now += delay;
+        send({type: "mousedown", button: 0, target, clientX: 36, clientY: 52, ...overrides});
+      },
+      hold() { if (timer) timer(); },
+      end(type) { end.value.call(state, {type}); }
+    };
+  }
+  for (const [text, starts, selections] of [[source, 2, 1], [patched, 1, 0]]) {
+    const tap = fixture(text);
+    tap.mouse();
+    tap.hold();
+    tap.end("mouseup");
+    assert.deepEqual([tap.state.starts, tap.state.ends, tap.state.selections], [starts, 1, selections]);
+    assert.ok(!tap.state._kkDown);
+  }
+  const held = fixture(patched);
+  held.hold();
+  held.end("touchend");
+  assert.equal(held.state.selections, 1);
+  assert.equal(held.state._kkDown, null);
+  held.mouse();
+  assert.equal(held.state.selections, 2);
+  for (const [touches, event, delay] of [
+    [null], [[{}, {}]], [[{touchType: "stylus"}]], [undefined, {button: 2}],
+    [undefined, {target: {}}], [undefined, {clientX: 38}], [undefined, {clientY: 49}],
+    [undefined, {}, -1], [undefined, {}, 900]
+  ]) {
+    const other = fixture(patched, touches);
+    other.mouse(event, delay);
+    assert.equal(other.state.selections, 1);
+  }
+});
 
 test("pinned CFI collection preserves every descendant index with one output array", async t => {
   const original = String.raw`({key:"getChildNodes",value:function(t){if(t){for(var e=[],n=t.childNodes.length,r=0;r<n;r++){var i=t.childNodes[r];(i.nodeType!==Node.TEXT_NODE||i.nodeType===Node.TEXT_NODE&&/\S+/g.test(i.textContent))&&e.push(i),i.nodeType===Node.ELEMENT_NODE&&(y(i,"epub-ignore")||e.push.apply(e,Ot(this.getChildNodes(i))))}return e}}})`;
@@ -376,6 +459,39 @@ test("pinned CFI collection preserves every descendant index with one output arr
   let nested = text("end");
   for (let i = 0; i < 128; i++) nested = element(nested);
   assert.equal(check(nested).length, 128);
+});
+
+test("an inline ticker with renamed bindings wakes and keeps its periodic check", async t => {
+  const versions = await fixture(t, "--ticker-fixture");
+  for (const [index, code] of versions.entries()) {
+    const slept = [], painted = [];
+    const clock = {
+      frame: 0, _listeners: [],
+      sleep() { slept.push(this.frame); },
+      add(fn) { this._listeners.push(fn); }
+    };
+    const root = {_ts: 1, _first: null, render() { painted.push(clock.frame); }};
+    const context = {$t: clock, Rt: root, rA: {}, to() {}, start() {}};
+    vm.runInNewContext(code, context);
+    const tick = frame => { clock.frame = frame; clock._listeners[0](frame); };
+    tick(1);
+    tick(2);
+    root._first = {_ts: 1};
+    tick(3);
+    root._first = null;
+    tick(30);
+    assert.deepEqual(painted, [1, 2, 3, 30]);
+    assert.deepEqual(slept, index ? [2, 30] : [30]);
+    assert.equal(context.E2, 150);
+    // A forwarding listener can enter the root without being that root.
+    // Its own work still needs the clock running.
+    const custom = {...context, rA: {}, cb: {updateRoot: frame => custom.rA.updateRoot(frame)}};
+    clock._listeners.length = 0;
+    slept.length = 0;
+    vm.runInNewContext(code.replace(".add(rA.updateRoot)", ".add(cb.updateRoot)"), custom);
+    tick(2);
+    assert.deepEqual(slept, []);
+  }
 });
 
 async function tickerFixture(t) {

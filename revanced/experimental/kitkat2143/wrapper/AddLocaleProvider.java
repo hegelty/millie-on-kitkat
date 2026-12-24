@@ -25,9 +25,9 @@ public final class AddLocaleProvider {
             application.getOrCreateAndroidAttribute("testOnly", 0x01010272).setValueAsBoolean(true);
             ResXmlElement probe = application.newElement("activity");
             probe.getOrCreateAndroidAttribute("name", 0x01010003)
-                    .setDataAsString("me.hegelty.kitkatwrapper.KeyFailureActivity");
+                    .setValueAsString("me.hegelty.kitkatwrapper.KeyFailureActivity");
             probe.getOrCreateAndroidAttribute("exported", 0x01010010).setValueAsBoolean(true);
-            probe.getOrCreateAndroidAttribute("permission", 0x01010006).setDataAsString("android.permission.DUMP");
+            probe.getOrCreateAndroidAttribute("permission", 0x01010006).setValueAsString("android.permission.DUMP");
         }
         if ("--dexposed-legacy".equals(args[2])) providerName = "LegacyAppCompatProvider";
         if ("--dexposed-room".equals(args[2]) || "--dexposed-legacy".equals(args[2])) {
@@ -35,9 +35,9 @@ public final class AddLocaleProvider {
                     .searchAttributeByResourceId(0x0101020c).setData(19);
         }
         provider.getOrCreateAndroidAttribute("name", 0x01010003)
-                .setDataAsString("me.hegelty.kitkatwrapper." + providerName);
+                .setValueAsString("me.hegelty.kitkatwrapper." + providerName);
         provider.getOrCreateAndroidAttribute("authorities", 0x01010018)
-                .setDataAsString("kr.co.millie.eink.kitkat.locale");
+                .setValueAsString("kr.co.millie.eink.kitkat.locale");
         provider.getOrCreateAndroidAttribute("exported", 0x01010010).setValueAsBoolean(false);
         manifest.refresh();
         try (OutputStream output = Files.newOutputStream(Path.of(args[1]))) {

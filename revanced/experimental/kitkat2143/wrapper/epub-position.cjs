@@ -1,6 +1,6 @@
 // Follow the opening character through the provisional layout and recheck
 // it when all chapters are visible. Nothing is persisted outside the reader.
-module.exports = function position(viewer, finish, accelerateTurns) {
+module.exports = function position(viewer, finish, accelerateTurns, installPreview) {
   let target = viewer.options && viewer.options.href;
   let timer, loaded = false, openingLeft;
   let undoCheck, anchor;
@@ -113,7 +113,8 @@ module.exports = function position(viewer, finish, accelerateTurns) {
         !html || !contents.firstChild || !html.offsetWidth ||
         typeof item.setWidth !== "function") return false;
     const boundary = size - width;
-    if (body.scrollWidth <= boundary || body.scrollWidth > size) return false;
+    const extent = body.scrollWidth;
+    if (extent <= boundary || extent > size) return false;
     const range = doc.createRange();
     const left = html.getBoundingClientRect().left;
     // Trailing whitespace and empty blocks are common. Look behind them
@@ -136,14 +137,17 @@ module.exports = function position(viewer, finish, accelerateTurns) {
     }
     range.selectNodeContents(contents);
     const boxes = range.getClientRects();
-    let end = 0;
+    // First look for content in the last two columns. Once the penultimate
+    // one is occupied, only a box past its right edge can change the result.
+    let limit = boundary - width;
     for (let i = boxes.length - 1; i >= 0; --i) {
       const box = boxes[i];
-      if (!box.width || !box.height) continue;
-      if (box.right - left > boundary) return false;
-      end = Math.max(end, box.right - left);
+      const right = box.right - left;
+      if (right <= limit || !box.width || !box.height) continue;
+      if (!(right <= boundary)) return false;
+      limit = boundary;
     }
-    return end > boundary - width;
+    return limit === boundary;
   }
 
   let acceptedSearch;
@@ -216,6 +220,7 @@ module.exports = function position(viewer, finish, accelerateTurns) {
       locations._relocated();
     }
     align();
+    if (installPreview) installPreview(viewer, active, finish && finish.measuredRow);
     // KitKat lacks FontFaceSet.ready. A late webfont can move a saved
     // character even after load. Bound retries and never rewind user input.
     if (!target || typeof window === "undefined") return stop();
@@ -242,12 +247,29 @@ module.exports = function position(viewer, finish, accelerateTurns) {
     }
     function retry() {
       if (!target || !active() || viewer.scrollLeft() !== openingLeft) return stop();
+      // Don't measure a temporary paint offset as a change to book geometry.
+      // The paint has its own bounded timeout. Preserve all three checks.
+      if (installPreview && viewer.kitkatPreview && viewer.kitkatPreview.busy()) {
+        timer = setTimeout(retry, 100);
+        return;
+      }
       align();
       openingLeft = viewer.scrollLeft();
       if (++tries === 3) stop();
-      else timer = setTimeout(retry, 1500 * tries);
+      else timer = setTimeout(retry, single && tries === 1 ? 600 : 1500 * tries);
     }
-    timer = setTimeout(retry, 500);
+    // A verified one-column opener has no preceding chapters whose late
+    // fonts can shift its origin. Start the idle interval after this task's
+    // synchronous progress and load callbacks return. Otherwise they can
+    // consume most of the interval before the user can turn the first page.
+    // The full initial align is complete. Retain all three repeat scans.
+    const single = finish && finish.measuredRow === true && anchor && anchor.index === 0 &&
+      openingLeft === 0 && items[0].width === width;
+    if (single) {
+      timer = setTimeout(() => {
+        if (target) timer = setTimeout(retry, 1400);
+      }, 0);
+    } else timer = setTimeout(retry, 500);
   }
   return complete;
 };

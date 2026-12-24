@@ -47,11 +47,11 @@ public final class KeyRequestProvider extends UiCompatProvider {
         return installed;
     }
 
-    private static void observe(Context context, ClassLoader lookup) throws ReflectiveOperationException {
+    private void observe(Context context, ClassLoader lookup) throws ReflectiveOperationException {
         String name = "android.security.keystore.KeyGenParameterSpec";
         Class<?> agent = Class.forName("kr.co.millie.core.crypto.KeyStoreAgent", false, lookup);
         ClassLoader owner = agent.getClassLoader();
-        Class<?> builder = loadAdapters(context, owner, name, name + "$Builder");
+        Class<?> builder = adapters.load(context, owner, name, name + "$Builder");
         Class<?> spec = Class.forName(name, false, owner);
         if (builder.getClassLoader() != owner || spec.getClassLoader() != owner) {
             throw new ClassNotFoundException("Unexpected key request loader");

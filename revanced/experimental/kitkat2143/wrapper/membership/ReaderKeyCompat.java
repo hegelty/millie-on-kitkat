@@ -15,11 +15,12 @@ import javax.security.auth.x500.X500Principal;
 
 /** API 19 experimental reader only. No key material or account data is inspected. */
 final class ReaderKeyCompat {
-    static void install(Context context, ClassLoader lookup) throws ReflectiveOperationException {
+    static void install(Context context, ClassLoader lookup, KitKatAdapters adapters)
+            throws ReflectiveOperationException {
         String name = "android.security.keystore.KeyGenParameterSpec";
         ClassLoader owner = Class.forName("kr.co.millie.core.crypto.KeyStoreAgent", false, lookup)
                 .getClassLoader();
-        Class<?> builder = UiCompatProvider.loadAdapters(context, owner, name, name + "$Builder");
+        Class<?> builder = adapters.load(context, owner, name, name + "$Builder");
         Class<?> spec = Class.forName(name, false, owner);
         if (builder.getClassLoader() != owner || spec.getClassLoader() != owner)
             throw new ClassNotFoundException("Unexpected key request loader");

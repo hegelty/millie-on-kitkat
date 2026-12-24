@@ -1,5 +1,7 @@
 # 2.14.3의 KitKat 호환 레이어 로컬 시험
 
+현재 [실험 번들](bundles/README.md)은 ReVanced CLI 6.0.0용이다. 공식 원본에는 `reader-experiment`, 기존 `columns` 시험판에는 `epub-update`를 적용한다. 아래 날짜별 기록의 패처 이름, 시험 조합 수와 측정값은 당시 환경을 가리킨다. 번들 네 개를 담은 과거 ZIP은 현재 검사기에서 거부한다.
+
 ## 2026-12-17 Morphe 개발판 0.3.4 로그인 레이아웃
 
 Android 4.4.3 실기기에서 0.3.3을 설치한 뒤에도 아이디와 비밀번호 칸이 어둡고 로고 위에 큰 여백이 있는 화면이 보고됐다. 사진 속 배치는 원본의 116dp, 68dp 여백과 일치했다. 실기기에서 실행 중 보정이 적용되지 않은 원인은 확인하지 못했다.
@@ -481,7 +483,7 @@ Android 4.4.2 ARMv7 AVD(1072×1448, 320dpi, LatinIME)에서 기존 0.3.0의 아�
 
 ## 2026-12-13 통합판 0.3.0 재배포
 
-[릴리스 안내](RELEASE-0.3.0.md)와 [패치 적용 방법](bundles/README.md)이 현재 기준입니다. 아래의 로그인 전 종료와 UI 전용 빌드 설명은 통합 전 기록입니다.
+현재 적용 절차는 [ReVanced 패치 안내](bundles/README.md)에 있습니다. [0.3.0 릴리스 안내](RELEASE-0.3.0.md)는 당시의 검증 범위를 설명합니다. 아래의 로그인 전 종료와 UI 전용 빌드 설명은 통합 전 기록입니다.
 
 공식 원본용 `reader-experiment`와 로컬 `columns`용 `epub-update`를 두 패처로 각각 적용했습니다. 네 결과가 같은 통합 빌드와 서명 외 1,363개 항목에서 일치했습니다. [키 요청 변환](wrapper/membership/ReaderKeyCompat.java)은 API 19에서 확인한 AndroidKeyStore RSA 2048/F4 요청만 처리하고 실제 초기화는 공급자에게 맡깁니다. [요청 검사](wrapper/ReaderKeyCompatTest.java)는 허용한 요청 한 건과 거부해야 할 변형 7건을 확인했습니다. 시스템 수준의 용도·패딩·다이제스트 제한은 약해집니다.
 
@@ -665,7 +667,7 @@ ReVanced와 Morphe 업데이트는 새 보조 DEX로 다시 만들었다. 두 �
 
 ### 두 패처의 설치본
 
-[ReVanced와 Morphe](bundles/README.md)의 기존 `columns`용 업데이트를 각각 적용하고 AVD 데이터를 유지해 교체 설치했다. 원래 런처로 시작한 뒤 서재 전경에서 10초를 기다렸다. 같은 프로세스의 재열기는 왕복을 마치고 서재로 돌아간 뒤 10초 후에 시작했다.
+ReVanced와 Morphe의 기존 `columns`용 업데이트를 각각 적용하고 AVD 데이터를 유지해 교체 설치했다. 원래 런처로 시작한 뒤 서재 전경에서 10초를 기다렸다. 같은 프로세스의 재열기는 왕복을 마치고 서재로 돌아간 뒤 10초 후에 시작했다.
 
 | 실행 | 서재 탭 → 완료 | JS 배치 | 다음 3회 (ms) | 이전 3회 (ms) | 터치 평균 | GC 정지 합계 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -767,7 +769,7 @@ python3 measure_epub_turns.py --serial "$SERIAL" --shelf-tap "$X" "$Y" \
 
 ### ReVanced와 Morphe 결과
 
-[두 형식](bundles/README.md)의 `epub-update`를 기존 `columns`에 각각 적용하고 시험 키로 서명했다. 전용 AVD의 기존 데이터를 유지하며 교체 설치하고 원래 런처로 시작했다. 같은 프로세스에서 서재로 돌아가 10초 기다린 뒤 한 번 더 열었다. 이 단계에서는 위의 추가 계측과 동시 처리 제한을 뺐다.
+두 형식의 `epub-update`를 기존 `columns`에 각각 적용하고 시험 키로 서명했다. 전용 AVD의 기존 데이터를 유지하며 교체 설치하고 원래 런처로 시작했다. 같은 프로세스에서 서재로 돌아가 10초 기다린 뒤 한 번 더 열었다. 이 단계에서는 위의 추가 계측과 동시 처리 제한을 뺐다.
 
 | 실행 | 서재 탭 → 완료 | JS 배치 | 다음 3회 (ms) | 이전 3회 (ms) | 터치 평균 | GC 정지 합계 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -828,7 +830,7 @@ Morphe 설치본을 같은 PID에서 다시 열고, 앱의 `/proc/<pid>/stat`과
 
 ### ReVanced와 Morphe 설치본
 
-[두 패처의 업데이트](bundles/README.md)를 각각 `columns`에 적용하고 시험 키로 서명했다. 기존 데이터를 유지하고 차례로 교체 설치했다. 매번 원래 런처에서 서재 전경을 확인한 뒤 10초를 기다려 책을 열었다. 완료 직후 다음 쪽과 이전 쪽을 세 번 왕복하고 서재에 돌아가 10초 뒤 같은 프로세스에서 다시 열었다.
+두 패처의 업데이트를 각각 `columns`에 적용하고 시험 키로 서명했다. 기존 데이터를 유지하고 차례로 교체 설치했다. 매번 원래 런처에서 서재 전경을 확인한 뒤 10초를 기다려 책을 열었다. 완료 직후 다음 쪽과 이전 쪽을 세 번 왕복하고 서재에 돌아가 10초 뒤 같은 프로세스에서 다시 열었다.
 
 | 적용본 | 첫 본문 | 43장 배치 | 서재 탭 → 완료 로그 | GC 정지 합계 | 다음 / 이전 1 | 다음 / 이전 2 | 다음 / 이전 3 | 터치 평균 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -900,7 +902,7 @@ Morphe 설치본을 같은 PID에서 다시 열고, 앱의 `/proc/<pid>/stat`과
 
 ### 두 패처로 만든 네 장 선읽기 시험판
 
-계측을 제거한 [ReVanced와 Morphe 업데이트](bundles/README.md)를 각각 기존 `columns`에 적용하고 동일한 시험 키로 서명했다. 카르타 G 사양 AVD에 데이터를 유지하며 하나씩 교체 설치했다. 원래 런처를 거쳐 서재 전경을 확인하고 10초 뒤에 같은 책을 열었다. 세 번 왕복한 후 뒤로 가기를 실행하고 10초를 기다려 같은 프로세스에서 다시 열었다. [측정 방법](#측정-방법)대로 본문은 서재 탭 명령부터 화면 판정까지, JS 배치는 뷰어 이벤트 등록부터 모든 장의 렌더링, 실제 쪽수 계산과 원래 로드 처리까지다. 서재 탭부터 완료 로그까지의 시간은 별도 열에 적었다.
+계측을 제거한 ReVanced와 Morphe 업데이트를 각각 기존 `columns`에 적용하고 동일한 시험 키로 서명했다. 카르타 G 사양 AVD에 데이터를 유지하며 하나씩 교체 설치했다. 원래 런처를 거쳐 서재 전경을 확인하고 10초 뒤에 같은 책을 열었다. 세 번 왕복한 후 뒤로 가기를 실행하고 10초를 기다려 같은 프로세스에서 다시 열었다. [측정 방법](#측정-방법)대로 본문은 서재 탭 명령부터 화면 판정까지, JS 배치는 뷰어 이벤트 등록부터 모든 장의 렌더링, 실제 쪽수 계산과 원래 로드 처리까지다. 서재 탭부터 완료 로그까지의 시간은 별도 열에 적었다.
 
 | 적용본 | 첫 본문 | 43장 배치 | 서재 탭 → 완료 로그 | GC 정지 합계 | 다음 / 이전 1 | 다음 / 이전 2 | 다음 / 이전 3 |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -958,7 +960,7 @@ Morphe 설치본을 같은 PID에서 다시 열고, 앱의 `/proc/<pid>/stat`과
 
 ### 두 패처의 최종 업데이트
 
-카르타 G 사양의 AVD에 [두 업데이트](bundles/README.md)를 각각 시험 키로 서명해 데이터를 유지하고 설치했다. 원래 런처에서 서재가 전경에 온 것을 확인한 뒤 10초 기다렸다가 책을 열었다. 첫 왕복 시험 후 뒤로 가기를 실행하고 10초 기다려 같은 프로세스에서 재열기 시험을 했다. [기존 기준](#측정-방법)에서 첫 본문은 서재 탭 명령부터 화면 판정까지, 전체 배치는 JS 이벤트 등록부터 실제 폭 계산과 원래 로드 처리를 마칠 때까지다. 이 두 구간은 겹친다. 서재 탭부터 완료 로그까지는 별도 열에 적었다. 첫 전환은 완료 로그를 확인한 뒤 AVD 창에 보낸 첫 번째 입력부터 화면이 바뀔 때까지다.
+카르타 G 사양의 AVD에 두 업데이트를 각각 시험 키로 서명해 데이터를 유지하고 설치했다. 원래 런처에서 서재가 전경에 온 것을 확인한 뒤 10초 기다렸다가 책을 열었다. 첫 왕복 시험 후 뒤로 가기를 실행하고 10초 기다려 같은 프로세스에서 재열기 시험을 했다. [기존 기준](#측정-방법)에서 첫 본문은 서재 탭 명령부터 화면 판정까지, 전체 배치는 JS 이벤트 등록부터 실제 폭 계산과 원래 로드 처리를 마칠 때까지다. 이 두 구간은 겹친다. 서재 탭부터 완료 로그까지는 별도 열에 적었다. 첫 전환은 완료 로그를 확인한 뒤 AVD 창에 보낸 첫 번째 입력부터 화면이 바뀔 때까지다.
 
 | 적용본 | 첫 본문 | 43장 배치 | 서재 탭 → 완료 로그 | GC 정지 합계 | 다음 / 이전 1 | 다음 / 이전 2 | 다음 / 이전 3 |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -1020,8 +1022,8 @@ Morphe 설치본을 같은 PID에서 다시 열고, 앱의 `/proc/<pid>/stat`과
 
 ### 패치와 ZIP 검증
 
-* [ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3](bundles/README.md)으로 공식 원본용 `reader-experiment`와 기존 `columns` 시험판용 `epub-update`를 각각 만들었다. 각 결과의 서명 외 1,363개 항목이 해당 기준 APK와 일치했다. API 19 서명과 정렬, 중복 적용 거부, 패치 네 개의 재빌드 결과 일치도 확인했다. 직전 `families`와 비교해 보조 DEX만 달라졌다.
-* [ZIP 검사기](bundles/package_bundles.py)는 생성과 검증 시 커밋의 해시 목록과 대조한 뒤 입력별로 두 형식의 패치 데이터와 라이선스 고지도 서로 비교한다. 최초 열람·서재 준비 코드는 두 형식에서 같다. 이전 ZIP 7개를 각각 해당 커밋으로 검증했다. Java 두 종류, JS 57건, 측정·패키징 Python 24건이 통과했다.
+* ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3으로 공식 원본용 `reader-experiment`와 기존 `columns` 시험판용 `epub-update`를 각각 만들었다. 각 결과의 서명 외 1,363개 항목이 해당 기준 APK와 일치했다. API 19 서명과 정렬, 중복 적용 거부, 패치 네 개의 재빌드 결과 일치도 확인했다. 직전 `families`와 비교해 보조 DEX만 달라졌다.
+* 당시 ZIP 검사기는 생성과 검증 시 커밋의 해시 목록과 대조한 뒤 입력별로 두 형식의 패치 데이터와 라이선스 고지도 서로 비교했다. 최초 열람·서재 준비 코드는 두 형식에서 같았다. 이전 ZIP 7개를 각각 해당 커밋으로 검증했다. Java 두 종류, JS 57건, 측정·패키징 Python 24건이 통과했다.
 * 공식 원본용은 API 19에서 로그인 전 종료되는 기존 한계가 있다. 실제 열람에는 기존 계정 시험판용 업데이트만 사용했다. 이 시험판의 키 정책 차이는 그대로다. 인증, 구독, DRM, 접근 권한과 공식 지원판 0.2.7은 변경하지 않았다. 실기기, 모바일 Manager와 다른 책은 시험하지 않았다.
 
 ## 2026-12-13 EPUB 서체 목록 복사와 할당 비용
@@ -1071,7 +1073,7 @@ Morphe 설치본을 같은 PID에서 다시 열고, 앱의 `/proc/<pid>/stat`과
 ### 빌드 검사
 
 * Java 두 종류, JS 57건과 측정·패키징 Python 22건이 통과했다. 내장 뷰어의 변환 후 구문을 검사하고 재적용해도 같음을 확인했다. 변환기가 재조립할 때의 임시 할당 감소량과 전체 시간의 인과관계는 확인하지 못했다.
-* 전체 빌드로 [두 패처용 번들](bundles/README.md)의 보조 DEX와 외부 뷰어 JS를 확인했다. 이전 `scope` 시험판과 서명 외 1,363개 항목을 비교해 보조 DEX 한 개만 바뀌었다. `columns` 입력과 비교하면 누적 변경은 보조 DEX와 외부 JS 두 개다. 새로 빌드한 공식 원본용과 기존 시험판용 두 프로필 각각에서 ReVanced·Morphe 출력물의 서명 외 1,363개 항목이 해당 기준 APK와 일치했다. API 19 서명, 정렬, 중복 적용 거부와 재빌드한 패치 네 개의 바이트 일치도 확인했다.
+* 전체 빌드로 두 패처용 번들의 보조 DEX와 외부 뷰어 JS를 확인했다. 이전 `scope` 시험판과 서명 외 1,363개 항목을 비교해 보조 DEX 한 개만 바뀌었다. `columns` 입력과 비교하면 누적 변경은 보조 DEX와 외부 JS 두 개다. 새로 빌드한 공식 원본용과 기존 시험판용 두 프로필 각각에서 ReVanced·Morphe 출력물의 서명 외 1,363개 항목이 해당 기준 APK와 일치했다. API 19 서명, 정렬, 중복 적용 거부와 재빌드한 패치 네 개의 바이트 일치도 확인했다.
 * 공식 원본용의 로그인 전 종료와 기존 시험판의 키 정책 차이는 그대로다. 인증, 구독, DRM, 접근 권한과 공식 지원판 0.2.7은 변경하지 않았다. 실기기, 모바일 Manager와 다른 책은 이번에 시험하지 않았다.
 
 ## 2026-12-13 EPUB의 첫 탭과 초기 요청 시간
@@ -1131,7 +1133,7 @@ Morphe 설치본을 같은 PID에서 다시 열고, 앱의 `/proc/<pid>/stat`과
 
 ### 일반 시험판에서 연속으로 넘긴 결과
 
-전용 AVD를 재부팅하고 `c0f933f`의 [Morphe 업데이트](bundles/README.md)를 적용한 기존 계정 시험판을 다시 설치했다. 기기에서 읽은 APK가 서명본과 일치했다. 원래 런처에서 서재 전경까지 약 40.9초, 서재에서 책을 눌러 본문까지 19.17초, 이벤트 등록부터 배치 완료까지 34.798초였다. 43/43장과 CSS 2,579건, 타이머 42회, 다단 상자 38개, 진행 알림 두 건을 확인했다. 배치 직후 같은 두 쪽을 왕복한 시간은 513 / 391, 216 / 312, 187 / 349ms였다. 세 번 모두 원래 쪽으로 돌아왔고 반복한 화면과의 차이는 0픽셀이었다.
+전용 AVD를 재부팅하고 `c0f933f`의 Morphe 업데이트를 적용한 기존 계정 시험판을 다시 설치했다. 기기에서 읽은 APK가 서명본과 일치했다. 원래 런처에서 서재 전경까지 약 40.9초, 서재에서 책을 눌러 본문까지 19.17초, 이벤트 등록부터 배치 완료까지 34.798초였다. 43/43장과 CSS 2,579건, 타이머 42회, 다단 상자 38개, 진행 알림 두 건을 확인했다. 배치 직후 같은 두 쪽을 왕복한 시간은 513 / 391, 216 / 312, 187 / 349ms였다. 세 번 모두 원래 쪽으로 돌아왔고 반복한 화면과의 차이는 0픽셀이었다.
 
 같은 두 화면을 반복하면 처음 그리는 쪽의 지연을 놓칠 수 있다. [연속 전환 도구](measure_epub_turns.py)로 여섯 쪽 앞으로 갔다가 역순으로 돌아왔다. 서재에서의 열기 시간과 배치 시간은 [기존 기준](#측정-방법)을 유지했다. 페이지 전환은 VNC 네트워크와 실물 전자잉크 갱신을 포함하지 않는다.
 
@@ -1213,7 +1215,7 @@ python3 measure_epub_turns.py --serial "$SERIAL" --box 110 135 515 630 \
 ### APK와 패치 점검
 
 * Java 테스트 두 종류와 JS 56건, 측정 도구와 패키징 Python 14건이 통과했다. 내장 뷰어 변환 후 구문과 재적용을 검사했다. 변환한 메서드에 규칙 목록과 소유 노드의 스타일, 배치용 함수 및 복사 함수의 유무를 조합한 8개 경우도 대조했다. 전체 빌드로 보조 DEX와 외부 뷰어 스크립트를 대조했다. 직전 시험판의 서명 외 1,363개 항목에서 두 파일만 달라졌다. AVD에서 두 번 다시 읽은 설치 APK가 로컬 서명본과 일치했다. SHA-256은 `429eaa0bd36f7ca9d8500ff1da1d7013b48a0b48804d5d07e0dadccdc4a458df`다.
-* [ReVanced와 Morphe 번들](bundles/README.md)은 공식 원본용과 `columns` 시험판용을 각각 갱신했다. 두 CLI의 결과 네 개가 각 참조 APK와 서명 외 1,363개 항목이 일치했다. API 19 서명과 ZIP 정렬, 재적용 거부, 별도 디렉터리에서 재생성한 번들의 바이트 일치도 확인했다. 공식 원본용은 API 19에서 로그인 전에 종료된다. 인증, 구독, DRM, 접근 권한, 키 정책과 공식 지원판 0.2.7은 변경하지 않았다.
+* ReVanced와 Morphe 번들은 공식 원본용과 `columns` 시험판용을 각각 갱신했다. 두 CLI의 결과 네 개가 각 참조 APK와 서명 외 1,363개 항목이 일치했다. API 19 서명과 ZIP 정렬, 재적용 거부, 별도 디렉터리에서 재생성한 번들의 바이트 일치도 확인했다. 공식 원본용은 API 19에서 로그인 전에 종료된다. 인증, 구독, DRM, 접근 권한, 키 정책과 공식 지원판 0.2.7은 변경하지 않았다.
 
 ## 2026-12-13 EPUB 스타일 규칙 순회 단축
 
@@ -1254,7 +1256,7 @@ python3 measure_epub_turns.py --serial "$SERIAL" --box 110 135 515 630 \
 
 * [스타일 테스트](wrapper/epub-styles.test.cjs)는 시트와 규칙을 콜백에서 변경할 때의 순서, 중복, 규칙 목록이 없는 시트, 속성의 소유 여부, 읽기 전용과 미확인 메서드, 예외 전파와 복원을 검사한다. [장 스케줄러 테스트](wrapper/epub-chapters.test.cjs)에서 대상이 아닌 책과 부분 로드 종료도 검사했다. Node 테스트 55개, Java 테스트 프로그램 두 개와 Python 테스트 14개가 통과했다.
 * 직접 설치한 `sheet` APK는 `path` 대비 서명 외에 `assets/epubViewer/dist/app_eink.js` 하나만 바뀌었다. 이 JS의 SHA-256은 `e165f17a93bbfee591fb8f7cee3dc116b0c9c26ada7e1826294979494854612f`이다. 전체 빌드와 기기 시험판의 보조 DEX 및 JS를 대조했다. 시험 기기에서 APK를 다시 가져와 서명본 `c586075bb2a865e688474d27efcb08b866aee4ce70131445e53afee833003374`과 일치함을 확인했다.
-* [ReVanced와 Morphe의 두 패치](bundles/README.md)를 갱신했다. 네 조합에서 각각 API 19 서명과 정렬, 비서명 항목 1,363개 대조와 재적용 거부를 확인했다. 별도 디렉터리에서 다시 만든 네 번들도 일치했다. 이번 기기 측정에는 직접 빌드한 기존 계정 시험판을 썼다. `epub-update`는 `columns` 시험판용이며 공식 원본용은 여전히 API 19 로그인 전에 종료된다. 인증, 구독, DRM, 앱 보호, 키 정책과 공식 지원판 0.2.7을 변경하지 않았다. 실기기와 모바일 Manager는 시험하지 않았다.
+* ReVanced와 Morphe의 두 패치를 갱신했다. 네 조합에서 각각 API 19 서명과 정렬, 비서명 항목 1,363개 대조와 재적용 거부를 확인했다. 별도 디렉터리에서 다시 만든 네 번들도 일치했다. 이번 기기 측정에는 직접 빌드한 기존 계정 시험판을 썼다. `epub-update`는 `columns` 시험판용이며 공식 원본용은 여전히 API 19 로그인 전에 종료된다. 인증, 구독, DRM, 앱 보호, 키 정책과 공식 지원판 0.2.7을 변경하지 않았다. 실기기와 모바일 Manager는 시험하지 않았다.
 
 ## 2026-12-13 EPUB 경로 조합의 배열 복사 줄이기
 
@@ -1284,7 +1286,7 @@ python3 measure_epub_turns.py --serial "$SERIAL" --box 110 135 515 630 \
 
 ### ReVanced와 Morphe
 
-[패치 빌드와 설치 안내](bundles/README.md)에 기존 시험판을 덮어쓸 때 필요한 동일한 서명 키와 `-r -t` 옵션, ZIP과 결과 APK를 검사할 커밋 선택 방법을 추가했다. 두 도구에서 각각 `reader-experiment`와 `epub-update`를 빌드해 총 네 번 적용했다. 모든 결과가 목표 APK의 비서명 항목 1,363개와 일치했고, API 19 서명·정렬 검사와 재적용 거부를 확인했다. 다른 폴더에서 다시 만든 번들 네 개는 각각 처음과 바이트 단위로 일치했다.
+당시 패치 빌드와 설치 안내에 기존 시험판을 덮어쓸 때 필요한 동일한 서명 키와 `-r -t` 옵션, ZIP과 결과 APK를 검사할 커밋 선택 방법을 추가했다. 두 도구에서 각각 `reader-experiment`와 `epub-update`를 빌드해 총 네 번 적용했다. 모든 결과가 목표 APK의 비서명 항목 1,363개와 일치했고, API 19 서명·정렬 검사와 재적용 거부를 확인했다. 다른 폴더에서 다시 만든 번들 네 개는 각각 처음과 바이트 단위로 일치했다.
 
 * 공식 2.14.3.0용은 기존 UI 호환 시험 범위다. API 19에서 로그인 전에 중단되는 제약이 남는다. 이번 서재·열람 시험은 기존 계정 시험판의 세션과 내려받은 책을 유지했다. 인증, 키 정책, 앱 보호, DRM과 공식 지원판 0.2.7은 변경하지 않았다. 실기기와 모바일 Manager는 시험하지 않았다.
 * `columns`용은 기존 APK에서 보조 DEX와 뷰어 JS 두 항목만 교체했다. 같은 시험 키로 서명한 설치 파일을 기기에서 다시 가져와 검증했다. SHA-256은 직접 빌드 `70b199915ae3ae1922e9a1aa93b933cf33e06b1e4c82ea4891772c4403d25b1a`, ReVanced `2d60abb819393d11d3400f5ec67368693b8262c8516ebe0e21c0c995deb035b1`, Morphe `382397ab5f7323df00f8baca8eb26f79e0a205f16a7a49b7399c09630f089189`이다.
@@ -1320,13 +1322,13 @@ python3 measure_epub_turns.py --serial "$SERIAL" --box 110 135 515 630 \
 * AVD 재시작 뒤 기존판 대비 최종판 설치 직후 진행 알림 처리는 합계 327ms에서 56ms가 됐다. 두 실행 모두 진행 알림 2회, 43/43장, CSS 범위 처리 2,579건, 다단 상자 38개, 타이머 생략 42회였다. 첫 화면과 배치 시간은 각각 1.84초와 556ms 더 걸렸다. 이 변경은 JSON 변환 및 페이지 전환을 위해 채택했다. 첫 화면이나 전체 배치의 단축은 확인하지 못했다. 마지막 표시 복원과 폭 계산은 최종판 두 회차에서 5.034초와 5.014초였다.
 
 * 기존 `types`와 달라진 비서명 항목은 `assets/epubViewer/dist/app_eink.js` 하나다. 전체 빌드의 JS와 보조 DEX를 대조했다. 설치 파일을 다시 가져와 로컬 APK와 일치하는지 확인했다. 시험 APK의 SHA-256은 `11417adf5d37b537070389a50283d103c5e5ba16aabcab51b89860564a3fe9c4`이다.
-* Java 두 테스트 프로그램, JS 47건, 측정 도구 6건과 패키지 검증 8건을 통과했다. [ReVanced와 Morphe 번들](bundles/README.md) 4개를 두 번 만들었고 각 결과는 바이트 단위로 일치했다. 양쪽 입력과 형식 모두 API 19 서명과 정렬, 비서명 파일 1,363개 대조, 재적용 거부를 확인했다. AVD에서는 직접 빌드한 계정 시험판을 사용했다. 공식 원본용이 로그인 전에 멈추는 제약, 시험판의 키 정책 차이와 공식 지원판 0.2.7은 그대로다.
+* Java 두 테스트 프로그램, JS 47건, 측정 도구 6건과 패키지 검증 8건을 통과했다. ReVanced와 Morphe 번들 4개를 두 번 만들었고 각 결과는 바이트 단위로 일치했다. 양쪽 입력과 형식 모두 API 19 서명과 정렬, 비서명 파일 1,363개 대조, 재적용 거부를 확인했다. AVD에서는 직접 빌드한 계정 시험판을 사용했다. 공식 원본용이 로그인 전에 멈추는 제약, 시험판의 키 정책 차이와 공식 지원판 0.2.7은 그대로다.
 
 ## 2026-12-13 번들 검증과 43장 배치 방식 비교
 
-[ReVanced와 Morphe의 로컬 ZIP 사용 방법](bundles/README.md#이미-만든-zip-사용)에 입력과 출력 APK만으로 결과를 검사하는 절차를 추가했다. 실험 브랜치의 `a2396e3`에서 같은 ZIP을 두 번 만들어 전체 바이트가 같은지 확인했다. ZIP에는 네 번들, 커밋에 연결한 안내와 체크섬 파일만 있다. 검사기는 압축을 풀기 전에 지정한 커밋에 기록된 해시 및 ZIP 전체 구성을 확인한다. ZIP의 SHA-256은 `f300e316bfbe90d10959bf626f171b58747dc4a5de967621f52165adc39ce089`이다. 패키징과 APK 출력 검사 테스트 8개를 통과했다.
+당시 ReVanced와 Morphe의 로컬 ZIP 안내에 입력과 출력 APK만으로 결과를 검사하는 절차를 추가했다. 실험 브랜치의 `a2396e3`에서 같은 ZIP을 두 번 만들어 전체 바이트가 같은지 확인했다. ZIP에는 네 번들, 커밋에 연결한 안내와 체크섬 파일만 있었다. 당시 검사기는 압축을 풀기 전에 지정한 커밋에 기록된 해시 및 ZIP 전체 구성을 확인했다. ZIP의 SHA-256은 `f300e316bfbe90d10959bf626f171b58747dc4a5de967621f52165adc39ce089`이다. 패키징과 APK 출력 검사 테스트 8개를 통과했다.
 
-* ReVanced CLI 6.0.0의 `.rvp`와 Morphe Desktop 2.6.3의 `.mpp`를 각각 같은 `columns`에 적용했다. KitKat에 맞춰 시험 키로 서명한 뒤 4바이트 정렬과 API 19 서명을 확인했다. 두 APK 모두 원본 및 고정 해시를 이용한 검사와 목표 `types` APK에 대한 전수 비교에서 비서명 항목 1,363개가 일치했다. ZIP에서 꺼낸 두 업데이트 번들도 CLI 입력 파일과 같았다. 보조 DEX와 외부 뷰어 JS만 갱신됐다.
+* ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3의 업데이트를 각각 같은 `columns`에 적용했다. KitKat에 맞춰 시험 키로 서명한 뒤 4바이트 정렬과 API 19 서명을 확인했다. 두 APK 모두 원본 및 고정 해시를 이용한 검사와 목표 `types` APK에 대한 전수 비교에서 비서명 항목 1,363개가 일치했다. ZIP에서 꺼낸 두 업데이트 번들도 CLI 입력 파일과 같았다. 보조 DEX와 외부 뷰어 JS만 갱신됐다.
 * 공식 원본용은 별도 프로필이다. 검사를 마친 ZIP에서 꺼낸 두 형식을 공식 원본에 각각 적용했다. 서명과 정렬을 검사하고, 결과 APK마다 비서명 항목 1,363개를 새 검사기와 UI 전용 목표 APK로 검증했다. 7개가 바뀌고 4개가 추가됐다. [기존 API 19 로그인 전 종료](#순정용-빌드의-최초-오류)가 남아 있다. 기존 계정 시험판의 키 정책 차이도 그대로다. 인증·구독·DRM 관련 코드를 변경하지 않았고 공식 지원판 0.2.7과 배포 피드를 유지했다.
 
 ### 성능 측정
@@ -1370,7 +1372,7 @@ python3 measure_epub_turns.py --serial "$SERIAL" --box 110 135 515 630 \
 * 두 설치 직후를 비교하면 본문이 1.69초 일찍 나타났다. 뷰어 시작 이벤트는 7.135초에서 6.675초가 됐다. 반면 배치가 654ms, 탭부터 완료 로그까지 217ms 길어졌다. 첫 화면과 배치 시간은 서로 겹친다. 이 변경만으로 배치가 빨라졌다는 근거는 없다.
 * 런처부터 서재 전경까지는 호스트에서 원래 런처를 실행한 후 약 3초 간격으로 창을 검사해 처음 서재를 확인한 시각이다. 서재의 모든 표지가 그려지는 시간은 측정하지 않았다. 두 설치판의 차이 948ms는 확인 간격보다 작다. 두 경우 모두 전경 확인 후 10초 대기하고 기존과 같은 ADB 명령으로 책을 열었다. 서재 진입 직후 바로 책을 선택하면 일부 형식은 준비되기 전일 수 있다. 그때 뷰어가 기다리지 않도록 구현했다.
 * 기존 시험판에서 달라진 비서명 파일은 `classes2.dex` 하나다. 전체 빌드에서 만든 보조 DEX와 뷰어 스크립트가 시험판과 일치했다. AVD에 설치한 APK를 다시 가져와 로컬 서명본과 대조했다. SHA-256은 `e499210d009358bd1957d94385772f6ba22801fa41ad52b166a77a9374a16598`이다.
-* 준비 작업의 처리 순서와 설정 변경, 화면 종료와 늦은 결과를 검사하는 Java 테스트, JS 42건, Python 6건을 통과했다. [ReVanced 및 Morphe 번들](bundles/README.md) 4개를 새로 만들었다. 두 번의 빌드에서 각 번들이 같았고, 네 조합 모두 API 19 서명, 정렬, 비서명 항목 1,363개 대조, 중복 적용 거부 검사를 통과했다. 이번 AVD 측정은 직접 빌드한 계정 시험판에서 했다. 공식 원본용 번들의 로그인 전 제한은 그대로다. 인증, 구독과 DRM, 기존 키 정책 및 공식 지원판 0.2.7은 변경하지 않았다.
+* 준비 작업의 처리 순서와 설정 변경, 화면 종료와 늦은 결과를 검사하는 Java 테스트, JS 42건, Python 6건을 통과했다. ReVanced 및 Morphe 번들 4개를 새로 만들었다. 두 번의 빌드에서 각 번들이 같았고, 네 조합 모두 API 19 서명, 정렬, 비서명 항목 1,363개 대조, 중복 적용 거부 검사를 통과했다. 이번 AVD 측정은 직접 빌드한 계정 시험판에서 했다. 공식 원본용 번들의 로그인 전 제한은 그대로다. 인증, 구독과 DRM, 기존 키 정책 및 공식 지원판 0.2.7은 변경하지 않았다.
 
 ## 2026-12-13 동시 처리량과 첫 화면 비용
 
@@ -1415,7 +1417,7 @@ fd8f13a에서 같은 카르타 G 사양의 AVD에 계측 APK를 교체 설치했
 
 ## 2026-12-13 최신 ReVanced와 Morphe 업데이트 설치 시험
 
-[패치 적용 안내와 입력별 해시](bundles/README.md)를 기준으로 기존 `columns` 시험판에 `epub-update` 파일을 하나씩 적용했다. 두 패치 모두 9033e8b의 글꼴 준비를 포함한다. 공식 원본에 쓰는 `reader-experiment`의 API 19 로그인 전 오류는 그대로다. 아래 결과는 기존 계정 시험판에만 해당한다.
+당시 패치 적용 안내와 입력별 해시를 기준으로 기존 `columns` 시험판에 `epub-update` 파일을 하나씩 적용했다. 두 패치 모두 9033e8b의 글꼴 준비를 포함한다. 공식 원본에 쓰는 `reader-experiment`의 API 19 로그인 전 오류는 그대로다. 아래 결과는 기존 계정 시험판에만 해당한다.
 
 * ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3의 패치 성공 메시지를 확인하고 각각 같은 로컬 시험 키로 서명했다. Morphe에서는 미서명 결과를 먼저 ZIP 정렬했다. 두 결과 모두 API 19 서명과 4바이트 정렬 검사를 통과했다. 서명 이외의 1,363개 항목이 각각 `fonts` 시험판과 일치했다.
 * 순정 4.4.2 ARMv7 카르타 G 사양 AVD 한 대에서 ReVanced, Morphe 순서로 기존 데이터를 유지해 APK 하나를 교체 설치했다. 매번 원래 런처로 시작해 기존 세션으로 서재에 도착했다. 새 로그인은 시험하지 않았다. 각 시험 후 설치본을 꺼내 서명한 로컬 APK와 바이트 단위로 대조했다. SHA-256은 ReVanced가 `c189a960cb80a9066281c3b567a16e1004d06c7f949915b982dd9bc0731aef73`, Morphe가 `09b7341db9fa485dc73c4d65bd4e6eb3ccdcca0edf647337413ec777a8e4cbe7`이었다.
@@ -1450,7 +1452,7 @@ fd8f13a에서 같은 카르타 G 사양의 AVD에 계측 APK를 교체 설치했
 
 ## 2026-12-13 배치 직후 첫 페이지에 쓰는 글꼴 준비
 
-카르타 G 사양의 순정 API 19 ARMv7 AVD에서 같은 43장 EPUB을 열었다. 해상도 1072×1448, 논리 밀도 320dpi, 한 코어, RAM 설정 1024MiB다. 책은 이미 내려받았고 뷰어가 저장한 장별 너비를 사용했다. 앱 데이터는 유지했다. [ReVanced와 Morphe 번들](bundles/README.md)도 이 변경을 포함한다. 공식 지원판 0.2.7은 그대로다.
+카르타 G 사양의 순정 API 19 ARMv7 AVD에서 같은 43장 EPUB을 열었다. 해상도 1072×1448, 논리 밀도 320dpi, 한 코어, RAM 설정 1024MiB다. 책은 이미 내려받았고 뷰어가 저장한 장별 너비를 사용했다. 앱 데이터는 유지했다. ReVanced와 Morphe 번들도 이 변경을 포함했다. 공식 지원판 0.2.7은 그대로다.
 
 ### 측정한 지연과 변경
 
@@ -1479,13 +1481,13 @@ AVD를 재시작한 뒤 각 APK를 교체 설치하고 서재에서 같은 쪽�
 * [측정 도구](measure_epub_layout.py)에 `--gc`를 추가했다. 서재의 열기 표식 이후 같은 PID에서 완료 로그까지 기록된 Dalvik 할당 GC와 동시 GC만 집계한다. 동시 GC는 두 정지 시간만 더한다. 기존판은 각각 54회·37회에 총 9.737초, 최종판은 81회·34회에 8.009초, 재시작 후 78회·26회에 7.431초였다. 모든 정지가 사용자 대기로 이어지지는 않으며 로그 누락 가능성도 있다. GC 시간으로 단축 효과를 환산하지 않았다.
 * 조건을 제한한 계측판은 초기 스타일 목록에서 서체 7개를 골랐다. CSS가 시작한 자원 요청 수는 완료 시점에 7건이었고 첫 두 왕복 동안 그대로였다. 최종판에서는 이 추가 계측을 제거했다. 늦은 자원 요청과 지연에 관련성이 있으나 프레임 지연 전부를 특정 글꼴의 비용으로 단정할 수 없다.
 * JavaScript 42건, Python 5건, Java 변환 및 매퍼 검사를 통과했다. 기존 `pagecount`와 비교해서 비서명 항목 중 `assets/epubViewer/dist/app_eink.js`만 변경했다. 전체 빌드의 보조 DEX와 스크립트를 대조했다. AVD에서 회수한 APK와 로컬 서명본이 일치했다. SHA-256은 `69645de6b923b19c507db9eeabe4cbf5fa1fc4f4f9eafba163ff2c8650d37feb`이다.
-* 새 번들 네 개는 이전 묶음과 같은 두 입력을 사용한다. 각 CLI 적용 결과의 비서명 1,363개 항목, API 19 서명, ZIP 정렬, 재적용 거부를 검사했다. 재빌드한 네 파일은 모두 바이트 단위로 일치했다. AVD에서 시간 측정에 쓴 것은 기존 계정 시험판용 업데이트의 **목표 APK**다. 순정용 번들은 아래 기동 시험 시점과 EPUB 스크립트만 다르다. 키 생성 호환 코드는 추가하지 않았으며 순정용의 KitKat 로그인은 지원하지 않는다.
+* 당시 새로 만든 번들 네 개는 이전 묶음과 같은 두 입력을 사용했다. 각 CLI 적용 결과의 비서명 1,363개 항목, API 19 서명, ZIP 정렬, 재적용 거부를 검사했다. 재빌드한 네 파일은 모두 바이트 단위로 일치했다. AVD에서 시간 측정에 쓴 것은 기존 계정 시험판용 업데이트의 **목표 APK**다. 순정용 번들은 아래 기동 시험 시점과 EPUB 스크립트만 다르다. 키 생성 호환 코드는 추가하지 않았으며 순정용의 KitKat 로그인은 지원하지 않는다.
 
 ## 2026-12-13 ReVanced와 Morphe 패치 및 AVD 시험
 
 아래는 글꼴 준비를 추가하기 전 [04a06b3의 번들](https://github.com/hegelty/millie-on-kitkat/tree/04a06b3846668873aca330122e1a6c55fd322884/revanced/experimental/kitkat2143/bundles)로 시험한 결과다.
 
-[번들 빌드와 적용 방법](bundles/README.md)에 입력별 명령, 패치 이름과 SHA-256을 정리했다. ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3으로 각각 두 가지를 만들었다. 두 입력은 서로 다른 실험 계열이다. 두 패치를 이어서 적용하지 않는다. 0.2.7 지원판과 배포 피드는 변경하지 않았다.
+당시 번들 빌드와 적용 방법에 입력별 명령, 패치 이름과 SHA-256을 정리했다. ReVanced CLI 6.0.0과 Morphe Desktop 2.6.3으로 각각 두 가지를 만들었다. 두 입력은 서로 다른 실험 계열이다. 두 패치를 이어서 적용하지 않는다. 0.2.7 지원판과 배포 피드는 변경하지 않았다.
 
 | 입력 | 패치 | 확인 결과 |
 |---|---|---|
@@ -1975,6 +1977,13 @@ export NODE_PATH="$deps/node_modules" MILLIE_EPUB_ES5=1
 
 밀리 e-ink **2.14.3.0 (코드 232)** 의 최소 API를 23에서 19로 낮추고 ARMv7용 SQLCipher를 교체하는 ReVanced 번들입니다. 이 번들만 적용한 APK에서는 설치와 네이티브 라이브러리 적재까지 확인했습니다. 아래 Dexposed 추가 시험에서는 원래 SplashActivity의 로케일 초기화를 통과했습니다. 일반 사용자가 설치하는 0.2.7과는 별도의 로컬 시험 번들입니다.
 
+저장소 루트에서 다음 명령으로 공통 도구를 준비합니다. 이후 `wrapper/build.sh`의 **네 번째 인자**에는 `ARSCLib-1.4.0.jar`와 `revanced-cli-6.0.0-all.jar`가 들어 있는 `work/revanced/tools` 디렉터리를 지정합니다. 작업 디렉터리를 바꿔도 같은 경로를 사용하도록 절대 경로를 저장합니다.
+
+```sh
+python3 revanced/build.py
+revanced_tools="$PWD/work/revanced/tools"
+```
+
 공식 원본 APK의 SHA-256은 `df9577673f575a0248ece78e9183bbbc5b5317c45593a6b410a229713f4241d6`입니다. 실험 번들의 SHA-256은 `1aad301ee8b449b9a1731db501aa9805c1e1b6a2f2697e824fa7dbaa197562ff`입니다. 저장소 루트에서 다음 명령으로 로컬 번들을 적용할 수 있습니다. `original`은 공식 원본 파일의 실제 경로로 설정하세요.
 
 ```sh
@@ -2026,7 +2035,7 @@ MILLIE_CONSCRYPT_AAR=work/revanced/tools/conscrypt-android-2.5.2.aar \
 bash revanced/experimental/kitkat2143/wrapper/build.sh \
   work/revanced/kitkat2143-experiment.apk \
   /tmp/millie-ci-sdk/android-35/android.jar /tmp/millie-ci-sdk/android-15 \
-  /tmp/millie-morphe-inspect/desktop.jar work/build-final work/base.apk \
+  "$revanced_tools" work/build-final work/base.apk \
   --dexposed-key-request /tmp/dexposed-support19-glHxZNyb/dexposed.aar \
   /tmp/millie-language-compare/core.aar /tmp/millie-insets-notif-dsp5Q16D/savedstate.aar
 python3 revanced/experimental/kitkat2143/wrapper/m7a_compat.py \
@@ -2079,14 +2088,14 @@ AndroidX AppCompat 1.7.1 공개 소스의 `getConfigurationLocales(Configuration
 
 ### Morphe에서 수정할 호출 위치 확인
 
-Morphe Desktop 2.6.3의 내장 Patcher 2.8.2로 실제 패치를 실행해 `classDefByOrNull`과 `classDefForEach`가 볼 수 있는 클래스와 명령을 조회했습니다. 호출 대상은 인수 없이 문자열을 반환하는 `java.util.Locale.toLanguageTag()`입니다. [Morphe Desktop 2.6.3](https://github.com/MorpheApp/morphe-desktop/releases/tag/v2.6.3)
+Morphe Desktop 2.6.3의 내장 Patcher 2.8.2로 실제 패치를 실행해 `classDefByOrNull`과 `classDefForEach`가 볼 수 있는 클래스와 명령을 조회했습니다. 호출 대상은 인수 없이 문자열을 반환하는 `java.util.Locale.toLanguageTag()`입니다.
 
 | 입력 | 검사한 클래스 | AppCompatDelegateImpl / 내부 Api21Impl | 해당 메서드 직접 호출 |
 |---|---:|---|---:|
 | 밀리 2.14.3.0 공식 APK | 80 | 둘 다 찾지 못함 | 0 |
 | Google Maven의 AppCompat 1.7.1을 DEX로 만든 대조 APK | 410 | 둘 다 확인 | 1 |
 
-대조 APK에서는 내부 `Api21Impl`에서 호출을 찾았습니다. 밀리 원본에서는 앱의 실행 스택에 나왔던 해당 위치를 Morphe의 DEX 패치 대상으로 확보하지 못했습니다. [실행한 Morphe 검사 소스](locale/MorpheLocaleProbe.kt)
+대조 APK에서는 내부 `Api21Impl`에서 호출을 찾았습니다. 밀리 원본에서는 앱의 실행 스택에 나왔던 해당 위치를 Morphe의 DEX 패치 대상으로 확보하지 못했습니다.
 
 ### APK 안의 `.jet` 파일 형식 확인
 
@@ -2098,7 +2107,7 @@ Morphe Desktop 2.6.3의 내장 Patcher 2.8.2로 실제 패치를 실행해 `clas
 
 같은 검사를 보유한 공식 APK 13개에 적용했습니다. 2.3과 2.4에서는 각각 세 파일의 시작 바이트가 모두 달랐습니다. 배포 파일명 기준 2.5~2.9에서는 세 파일 모두에, 2.10·2.12·2.13·2.14.0·2.14.2·2.14.3에서는 다섯 파일 모두에 위의 8바이트가 있었습니다. 특히 파일명이 2.5인 APK의 내부 버전은 2.4이므로 매니페스트의 버전 이름만으로 포장 형태를 구별할 수 없습니다.
 
-Morphe의 원시 리소스 패치는 APK에 들어 있는 파일을 교체할 수 있습니다. 해당 기능으로 이 컨테이너의 메서드를 해석하거나, 수정한 내용을 밀리 로더가 읽는 형식으로 저장할 수 있다는 공개 명세는 확인되지 않았습니다. [Morphe 패치 유형](https://github.com/MorpheApp/morphe-patcher/blob/main/docs/2_patches_intro.md)
+당시 Morphe의 원시 리소스 패치는 APK에 들어 있는 파일을 교체할 수 있었습니다. 해당 기능으로 이 컨테이너의 메서드를 해석하거나, 수정한 내용을 밀리 로더가 읽는 형식으로 저장할 수 있다는 공개 명세는 확인되지 않았습니다.
 
 ReVanced Patcher도 APK 안의 임의 파일 읽기·쓰기를 지원합니다. 이 저장소의 기존 번들은 이 기능과 밀리 2.4용 코드를 조합해 특정 `.jet` 안의 DEX를 수정합니다. ReVanced CLI 6.0.0의 `list-patches --packages --versions`로 배포 번들 0.2.7을 조회했을 때 TLS와 EPUB touch 양쪽의 호환 버전은 `kr.co.millie.eink` 2.4.0.0 하나였습니다. 2.14.3 컨테이너를 읽고 쓰는 기능은 이 번들에서 확인되지 않았습니다. [ReVanced Patcher 기능 문서](https://github.com/ReVanced/revanced-patcher)
 
@@ -2152,7 +2161,7 @@ NHN의 공개 콘솔 절차는 개발자가 원본 APK/AAB를 업로드해 보�
 
 ### Morphe로 호출 명령을 교체한 결과
 
-로컬 시험 번들 `work/revanced/appcompat-locale-kitkat-experiment.1.mpp`은 위 AppCompat 메서드 안에서 플랫폼을 부르는 `invoke-virtual`을 찾아 자체 Kotlin 확장 함수를 부르는 `invoke-static`으로 교체합니다. 확장 함수는 API 19에서 언어·국가·변형을 조합하고 API 21 이상에서 플랫폼 메서드를 사용합니다. [패치와 재현 절차](morphe/README.md) · [호환 함수](morphe/LanguageTags.kt)
+당시 로컬 시험 번들은 위 AppCompat 메서드 안에서 플랫폼을 부르는 `invoke-virtual`을 찾아 자체 Kotlin 확장 함수를 부르는 `invoke-static`으로 교체했습니다. 확장 함수는 API 19에서 언어·국가·변형을 조합하고 API 21 이상에서 플랫폼 메서드를 사용했습니다.
 
 | 입력과 실행 조건 | 결과 |
 |---|---|
@@ -2160,11 +2169,11 @@ NHN의 공개 콘솔 절차는 개발자가 원본 APK/AAB를 업로드해 보�
 | 같은 앱, Morphe 패치 적용 후 | 호출 1개를 교체했습니다. 기본 출력(DEX 3개)을 그대로 서명해 설치하면 이 대조 앱은 보조 DEX의 AndroidX 클래스를 찾지 못했습니다. Android SDK D8으로 DEX를 하나로 합쳐 서명한 APK를 설치하자 같은 기기에서 화면과 로그에 모두 `ko-KR`이 표시됐습니다. |
 | 밀리 공식 2.14.3.0 원본, 같은 번들과 명령 | Morphe가 80개 클래스를 읽은 뒤 호출자가 없어 교체 0건으로 종료했습니다. CLI 종료 코드는 1이었고 결과 APK가 생성되지 않았습니다. |
 
-대조 앱 패치 전후의 최종 DEX도 SDK의 `dexdump`로 확인했습니다. 원래 호출에 쓰인 레지스터를 유지한 채 AppCompat의 명령이 자체 확장 함수로 연결됐고, 플랫폼 호출은 확장 함수의 API 21 이상 분기에 남았습니다. [대조 앱 빌드 소스](morphe/control/README.md)
+대조 앱 패치 전후의 최종 DEX도 SDK의 `dexdump`로 확인했습니다. 원래 호출에 쓰인 레지스터를 유지한 채 AppCompat의 명령이 자체 확장 함수로 연결됐고, 플랫폼 호출은 확장 함수의 API 21 이상 분기에 남았습니다.
 
 ### Dexposed로 같은 대조 앱의 언어 호출을 교체한 시험
 
-순정 Android 4.4.2(API 19, ARMv7, Dalvik VM 1.6.0)에서 [대조 앱](morphe/control/README.md)의 같은 액티비티와 AppCompat 1.7.1 클래스로 두 APK를 실행했습니다. 두 번 모두 입력은 `Locale.KOREA`였습니다.
+순정 Android 4.4.2(API 19, ARMv7, Dalvik VM 1.6.0)에서 대조 앱의 같은 액티비티와 AppCompat 1.7.1 클래스로 두 APK를 실행했습니다. 두 번 모두 입력은 `Locale.KOREA`였습니다.
 
 | 대조 앱 | 실행 결과 |
 |---|---|
@@ -2175,7 +2184,7 @@ NHN의 공개 콘솔 절차는 개발자가 원본 APK/AAB를 업로드해 보�
 
 ### 밀리의 실제 클래스에 Dexposed를 적용한 시험
 
-순정 API 19 ARMv7 에뮬레이터에 SQLCipher 시험본 기반 APK 하나를 설치했습니다. 진단 런처에서 AndroidX 내부 클래스의 정의 로더가 컨텍스트 로더의 부모인지 확인하고 `getDeclaredMethod("toLanguageTag", Locale.class)`로 얻은 메서드를 `DexposedBridge.hookMethod`에 전달했습니다. 언어 태그 변환은 [기존 KitKat 대체 구현](morphe/LanguageTags.kt)의 규칙을 사용합니다. [후킹 코드](wrapper/membership/LocaleHook.java)
+순정 API 19 ARMv7 에뮬레이터에 SQLCipher 시험본 기반 APK 하나를 설치했습니다. 진단 런처에서 AndroidX 내부 클래스의 정의 로더가 컨텍스트 로더의 부모인지 확인하고 `getDeclaredMethod("toLanguageTag", Locale.class)`로 얻은 메서드를 `DexposedBridge.hookMethod`에 전달했습니다. 언어 태그 변환은 기존 KitKat 대체 구현의 규칙을 사용했습니다. [후킹 코드](wrapper/membership/LocaleHook.java)
 
 | 실행 조건 | 관찰 결과 |
 |---|---|
@@ -2188,15 +2197,15 @@ NHN의 공개 콘솔 절차는 개발자가 원본 APK/AAB를 업로드해 보�
 
 로그인 양식까지 진행한 실행은 없었습니다. 알림의 `setLargeIcon` 오류도 별도 경로에 남아 있습니다. 앱 호출을 확인한 하위 메서드 시험 APK의 SHA-256은 `ecd04d19b1aee353b888fb8818272c5eb0f84bff0faa2623f70efad5dc3b15a3`, 상위 메서드 단독 시험 APK는 `6b4ab8cc85e67b8e8cb670a6a4bbdf8d83dbcd97bcaa7d4a4a5d20e4e46d1047`입니다. PID 2073에서 실행한 최종 APK의 SHA-256은 `89ca48e624b435ff350be4c1fa711d02dbdd271fbe1902622525af70cf9a1064`입니다. 로컬 서명 키에 따라 재빌드한 APK의 해시는 달라집니다. 이번 결과는 순정 API 19에서 실행된 경로를 확인한 것입니다. 빌드 시 R8이 API 분기를 제거했는지는 확인하지 못했습니다.
 
-재현에는 위에서 해시를 확인한 SQLCipher 시험 APK, Morphe JAR, Dexposed 0.1.1 AAR을 사용합니다. 첫 번째 명령은 진단 런처에서 직접 호출을 검사합니다. 두 번째는 원래 런처를 유지하고 앱 프로세스 초기화 중에 후킹을 등록합니다. 세 번째는 상위 메서드에서 로케일 목록을 만들고 API 19의 `Resources.getDrawable(int)`를 사용합니다. 두 시작 경로 시험본은 앱의 `android:vmSafeMode`를 켭니다. 세 모드 모두 API 19 서명 검사를 통과했습니다. SQLCipher 시험본과 ZIP 항목을 대조한 결과, 서명 파일을 제외하고 내용이 바뀐 기존 항목은 매니페스트 하나였습니다. 추가 항목은 `classes2.dex`와 `lib/armeabi-v7a/libdexposed.so` 두 개였습니다. 각 APK의 첫 실행을 비교할 때는 이전 설치가 없는 시험 에뮬레이터를 사용합니다.
+재현에는 위에서 해시를 확인한 SQLCipher 시험 APK, 앞서 준비한 `revanced_tools` 디렉터리, Dexposed 0.1.1 AAR을 사용합니다. 첫 번째 명령은 진단 런처에서 직접 호출을 검사합니다. 두 번째는 원래 런처를 유지하고 앱 프로세스 초기화 중에 후킹을 등록합니다. 세 번째는 상위 메서드에서 로케일 목록을 만들고 API 19의 `Resources.getDrawable(int)`를 사용합니다. 두 시작 경로 시험본은 앱의 `android:vmSafeMode`를 켭니다. 세 모드 모두 API 19 서명 검사를 통과했습니다. SQLCipher 시험본과 ZIP 항목을 대조한 결과, 서명 파일을 제외하고 내용이 바뀐 기존 항목은 매니페스트 하나였습니다. 추가 항목은 `classes2.dex`와 `lib/armeabi-v7a/libdexposed.so` 두 개였습니다. 각 APK의 첫 실행을 비교할 때는 이전 설치가 없는 시험 에뮬레이터를 사용합니다.
 
 ```sh
 wrapper=revanced/experimental/kitkat2143/wrapper
-bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$morphe_jar" \
+bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$revanced_tools" \
     "$work/probe" "$work/probe.apk" --dexposed "$dexposed_aar"
-bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$morphe_jar" \
+bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$revanced_tools" \
     "$work/startup" "$work/startup.apk" --dexposed-startup "$dexposed_aar"
-bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$morphe_jar" \
+bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$revanced_tools" \
     "$work/upper" "$work/upper.apk" --dexposed-upper "$dexposed_aar"
 ```
 
@@ -2217,7 +2226,7 @@ adb -s "$serial" logcat -v threadtime MillieLocaleHook:I MillieDexMember:I Activ
 [UI 호환 코드](wrapper/membership/UiCompatProvider.java) · [AndroidX 입력 선택](wrapper/ui_adapters.py) · [Core 1.13.0 AAR](https://dl.google.com/dl/android/maven2/androidx/core/core/1.13.0/core-1.13.0.aar) · [Lifecycle 2.8.1 AAR](https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel-savedstate/2.8.1/lifecycle-viewmodel-savedstate-2.8.1.aar)
 
 ```sh
-bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$morphe_jar" \
+bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$revanced_tools" \
     "$work/ui" "$work/ui.apk" --dexposed-ui "$dexposed_aar" "$core_aar" "$savedstate_aar"
 adb -s "$serial" install "$work/ui.apk"
 adb -s "$serial" shell monkey -p kr.co.millie.eink -c android.intent.category.LAUNCHER -v 1
@@ -2319,7 +2328,7 @@ python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py "$work/star
 재현 시 `input_apk`에는 [자체 시험 키로 빌드한 API 19 입력](#자체-시험-키로-2143-진단-apk-빌드)이나 기존 시험 입력(`91ff79db…`)을 지정합니다. 추적 집계에는 기존 API 24 초기화·제출 파일을 각각 사용할 수 있습니다.
 
 ```sh
-bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$morphe_jar" \
+bash "$wrapper/build.sh" "$input_apk" "$android_jar" "$build_tools" "$revanced_tools" \
     work/build-key-contract work/kitkat2143-key-contract.apk --dexposed-key-contract \
     "$dexposed_aar" "$core_aar" "$savedstate_aar"
 python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py --key-consumers "$trace"
@@ -2403,7 +2412,7 @@ API 24 빌더의 기본값에는 무작위 암호화 요구와 미지정 attesta
 python3 revanced/experimental/kitkat2143/keystore/summarize_trace.py --key-policy "$trace" |
     awk -F '\t' '$3 ~ /KeyGenParameterSpec\$Builder\./ && $4 ~ /KeyStoreAgent\$Companion\.init/'
 bash revanced/experimental/kitkat2143/wrapper/build.sh "$original2143" "$android_jar" \
-    "$build_tools" "$morphe_jar" "$fresh_work_dir" "$reference_apk" --policy-reference
+    "$build_tools" "$revanced_tools" "$fresh_work_dir" "$reference_apk" --policy-reference
 ```
 
 API 24 진단판은 빈 시험 AVD에 설치하고 진단 런처를 한 번 실행합니다. `MilliePolicyRef` 태그에는 키 정책만 출력합니다. 로그인 이후 관찰은 별도로 공식 서명 원본에서 진행합니다.
@@ -2452,12 +2461,12 @@ API 19의 합성 로그인 제출은 0건입니다. 거절 응답, 성공한 로
 **재현.** API 19 입력은 검증된 2.14.3 KitKat SQLCipher 기준 APK, API 24 입력은 공식 서명 원본입니다. API 24 진단판은 별도 빈 AVD를 사용합니다. `KeyFailureActivity`는 셸의 `DUMP` 권한을 요구하며 고정된 합성 입력만 사용하는 진단 경로입니다. 실제 계정이나 도서 데이터는 사용하지 않습니다.
 
 ```sh
-wrapper/build.sh "$kitkat_baseline" "$android_jar" "$build_tools" "$morphe" "$work19" "$out19" \
+wrapper/build.sh "$kitkat_baseline" "$android_jar" "$build_tools" "$revanced_tools" "$work19" "$out19" \
     --dexposed-key-request "$dexposed_aar" "$core_aar" "$savedstate_aar"
 adb -s "$api19" install -t "$out19"
 adb -s "$api19" shell am start -n kr.co.millie.eink/.SplashActivity
 adb -s "$api19" shell am start -n kr.co.millie.eink/me.hegelty.kitkatwrapper.KeyFailureActivity
-wrapper/build.sh "$official" "$android_jar" "$build_tools" "$morphe" "$work24" "$out24" --agent-reference
+wrapper/build.sh "$official" "$android_jar" "$build_tools" "$revanced_tools" "$work24" "$out24" --agent-reference
 python3 keystore/summarize_trace.py --session --agent-calls "$trace"
 ```
 
@@ -2599,12 +2608,12 @@ adb -s "$serial" logcat -v threadtime -s MillieIdCandidate:I
 
 2.9 배포 파일의 내부 버전은 2.8.0.0입니다. 빌더는 공식 입력 파일의 해시로 둘을 구분합니다. 2.8·2.9에는 이전 대조와 동일한 API 19 SQLCipher를 사용했습니다. 2.6·2.7은 원본 SQLCipher를 사용했습니다. 이 프로필은 내장 AndroidX Core 1.8.0과 AppCompat 1.4.1의 클래스에 등록하며 별도의 AndroidX 어댑터 DEX를 넣지 않습니다.
 
-```sh
+```bash
 for version in 2.6.0.0 2.7.0.0 2.8.0.0 2.9.0.0; do
     sql=()
     case "$version" in 2.8.0.0|2.9.0.0) sql+=("$sqlcipher_so");; esac
     bash "$wrapper/build.sh" "$originals/millie-app-$version.apk" \
-        "$android_jar" "$build_tools" "$morphe_jar" "work/build-$version" \
+        "$android_jar" "$build_tools" "$revanced_tools" "work/build-$version" \
         "work/kitkat-legacy-$version.apk" --dexposed-legacy "$dexposed_aar" "${sql[@]}"
 done
 ```
@@ -2623,14 +2632,14 @@ done
 
 2.12·2.13의 최종 예외에는 Hilt 재시도 중의 `SAVED_STATE_REGISTRY_OWNER_KEY` 누락이 표시됐습니다. 각 버전에 대해 팩토리가 던진 예외를 기록하는 별도 진단 실행에서 위 첫 실패를 구분했습니다. 2.10의 별도 대조에서는 시험 DB를 `OPEN_READONLY`로 다시 열어 같은 Room 감시기에 전달했습니다. 읽기 전용 분기가 반환됐고 임시 테이블은 0개였습니다. 세 버전의 원래 런처 시험에서 로그인 화면 도달은 0/3, 합성 자격 증명 제출은 0회입니다.
 
-빌드에는 앞 절의 SDK·Morphe·Dexposed 및 두 AndroidX AAR을 사용합니다. 2.12·2.13에만 [API 19용 SQLCipher 재빌드](native/README.md)의 ARMv7 라이브러리를 마지막 인수로 전달합니다. 다음 명령의 입력은 버전별 공식 원본이며 빌더가 원본 해시와 출력 APK의 API 19 서명을 검사합니다.
+빌드에는 앞 절의 SDK와 `revanced_tools` 디렉터리, Dexposed 및 두 AndroidX AAR을 사용합니다. 2.12·2.13에만 [API 19용 SQLCipher 재빌드](native/README.md)의 ARMv7 라이브러리를 마지막 인수로 전달합니다. 다음 명령의 입력은 버전별 공식 원본이며 빌더가 원본 해시와 출력 APK의 API 19 서명을 검사합니다.
 
 ```bash
 for version in 2.10.0.0 2.12.0.0 2.13.0.0; do
     native=()
     if [[ "$version" != 2.10.0.0 ]]; then native+=("$sqlcipher_so"); fi
     bash "$wrapper/build.sh" "$originals/millie-app-$version.apk" \
-        "$android_jar" "$build_tools" "$morphe_jar" "$work/$version" "$work/$version.apk" \
+        "$android_jar" "$build_tools" "$revanced_tools" "$work/$version" "$work/$version.apk" \
         --dexposed-room "$dexposed_aar" "$core_aar" "$savedstate_aar" "${native[@]}"
 done
 ```
@@ -2678,7 +2687,7 @@ Google Maven AppCompat 1.7.1 AAR의 `classes.jar`를 D8의 `--min-api 19`로 빌
 | 공개 AppCompat 동봉 (SHA-256 `aa082aa941d92ef8913630057b17f075cd92e334c818981df61d2a521f72db67`) | PID 1542에서 보조 DEX 1개 추출 및 DexOpt 성공, SQLCipher 적재 후 같은 AppCompat 호출 오류 |
 | Morphe로 수정한 공개 AppCompat 동봉 (SHA-256 `63b46f4470f6130e71c35aa433e20466e25b4262681127112b08f9ef8fa36e57`) | 새 에뮬레이터의 PID 1260에서 보조 DEX 1개를 추출하고 DexOpt 및 MultiDex 초기화를 완료했습니다. SQLCipher 적재 후 시작 32.24초 만에 같은 `Api21Impl.toLanguageTag` 3902행에서 종료됐습니다. |
 
-세 번째 APK에는 공개 AAR에 [Morphe 번들](morphe/README.md)을 적용한 DEX를 넣었습니다. `dexdump`에서 `Api21Impl.toLanguageTag(Locale)`의 첫 명령이 `LanguageTags.toCompatLanguageTag(Locale)` 정적 호출로 교체됐음을 확인했습니다. 원래 클래스 410개와 호환 함수 클래스 하나를 포함한 이 보조 DEX의 SHA-256은 `124480e19331ef52ad29824a2f201930ccd6bcc527c7b8490e912e00898342af`입니다. 오류 스택에는 이 호환 함수가 나타나지 않았습니다.
+세 번째 APK에는 공개 AAR에 당시 Morphe 번들을 적용한 DEX를 넣었습니다. `dexdump`에서 `Api21Impl.toLanguageTag(Locale)`의 첫 명령이 `LanguageTags.toCompatLanguageTag(Locale)` 정적 호출로 교체됐음을 확인했습니다. 원래 클래스 410개와 호환 함수 클래스 하나를 포함한 이 보조 DEX의 SHA-256은 `124480e19331ef52ad29824a2f201930ccd6bcc527c7b8490e912e00898342af`입니다. 오류 스택에는 이 호환 함수가 나타나지 않았습니다.
 
 세 APK를 각각 새로 설치했습니다. `SplashActivity`는 이 앱이 `MAIN/LAUNCHER`로 선언한 유일한 액티비티입니다. `LoginActivity`에는 사용자용 인텐트 필터가 없습니다. 세 시험 모두 로그인 양식이 표시되기 전에 종료됐습니다.
 

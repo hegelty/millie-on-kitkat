@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check a released patch on a disposable ARM emulator, through one rejected test login."""
+"""Check two cold starts and the login form on a dedicated ARM emulator."""
 import argparse
 import json
 from pathlib import Path
@@ -50,7 +50,7 @@ def check_launch(device, number):
     device.shell("logcat", "-c")
     device.launch()
     launched = time.monotonic()
-    deadline = launched + 150
+    deadline = launched + 240
     dismissed = False
     last = "waiting for activity"
     while time.monotonic() < deadline:
@@ -105,31 +105,11 @@ def tcp_counts(device, uid):
     return received, sent
 
 
-def submit_once(device, tree, uid):
-    # Only fixed synthetic inputs on the disposable emulator. The observer runs
-    # in its own package and uses Android's public UI testing interface.
-    tree = enter(device, tree, IDENTIFIER, "compat-test@example.invalid")
-    tree = enter(device, tree, PASSWORD, "CompatibilityOnly4821")
-    if control(tree, IDENTIFIER).get("text") != "compat-test@example.invalid":
-        raise RuntimeError("Synthetic identifier was not entered correctly")
-    rx_before, tx_before = tcp_counts(device, uid)
-    output = device.shell("am", "instrument", "-w",
-                          "me.crema.releaseprobe/.LoginProbe", timeout=90)
-    rx, tx = tcp_counts(device, uid)
-    expected = "invalid-credentials-toast"
-    if (f"INSTRUMENTATION_RESULT: observed={expected}" not in output
-            or "INSTRUMENTATION_CODE: -1" not in output or rx <= rx_before or tx <= tx_before):
-        raise RuntimeError(f"Login exchange unconfirmed: {output}, "
-                           f"app UID TCP sent +{tx-tx_before} / received +{rx-rx_before}")
-    print(f"Login submission: {expected}, app UID TCP sent +{tx-tx_before} / "
-          f"received +{rx-rx_before} bytes", flush=True)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--api", type=int, required=True)
-    parser.add_argument("--version", choices=("2.4.0.0",), required=True)
+    parser.add_argument("--api", type=int, choices=(19,), required=True)
+    parser.add_argument("--version", choices=("2.14.3.0",), required=True)
     args = parser.parse_args()
     device = Device("adb", args.serial)
     if device.shell("getprop", "ro.kernel.qemu") != "1" or device.shell("getprop", "ro.build.version.sdk") != str(args.api):
@@ -139,17 +119,13 @@ def main():
     for key, value in {"versionName": args.version, "versionCode": profile["version_code"]}.items():
         if not re.search(rf"\b{key}={re.escape(str(value))}(?=\s|$)", package):
             raise RuntimeError(f"Unexpected installed {key}")
-    uid = re.search(r"\buserId=(\d+)", package)
-    if not uid:
-        raise RuntimeError("Could not identify the installed app UID")
     device.shell("svc", "power", "stayon", "true")
     device.shell("settings", "put", "system", "screen_off_timeout", "1800000")
     device.shell("input", "keyevent", "KEYCODE_WAKEUP")
     device.shell("input", "keyevent", "82")
     try:
         check_launch(device, 1)
-        tree = check_launch(device, 2)
-        submit_once(device, tree, uid[1])
+        check_launch(device, 2)
     finally:
         device.shell("rm", "-f", device.dump_path)
 

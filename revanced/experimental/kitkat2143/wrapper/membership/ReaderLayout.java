@@ -128,10 +128,15 @@ final class ReaderLayout {
     private static final View.OnLayoutChangeListener SHELF_ROWS =
             (view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
                 ViewGroup list = (ViewGroup) view;
-                for (int i = 0; i < list.getChildCount(); i++) {
+                int rows = list.getChildCount();
+                if (rows == 0) return;
+                int titleId = id(list, "tv_title");
+                int countId = id(list, "tv_count");
+                if (titleId == 0 || countId == 0) return;
+                for (int i = 0; i < rows; i++) {
                     View row = list.getChildAt(i);
-                    View title = find(row, "tv_title");
-                    View count = find(row, "tv_count");
+                    View title = row.findViewById(titleId);
+                    View count = row.findViewById(countId);
                     if (title instanceof TextView && count instanceof TextView) {
                         passiveLabel((TextView) title);
                         passiveLabel((TextView) count);
@@ -193,8 +198,12 @@ final class ReaderLayout {
         }
     }
 
+    private static int id(View parent, String name) {
+        return parent.getResources().getIdentifier(name, "id", parent.getContext().getPackageName());
+    }
+
     private static View find(View parent, String name) {
-        int id = parent.getResources().getIdentifier(name, "id", parent.getContext().getPackageName());
+        int id = id(parent, name);
         return id == 0 ? null : parent.findViewById(id);
     }
 
@@ -202,9 +211,9 @@ final class ReaderLayout {
     // the tap away from its parent. Leave real buttons and input fields alone.
     private static void passiveLabel(TextView label) {
         if (label.hasOnClickListeners() || label instanceof android.widget.EditText) return;
-        label.setClickable(false);
-        label.setLongClickable(false);
-        label.setFocusable(false);
+        if (label.isClickable()) label.setClickable(false);
+        if (label.isLongClickable()) label.setLongClickable(false);
+        if (label.isFocusable()) label.setFocusable(false);
     }
 
     private static void caption(TextView label, int size) {
@@ -318,6 +327,7 @@ final class ReaderLayout {
                         ((ImageView) child).setScaleType(ImageView.ScaleType.FIT_CENTER);
                     } else if (child instanceof TextView) {
                         TextView label = (TextView) child;
+                        passiveLabel(label);
                         share(label);
                         label.setPadding(gap, 0, 0, 0);
                         label.setGravity(Gravity.CENTER_VERTICAL);

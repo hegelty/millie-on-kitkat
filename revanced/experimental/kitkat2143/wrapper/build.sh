@@ -1,10 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 usage() {
-  echo "usage: build.sh INPUT_APK ANDROID_JAR BUILD_TOOLS MORPHE_JAR WORK_DIR OUTPUT_APK [LAUNCH_ACTIVITY_JAVA | MODE DEXPOSED_AAR [CORE_AAR SAVEDSTATE_AAR [SQLCIPHER_SO]]]" >&2
+  echo "usage: build.sh INPUT_APK ANDROID_JAR BUILD_TOOLS PATCH_TOOLS_DIR WORK_DIR OUTPUT_APK [LAUNCH_ACTIVITY_JAVA | MODE DEXPOSED_AAR [CORE_AAR SAVEDSTATE_AAR [SQLCIPHER_SO]]]" >&2
   echo "--policy-reference and --agent-reference take the official 2.14.3 APK and no AAR (API 24)." >&2
   echo "modes: --dexposed, --dexposed-startup, --dexposed-upper, --dexposed-ui, --dexposed-viewer, --dexposed-room, --dexposed-legacy, --dexposed-key-contract, --dexposed-key-request" >&2
-  echo "--dexposed-viewer requires the 2.14.3 API 19 preview, UI AARs and MILLIE_CONSCRYPT_AAR. Its output is unsigned." >&2
+  echo "--dexposed-viewer requires the 2.14.3 API 19 preview, UI AARs, ANDROID_NDK_HOME (r25c) and MILLIE_CONSCRYPT_AAR. Its output is unsigned." >&2
   echo "--dexposed-legacy takes DEXPOSED_AAR for 2.6/2.7, plus SQLCIPHER_SO for 2.8/2.9." >&2
   echo "UI and Room modes require Core 1.13.0 and lifecycle-viewmodel-savedstate 2.8.1 AARs." >&2
   echo "Room mode: supply the verified API 19 SQLCIPHER_SO for 2.10, 2.12 or 2.13. For the 2.10 baseline omit it." >&2
@@ -28,7 +28,8 @@ src=$(cd "$(dirname "$0")" && pwd)
 apk=$(realpath "$1")
 platform=$(realpath "$2")
 tools=$(realpath "$3")
-morphe=$(realpath "$4")
+arsc=$(python3 "$src/../require_tool.py" arsc "$4/ARSCLib-1.4.0.jar")
+cli=$(python3 "$src/../require_tool.py" cli "$4/revanced-cli-6.0.0-all.jar")
 mkdir -p "$5"
 work=$(realpath "$5")
 dest=$(realpath -m "$6")
@@ -78,9 +79,8 @@ else
     exit 2
   }
 fi
-echo "21f8c7a3f92a809d1d0f1927e6cd132eb3c0b5cc044341f55a3892ae90254628  $morphe" | sha256sum -c -
 mkdir -p "$work"/{host,android,dex}
-javac --release 11 -cp "$morphe" -d "$work/host" "$src/MoveLauncher.java"
+javac --release 11 -cp "$arsc" -d "$work/host" "$src/MoveLauncher.java"
 unzip -p "$apk" AndroidManifest.xml > "$work/original.xml"
 if [ "$#" -ge 8 ]; then
   aar=$(realpath "$8")
@@ -98,28 +98,30 @@ if [ "$#" -ge 8 ]; then
     providers="$hook/viewer"
     python3 "$src/prepare_viewer.py" "$providers"
     unzip -p "$apk" res/1b.xml > "$hook/login.xml"
-    javac --release 11 -cp "$morphe:$platform" -d "$work/host" "$src/LoginLayout.java"
-    java -cp "$morphe:$work/host" LoginLayout "$hook/login.xml" "$hook/login19.xml"
+    javac --release 11 -cp "$arsc:$platform" -d "$work/host" "$src/LoginLayout.java"
+    java -cp "$arsc:$work/host" LoginLayout "$hook/login.xml" "$hook/login19.xml"
   else
     sources+=("$src/membership/LocaleHook.java")
   fi
   if [ "$7" != --dexposed ]; then
-    javac --release 11 -cp "$morphe" -d "$work/host" "$src/AddLocaleProvider.java"
-    java -cp "$morphe:$work/host" AddLocaleProvider "$work/original.xml" "$work/wrapper.xml" "$7"
+    javac --release 11 -cp "$arsc" -d "$work/host" "$src/AddLocaleProvider.java"
+    java -cp "$arsc:$work/host" AddLocaleProvider "$work/original.xml" "$work/wrapper.xml" "$7"
     sources+=("$providers/LocaleProvider.java")
     if [[ $7 == --dexposed-upper || $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then
       sources+=("$src/membership/UpperLocaleProvider.java")
     fi
   else
-    java -cp "$morphe:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml" me.hegelty.kitkatwrapper.DexposedLaunchActivity
+    java -cp "$arsc:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml" me.hegelty.kitkatwrapper.DexposedLaunchActivity
     sources+=("$src/membership/LaunchActivity.java" "$src/membership/DexposedLaunchActivity.java")
   fi
   if [[ $7 == --dexposed-legacy || $use_ui_adapters == true ]]; then sources+=("$src/membership/LegacyAppCompatProvider.java"); fi
-  if [[ $use_ui_adapters == true ]]; then sources+=("$providers/UiCompatProvider.java" "$src/membership/ReaderLayout.java" "$src/membership/KitKatNetworkWatcher.java"); fi
+  if [[ $use_ui_adapters == true ]]; then sources+=("$providers/UiCompatProvider.java" "$src/membership/KitKatAdapters.java" "$src/membership/ReaderLayout.java" "$src/membership/KitKatNetworkWatcher.java"); fi
   if [[ $7 == --dexposed-key-contract ]]; then sources+=("$src/membership/KeyContractProvider.java" "$src/platformprobe/"*.java); fi
-  if [[ $7 == --dexposed-viewer ]]; then sources+=("$src/membership/ViewerCompatProvider.java" "$src/membership/KitKatWidgets.java" "$src/membership/ReaderKeyCompat.java"); fi
+  if [[ $7 == --dexposed-viewer ]]; then sources+=("$src/membership/ViewerCompatProvider.java" "$src/membership/KitKatWidgets.java" "$src/membership/KitKatCalls.java" "$src/membership/ReaderKeyCompat.java"); fi
   if [[ $use_viewer == true ]]; then
     sources+=("$src/membership/KitKatDecorContent.java" "$src/membership/EpubLoadingView.java"
+              "$src/membership/EpubCleanup.java" "$src/membership/ShelfLoadingImage.java"
+              "$src/membership/EpubPagePreview.java" "$src/membership/FrameOpacity.java"
               "$src/membership/EpubLayoutBatch.java" "$src/membership/EpubMapper.java"
               "$src/../../../runtime/ApkResourceInstaller.java" "$src/../../../runtime/EpubTouchCompat.java"
               "$src/membership/KitKatTransport.java"
@@ -153,11 +155,22 @@ if [ "$#" -ge 8 ]; then
     python3 "$src/ui_adapters.py" "$hook/core.jar" "$hook/savedstate.jar" "$hook/adapters.jar" "$7"
     if [[ $7 == --dexposed-viewer ]]; then sources+=("$hook/Core19.java"); fi
   fi
-  javac --release 8 -cp "$platform:$hook/bridge.jar" -d "$hook/classes" "${sources[@]}"
+  wrapper_cp="$platform:$hook/bridge.jar"
+  file_api=()
+  if [[ $7 == --dexposed-viewer ]]; then
+    javac --release 8 -d "$hook/file-api" "$src/compileonly/fileclient/"*/*.java
+    wrapper_cp="$wrapper_cp:$hook/file-api"
+    sources+=("$src/membership/FileReadWindow.java")
+    file_api=(--classpath "$hook/file-api")
+  fi
+  javac --release 8 -cp "$wrapper_cp" -d "$hook/classes" "${sources[@]}"
   jar cf "$hook/wrapper.jar" -C "$hook/classes" .
-  "$tools/d8" --min-api 19 --lib "$platform" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar" "${conscrypt_inputs[@]}"
+  "$tools/d8" --min-api 19 --lib "$platform" "${file_api[@]}" --output "$work/dex" "$hook/wrapper.jar" "$hook/bridge.jar" "${conscrypt_inputs[@]}"
   additions=("--native" "$hook/libdexposed.so")
-  if [[ $7 == --dexposed-viewer ]]; then additions+=("--login-layout" "$hook/login19.xml"); fi
+  if [[ $7 == --dexposed-viewer ]]; then
+    bash "$src/build_frame_opacity.sh" "$hook/libframeopacity.so"
+    additions+=("--login-layout" "$hook/login19.xml" "--native" "$hook/libframeopacity.so")
+  fi
   if [[ ${#conscrypt_inputs[@]} -gt 0 ]]; then additions+=("--native" "$hook/libconscrypt_jni.so"); fi
   if [[ $use_ui_adapters == true ]]; then
     if [[ $use_viewer == true ]]; then
@@ -173,9 +186,10 @@ if [ "$#" -ge 8 ]; then
           unzip -p "$apk" assets/epubViewer/dist/eink_epubjs.js > "$hook/eink_epubjs.js"
           javac --release 8 -cp "$hook/classes" -d "$work/host" "$src/PrecompileViewer.java"
           java -cp "$work/host:$hook/classes" me.hegelty.kitkatwrapper.PrecompileViewer \
-            "$hook/eink_epubjs.js" "$hook/app_eink.js"
-          node -e 'require("acorn").parse(require("fs").readFileSync(process.argv[1], "utf8"), {ecmaVersion: 5})' "$hook/app_eink.js"
-          additions+=("--epub-marker" "$hook/eink_epubjs.js")
+            "$hook/eink_epubjs.js" "$hook/app_eink.js" "$hook/app_eink_inline.js"
+          node -e 'for (const path of process.argv.slice(1)) require("acorn").parse(require("fs").readFileSync(path, "utf8"), {ecmaVersion: 5})' \
+            "$hook/app_eink.js" "$hook/app_eink_inline.js"
+          additions+=("--epub-marker" "$hook/eink_epubjs.js" "--epub-inline" "$hook/app_eink_inline.js" --kitkat-search)
         fi
         additions+=("--epub-js" "$hook/app_eink.js")
       fi
@@ -199,15 +213,15 @@ if [ "$#" -ge 8 ]; then
     fi
     "${compiler[@]}" --min-api 19 --lib "$platform" --classpath "$hook/core.jar" --classpath "$hook/savedstate.jar" --output "$hook/adapters" "$hook/adapters.jar"
     if [[ $7 == --dexposed-viewer && -f "${platform%/*}/data/api-versions.xml" ]]; then
-      javac --release 11 -cp "$morphe" -d "$work/host" "$src/../audit/Api19Audit.java"
-      java -cp "$work/host:$morphe" Api19Audit --require-19 "${platform%/*}/data/api-versions.xml" \
+      javac --release 11 -cp "$cli" -d "$work/host" "$src/../audit/Api19Audit.java"
+      java -cp "$work/host:$cli" Api19Audit --require-19 "${platform%/*}/data/api-versions.xml" \
         "$hook/adapters/classes.dex"
     fi
     cp "$hook/adapters/classes.dex" "$hook/kitkat-androidx.dex"
     additions+=("--asset" "$hook/kitkat-androidx.dex")
   fi
 else
-  java -cp "$morphe:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml"
+  java -cp "$arsc:$work/host" MoveLauncher "$work/original.xml" "$work/wrapper.xml"
   activity=${7:-$src/LaunchActivity.java}
   if [[ $activity == --policy-reference ]]; then activity="$src/platformprobe/reference/LaunchActivity.java"; fi
   if [[ $activity == --agent-reference ]]; then

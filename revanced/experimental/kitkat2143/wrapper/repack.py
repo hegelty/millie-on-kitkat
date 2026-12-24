@@ -11,13 +11,19 @@ sqlcipher = None
 resources = {}
 viewer_script = None
 viewer_marker = None
+viewer_inline = None
+kitkat_search = False
 native_entries = []
 asset_entries = []
 plain = []
 index = 0
 while index < len(args):
     flag = args[index]
-    if flag in ("--native", "--asset", "--sqlcipher", "--epub-drawables", "--epub-js", "--epub-marker", "--login-layout"):
+    if flag == "--kitkat-search":
+        kitkat_search = True
+        index += 1
+    elif flag in ("--native", "--asset", "--sqlcipher", "--epub-drawables", "--epub-js",
+                  "--epub-marker", "--epub-inline", "--login-layout"):
         path = Path(args[index + 1])
         if flag == "--native":
             native_entries.append((path.name, path))
@@ -27,6 +33,8 @@ while index < len(args):
             viewer_script = path.read_bytes()
         elif flag == "--epub-marker":
             viewer_marker = path.read_bytes()
+        elif flag == "--epub-inline":
+            viewer_inline = path
         elif flag == "--login-layout":
             resources["res/1b.xml"] = path.read_bytes()
         elif flag == "--epub-drawables":
@@ -46,8 +54,10 @@ while index < len(args):
         index += 1
 
 source, dest, manifest, dex, *positional = map(Path, plain)
-if viewer_marker is not None and (not viewer_marker or not viewer_script):
-    raise ValueError("EPUB marker requires the precompiled viewer")
+if viewer_marker is not None or viewer_inline is not None:
+    if not viewer_marker or not viewer_script or not viewer_inline or not viewer_inline.stat().st_size:
+        raise ValueError("EPUB marker requires both viewer scripts")
+    asset_entries.append(("epubViewer/dist/app_eink_inline.js", viewer_inline))
 if positional:
     native_entries.append(("libdexposed.so", positional[0]))
 if len(positional) >= 2:
@@ -72,6 +82,11 @@ with ZipFile(source) as src, ZipFile(dest, "w") as out:
     for name in resources:
         if hashlib.sha256(src.read(name)).hexdigest() != expected[name]:
             raise ValueError(f"Unexpected layout or drawable resource: {name}")
+    if kitkat_search:
+        from search_compat import ASSET_PATH, patch_search_asset
+        if src.namelist().count(ASSET_PATH) != 1:
+            raise ValueError("Expected exactly one legacy search bundle")
+        resources[ASSET_PATH] = patch_search_asset(src.read(ASSET_PATH))
     for entry in src.infolist():
         if signature.fullmatch(entry.filename):
             continue

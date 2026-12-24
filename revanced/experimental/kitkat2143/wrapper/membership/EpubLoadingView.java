@@ -20,7 +20,6 @@ import java.util.regex.Pattern;
 final class EpubLoadingView extends View implements Runnable {
     private static final Pattern COUNT = Pattern.compile("kitkat-epub-layout-([0-9]{1,6})-([1-9][0-9]{0,5})");
     private final Activity activity;
-    private final Runnable afterLayout = EpubMapper.afterLayout();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path book = new Path();
     private final float dp;
@@ -30,6 +29,7 @@ final class EpubLoadingView extends View implements Runnable {
     private int percent = -1;
     private boolean compact, ready;
     private String previous;
+    private EpubPagePreview buffers;
 
     static void attach(Activity activity) {
         View root = activity.getWindow().getDecorView();
@@ -72,11 +72,17 @@ final class EpubLoadingView extends View implements Runnable {
 
     @Override protected void onDetachedFromWindow() {
         removeCallbacks(this);
+        if (buffers != null) buffers.stop();
+        buffers = null;
         super.onDetachedFromWindow();
     }
 
     private void dismiss() {
         if (getParent() instanceof FrameLayout) ((FrameLayout) getParent()).removeView(this);
+    }
+
+    private void reserveFrames(WebView web) {
+        if (buffers == null) buffers = EpubPagePreview.reserve(activity, web);
     }
 
     @Override public void run() {
@@ -103,9 +109,12 @@ final class EpubLoadingView extends View implements Runnable {
             previous = state;
             if ("kitkat-epub-load-ready".equals(state)) {
                 ready = true;
-                afterLayout.run();
+                reserveFrames(web);
+                if (buffers != null) buffers.ready(activity, web);
+                buffers = null;
                 showStatus("페이지 배치 완료", true, null, -1);
             } else if ("kitkat-epub-finishing".equals(state)) {
+                reserveFrames(web);
                 showStatus("페이지 배치 마무리 중", true, null, -1);
             } else if ("kitkat-epub-layout".equals(state)) {
                 showStatus("페이지 배치 중", true, null, -1);
@@ -119,6 +128,9 @@ final class EpubLoadingView extends View implements Runnable {
                 Matcher match = COUNT.matcher(state);
                 if (match.matches()) {
                     int done = Integer.parseInt(match.group(1)), total = Integer.parseInt(match.group(2));
+                    // Reserve blanks near the end of pagination, before the
+                    // final layout can block publication of the next title.
+                    if (done < total && done * 5 >= total * 4) reserveFrames(web);
                     if (done < total) showStatus("페이지 배치 중", true, done + "/" + total + "장", done * 100 / total);
                 }
             }

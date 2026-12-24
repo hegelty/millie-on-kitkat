@@ -17,20 +17,17 @@ import android.widget.Button;
 import android.widget.EditText;
 import com.taobao.android.dexposed.DexposedBridge;
 import com.taobao.android.dexposed.XC_MethodReplacement;
-import dalvik.system.DexFile;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
 public class UiCompatProvider extends UpperLocaleProvider {
+    final KitKatAdapters adapters = new KitKatAdapters();
+
     @Override protected boolean registerHooks(Context context, ClassLoader loader) {
         boolean installed = super.registerHooks(context, loader);
         installed |= LegacyAppCompatProvider.installInsets(this, loader);
-        installed |= installIfPresent("SavedStateHandle", () -> loadAdapters(context, loader,
+        installed |= installIfPresent("SavedStateHandle", () -> adapters.load(context, loader,
                 "androidx.lifecycle.SavedStateHandle", "androidx.lifecycle.SavedStateHandle$Companion",
                 "androidx.lifecycle.SavedStateHandle$SavingStateLiveData",
                 "androidx.lifecycle.SavedStateHandle$$ExternalSyntheticLambda0"));
@@ -63,7 +60,11 @@ public class UiCompatProvider extends UpperLocaleProvider {
                 });
             }
         }
-        return super.onCreate();
+        try {
+            return super.onCreate();
+        } finally {
+            adapters.close();
+        }
     }
 
     private static void enableLoginInput(EditText field) {
@@ -181,11 +182,11 @@ public class UiCompatProvider extends UpperLocaleProvider {
         Log.i("MillieUiCompat", "Search WebView third-party cookie call skipped on API 19");
     }
 
-    private static void installNotification(Context context, ClassLoader loader)
+    private void installNotification(Context context, ClassLoader loader)
             throws ReflectiveOperationException {
         Class<?> builder = Class.forName("androidx.core.app.NotificationCompat$Builder", false, loader);
         String name = "androidx.core.app.KitKatNotificationBuilder";
-        Class<?> adapter = loadAdapters(context, builder.getClassLoader(), name);
+        Class<?> adapter = adapters.load(context, builder.getClassLoader(), name);
         if (adapter.getClassLoader() != builder.getClassLoader()) throw new ClassNotFoundException(name);
         Constructor<?> constructor = adapter.getDeclaredConstructor(builder);
         constructor.setAccessible(true);
@@ -225,45 +226,5 @@ public class UiCompatProvider extends UpperLocaleProvider {
         }
         if (!found) throw new NoSuchMethodException("NestedScrollingChildHelper");
         Log.i("MillieUiCompat", "Nested scrolling disabled on API 19");
-    }
-
-    // These pinned classes use the existing AndroidX runtime packages. Load
-    // the original API guards before the affected classes are initialized.
-    protected static Class<?> loadAdapters(Context context, ClassLoader loader, String... names)
-            throws ReflectiveOperationException {
-        try {
-            return loadDex(context, loader, names);
-        } catch (IOException e) {
-            throw new ReflectiveOperationException("Could not load KitKat AndroidX adapters", e);
-        }
-    }
-
-    private static Class<?> loadDex(Context context, ClassLoader loader, String[] names)
-            throws IOException, ClassNotFoundException {
-        File dir = context.getDir("kitkat-androidx", Context.MODE_PRIVATE);
-        File input = File.createTempFile("builder", ".dex", dir);
-        File optimized = new File(input.getPath() + ".odex");
-        try {
-            try (InputStream in = context.getAssets().open("kitkat-androidx.dex");
-                    FileOutputStream out = new FileOutputStream(input)) {
-                byte[] bytes = new byte[8192];
-                int count;
-                while ((count = in.read(bytes)) != -1) out.write(bytes, 0, count);
-            }
-            DexFile dex = DexFile.loadDex(input.getPath(), optimized.getPath(), 0);
-            try {
-                Class<?> type = null;
-                for (String name : names) {
-                    type = dex.loadClass(name, loader);
-                    if (type == null) throw new ClassNotFoundException(name);
-                }
-                return type;
-            } finally {
-                dex.close();
-            }
-        } finally {
-            input.delete();
-            optimized.delete();
-        }
     }
 }

@@ -14,11 +14,9 @@
 !/docs/.nojekyll
 !/docs/index.html
 !/docs/patches.json
-!/docs/patches-bundle.json
 !/docs/dev/
 /docs/dev/*
 !/docs/dev/patches.json
-!/docs/dev/patches-bundle.json
 !/docs/v5/
 /revanced/*
 !/revanced/.gitignore
@@ -32,8 +30,6 @@
 !/revanced/experimental/
 !/revanced/compatibility*
 !/revanced/build.py
-!/revanced/build_morphe.py
-!/revanced/morphe/
 !/revanced/generate_site.py
 !/revanced/make_delta.py
 !/revanced/verify_apk.py
@@ -52,18 +48,14 @@
 !/revanced/dist/millie-eink-patches-0.2.6.rvp
 !/revanced/dist/millie-eink-patches-0.2.7.rvp
 !/revanced/dist/millie-eink-patches-0.3.0.rvp
-!/revanced/dist/millie-eink-patches-0.3.0.mpp
-!/revanced/dist/millie-eink-patches-0.3.2.mpp
-!/revanced/dist/millie-eink-patches-0.3.3.mpp
-!/revanced/dist/millie-eink-patches-0.3.4.mpp
-!/revanced/dist/millie-eink-patches-0.3.5.mpp
 !/revanced/dist/millie-eink-patches-0.3.5.rvp
-!/revanced/dist/millie-eink-patches-0.3.6.mpp
 !/revanced/dist/millie-eink-patches-0.3.6.rvp
-!/revanced/dist/millie-eink-patches-0.3.7.mpp
 !/revanced/dist/millie-eink-patches-0.3.7.rvp
-!/revanced/dist/millie-eink-patches-0.3.8.mpp
 !/revanced/dist/millie-eink-patches-0.3.8.rvp
+!/revanced/dist/millie-eink-patches-0.3.9.rvp
+!/revanced/dist/millie-eink-patches-0.3.10.rvp
+!/revanced/dist/millie-eink-patches-0.3.11.rvp
+!/revanced/dist/millie-eink-patches-0.3.12.rvp
 !/revanced/dist/SHA256SUMS
 
 # APKs, signing credentials and local build output are never distributed.

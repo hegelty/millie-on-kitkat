@@ -1,8 +1,12 @@
 # 수정 원리와 적용 범위
 
-## 대상과 목적
+## 현재 지원 범위
 
-번들 0.3.0의 2.4.0.0 정식 지원은 밀리 e-ink `2.4.0.0` (`kr.co.millie.eink`)을 Android 4.4 / ARMv7 환경에서 사용하기 위한 호환 패치입니다. 아래 2.1 비교 내용은 [0.2.6까지의 기록](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.2.6)입니다.
+0.3.12는 [밀리 e-ink 2.14.3.0 전용 ReVanced 번들](../revanced/experimental/kitkat2143/bundles/README.md)입니다. [설치 안내](../README.md#설치-방법)와 [검증 결과](../revanced/VERIFICATION.md)를 참고하세요.
+
+## 이전 번들의 대상과 목적
+
+프리릴리즈 0.3.0의 2.4.0.0 지원은 밀리 e-ink `2.4.0.0` (`kr.co.millie.eink`)을 Android 4.4 / ARMv7 환경에서 사용하기 위한 호환 패치입니다. 아래 2.1 비교 내용은 [0.2.6까지의 기록](https://github.com/hegelty/millie-on-kitkat/releases/tag/v0.2.6)입니다.
 
 구형 Android의 TLS 구현과 앱 초기화·재서명 과정에서 발생하는 실행 문제를 보완합니다.
 
@@ -64,7 +68,7 @@ EPUB touch는 KitKat TLS에 의존합니다. ReVanced가 호환성 패치를 먼
 
 ## ReVanced 적용 방식
 
-[MilliePatch.kt](../revanced/src/main/kotlin/me/crema/patches/MilliePatch.kt)는 원시 리소스 패치로 동작합니다. 입력 파일의 SHA-256을 확인한 뒤 DEX 차이 파일을 적용하고 암호화 자산을 갱신합니다. 차이 파일에도 원본과 결과의 길이·SHA-256이 들어 있어, 다른 입력이나 손상된 결과를 거부합니다.
+[정식 0.3.8의 MilliePatch.kt](https://github.com/hegelty/millie-on-kitkat/blob/v0.3.8/revanced/src/main/kotlin/me/crema/patches/MilliePatch.kt)는 원시 리소스 패치로 동작합니다. 입력 파일의 SHA-256을 확인한 뒤 DEX 차이 파일을 적용하고 암호화 자산을 갱신합니다. 차이 파일에도 원본과 결과의 길이·SHA-256이 들어 있어, 다른 입력이나 손상된 결과를 거부합니다.
 
 ReVanced가 패키징 중 DEX를 다시 기록할 수 있으므로, 변경한 DEX를 원시 리소스 출력으로 기록해 리소스 반영 단계에서 의도한 내용을 복원합니다. 수정하지 않은 파일은 원본에서 유지합니다. 다른 바이트코드 패치와 함께 적용하면 그 변경이 보존되지 않을 수 있으므로 **이 번들의 KitKat TLS와 EPUB touch만 함께 적용해야 합니다.**
 

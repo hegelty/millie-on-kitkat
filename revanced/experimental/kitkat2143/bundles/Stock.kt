@@ -32,6 +32,7 @@ internal fun update(read: (String) -> ByteArray?): Map<String, ByteArray> {
     for (path in listOf(
         "classes2.dex", "assets/kitkat-androidx.dex", "lib/armeabi-v7a/libdexposed.so",
         "lib/armeabi-v7a/libconscrypt_jni.so", "lib/armeabi-v7a/libsqlcipher.so",
+        "lib/armeabi-v7a/libframeopacity.so",
         "res/3K.xml", "res/VS.xml", "res/yA.xml",
         "res/-k.xml", "res/j7.xml", "res/AY.xml", "res/eH.xml",
     )) {

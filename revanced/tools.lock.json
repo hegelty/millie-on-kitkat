@@ -3,10 +3,6 @@
     "url": "https://github.com/ReVanced/revanced-cli/releases/download/v6.0.0/revanced-cli-6.0.0-all.jar",
     "sha256": "c25549bc17d59d2eb94fa5f86e60e9b77a02772ca88f7050f8f1276f923a9958"
   },
-  "morphe-desktop-2.6.3-all.jar": {
-    "url": "https://github.com/MorpheApp/morphe-desktop/releases/download/v2.6.3/morphe-desktop-2.6.3-all.jar",
-    "sha256": "21f8c7a3f92a809d1d0f1927e6cd132eb3c0b5cc044341f55a3892ae90254628"
-  },
   "kotlin-compiler-2.3.10.jar": {
     "url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-compiler/2.3.10/kotlin-compiler-2.3.10.jar",
     "sha256": "205abc86c6b0a40bc1a318bb24a062c7eb9a99abb023ee276bf925e3732511c8"
@@ -26,5 +22,9 @@
   "conscrypt-android-2.5.2.aar": {
     "url": "https://repo.maven.apache.org/maven2/org/conscrypt/conscrypt-android/2.5.2/conscrypt-android-2.5.2.aar",
     "sha256": "42d18979caf53f5ef68548c76d4c98b41adb910a32ad9448133f9c5b20bd65a3"
+  },
+  "ARSCLib-1.4.0.jar": {
+    "url": "https://repo.maven.apache.org/maven2/io/github/reandroid/ARSCLib/1.4.0/ARSCLib-1.4.0.jar",
+    "sha256": "0cc95b160ba4c731a5cadb455f32b79f4e64b4160bc5ec3e5183ea3676b385ce"
   }
 }
