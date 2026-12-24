@@ -10,7 +10,7 @@ Android 4.4 기반 전자책 단말기에서 밀리 e-ink 앱을 사용할 수 �
 
 ## 설치 방법
 
-이 브랜치의 개발판은 **밀리 e-ink 2.14.3.0 공식 원본**만 지원합니다. 대상 기기는 Android 4.4.2 / ARMv7 전자책 단말기입니다. 로그인 입력, 서재, 검색, EPUB 열람에 필요한 호환 패치를 한 번에 적용합니다.
+정식판과 개발판 모두 **밀리 e-ink 2.14.3.0 공식 원본**만 지원합니다. 대상 기기는 Android 4.4.2 / ARMv7 전자책 단말기입니다. 로그인 입력, 서재, 검색, EPUB 열람에 필요한 호환 패치를 한 번에 적용합니다.
 
 > [!IMPORTANT]
 > Android 4.4.2에서는 [키 보호에 제한](revanced/experimental/kitkat2143/bundles/README.md)이 있어 시험용 계정을 권장합니다. 패치는 기본적으로 꺼져 있습니다.
@@ -20,12 +20,14 @@ Android 4.4 기반 전자책 단말기에서 밀리 e-ink 앱을 사용할 수 �
 Android 8 이상 휴대폰에 [ReVanced Manager 2.6.0](https://github.com/ReVanced/revanced-manager/releases/tag/v2.6.0)을 설치하고 정당한 권한으로 받은 공식 원본 APK를 저장합니다. 설치된 앱을 추출한 파일이나 이전 패치 결과를 다시 패치하지 마세요.
 
 1. **패치 번들 → 연필 아이콘 → 패치 추가 → URL 입력 → 다음**을 누릅니다.
-2. 개발판 주소 `https://millie.hegelty.me/dev/patches.json`을 붙여 넣고 **추가**를 누릅니다. 이미 등록했다면 새로고침하고 **Millie e-ink patches** 버전을 확인합니다.
+2. 정식판 주소 `https://millie.hegelty.me/patches.json`을 붙여 넣고 **추가**를 누릅니다. 이미 등록했다면 새로고침하고 **Millie e-ink patches** 버전을 확인합니다.
 3. **앱 → 기기 저장소에서 선택**에서 밀리 e-ink **2.14.3.0** 원본을 엽니다.
 4. **패치 선택**에서 **Millie KitKat reader experiment**를 켜고 저장합니다. 선택한 패치가 한 개일 때 **패치**를 누릅니다.
 5. 완료되면 화면 왼쪽 아래의 **저장** 버튼으로 서명된 APK를 저장합니다.
 
-[정식 소스](https://millie.hegelty.me/patches.json)는 최신 정식 릴리즈를 따릅니다. 두 소스를 동시에 등록하면 같은 이름의 패치가 나타날 수 있으므로 사용할 소스 하나만 등록하세요. 번들을 업데이트한 뒤에는 원본 APK를 다시 패치하고 결과를 설치해야 합니다.
+개발 중인 변경을 먼저 시험하려면 [개발판 주소](https://millie.hegelty.me/dev/patches.json)를 사용하세요. 두 소스를 동시에 등록하면 같은 이름의 패치가 나타날 수 있으므로 사용할 소스 하나만 등록하세요. 번들을 업데이트한 뒤에는 원본 APK를 다시 패치하고 결과를 설치해야 합니다.
+
+Morphe 패치 소스는 지원이 종료됐습니다. 기존 사용자는 ReVanced Manager에서 위 정식판 주소를 등록하세요.
 
 **Android 4.4.2에는 v1 서명이 필요합니다.** 덮어 설치하려면 이전과 같은 서명 키를 사용해야 합니다. 휴대폰을 바꾸거나 Manager를 삭제하기 전에 서명 키를 백업하세요.
 
