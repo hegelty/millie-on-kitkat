@@ -18,7 +18,7 @@ REPO = ROOT.parent
 WORK = REPO / "work/revanced"
 TOOLS = WORK / "tools"
 CLI = TOOLS / "revanced-cli-6.0.0-all.jar"
-VERSION = "0.3.12"
+VERSION = "0.3.13"
 # Ignore stale or unrelated JARs in the shared tool cache.
 COMPILER = os.pathsep.join(map(str, (
     TOOLS / "kotlin-compiler-2.3.10.jar", TOOLS / "kotlin-script-runtime-2.3.10.jar",
@@ -26,7 +26,7 @@ COMPILER = os.pathsep.join(map(str, (
 )))
 READER_DATA = ROOT / "payloads/2.14.3.0/reader.zip"
 READER = ROOT / "experimental/kitkat2143/bundles"
-READER_DIGEST = "64fcf71a33b7e09f2c9ea7b2a77fa096a91f6033c85fbbc1fd261dad08e74975"
+READER_DIGEST = "7f7e24434558a3c391b6757ac10a69788f40e6c7cdd422cc237927dfe5e5e0e8"
 
 
 def reader_entries(bundle):

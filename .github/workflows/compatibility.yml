@@ -49,6 +49,10 @@ jobs:
         run: |
           python3 -m unittest discover -s revanced/ci
           python3 -m unittest discover -s revanced/experimental/kitkat2143/bundles
+          cd revanced/experimental/kitkat2143/wrapper
+          node epub-preview.test.cjs
+          node epub-turn.test.cjs
+          python3 -m unittest test_epub_page_preview
       - name: Apply the selected reader and verify the signed APK
         env:
           STABLE_TAG: ${{ needs.release.outputs.tag }}

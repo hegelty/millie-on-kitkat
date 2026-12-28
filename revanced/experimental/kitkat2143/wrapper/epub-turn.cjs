@@ -6,6 +6,17 @@ module.exports = function accelerateTurns(viewer, doc, active) {
   // locate the first and last visible characters. Reject a whole run only
   // when every live fragment is outside the edge being tested. A text
   // node can cross several columns and a bidi run need not be monotone.
+  // Plain text and punctuation can be laid out right-to-left. The
+  // paragraph direction can come from outside an inline span.
+  function leftToRight(parent) {
+    while (parent && parent.nodeType === 1) {
+      const style = doc.defaultView.getComputedStyle(parent);
+      if (style.direction !== "ltr") return false;
+      if (style.display !== "inline") return true;
+      parent = parent.parentNode;
+    }
+    return false;
+  }
   function textEdge(key, reverse) {
     const original = locations[key];
     if (typeof original !== "function") return;
@@ -19,7 +30,7 @@ module.exports = function accelerateTurns(viewer, doc, active) {
         const range = doc.createRange();
         const limit = node.length, width = window.innerWidth;
         let at = reverse ? limit : 0;
-        let count = 1;
+        let count = 1, checkedDirection = false;
         while (at !== (reverse ? 0 : limit)) {
           const start = reverse ? Math.max(0, at - count) : at;
           const end = reverse ? at : Math.min(limit, at + count);
@@ -29,6 +40,15 @@ module.exports = function accelerateTurns(viewer, doc, active) {
             const box = range.getBoundingClientRect();
             if ((box.width || box.height) && (reverse ? box.left < width : box.left >= 0)) return range;
           } else {
+            // KitKat may place every fragment of a range outside even
+            // when an individual character is visible, including Thai
+            // clusters and RTL runs. Group only simple LTR text, after
+            // giving the common first-character hit a chance to return.
+            if (!checkedDirection) {
+              if (/[^\t\n\r\x20-\x7e\u00a0\u2010-\u2027\u3000-\u3029\u3030-\u303f\u3131-\u318e\u4e00-\u9fff\uac00-\ud7a3]/.test(node.data)) break;
+              if (!leftToRight(node.parentNode)) break;
+              checkedDirection = true;
+            }
             const rects = range.getClientRects();
             let outside = rects.length > 0;
             for (let j = 0; outside && j < rects.length; j++) {

@@ -617,7 +617,7 @@ test("a second turn sees the committed scroll offset before delivery of the scro
 
 test("bound long text scans by live fragments and preserve exact UTF-16 offsets", () => {
   const vm = require("node:vm");
-  const win = {innerWidth: 536};
+  const win = {innerWidth: 536, getComputedStyle: () => ({display: "block", direction: "ltr"})};
   let active = true, reads = 0, fallback = 0, missing = false;
   const doc = {
     defaultView: win,
@@ -638,7 +638,8 @@ test("bound long text scans by live fragments and preserve exact UTF-16 offsets"
     left: i < 2016 ? -80 : i < 2080 ? 12 : 570, width: 8, height: 15,
     right: i < 2016 ? -72 : i < 2080 ? 20 : 578
   }));
-  const node = {nodeType: 3, length: boxes.length, ownerDocument: doc};
+  const node = {nodeType: 3, length: boxes.length, ownerDocument: doc,
+    parentNode: {nodeType: 1}, data: "가".repeat(boxes.length)};
   const miss = () => { fallback++; return null; };
   const locations = {_getRangeInViewport: miss, _getRangeInViewportFromEnd: miss};
   const viewer = {locations, layout: {isPageMode: true}, epubWindow: win};
@@ -663,4 +664,128 @@ test("bound long text scans by live fragments and preserve exact UTF-16 offsets"
   active = false;
   assert.equal(last(), null);
   assert.equal(fallback, 3);
+});
+
+function edgeFragments(data, edge, reverse, parent = {nodeType: 1, display: "block", direction: "ltr"}) {
+  const win = {innerWidth: 512, getComputedStyle: element => element};
+  let groups = 0, scans = 0, singles = 0, fallbacks = 0;
+  const doc = {
+    defaultView: win,
+    createRange() {
+      const out = {left: reverse ? 530 : -10, right: reverse ? 540 : -1, width: 9, height: 18};
+      const hit = {left: 8, right: 13, width: 5, height: 18};
+      return {
+        setStart(node, index) { this.start = index; },
+        setEnd(node, index) { this.end = index; },
+        getBoundingClientRect() {
+          ++singles;
+          // A farther character also in view would hide a skipped first hit.
+          return this.start === edge || this.start === (reverse ? 0 : data.length - 1) ? hit : out;
+        },
+        getClientRects() {
+          groups++;
+          // A mixed-direction group can seem entirely outside on KitKat.
+          const far = reverse ? 0 : data.length - 1;
+          return this.start <= far && far < this.end ? [hit] : [out];
+        }
+      };
+    }
+  };
+  const node = {
+    nodeType: 3, length: data.length, ownerDocument: doc, parentNode: parent,
+    get data() { scans++; return data; }
+  };
+  const fallback = function(n, marker) {
+    assert.equal(this, locations);
+    assert.equal(n, node);
+    assert.equal(marker, "original");
+    fallbacks++;
+    const r = doc.createRange();
+    for (let i = 0; i < n.length; i++) {
+      const k = reverse ? n.length - i - 1 : i;
+      r.setStart(n, k);
+      r.setEnd(n, k+1);
+      const box = r.getBoundingClientRect();
+      if ((box.width || box.height) && (reverse ? box.left < win.innerWidth : box.left >= 0)) return r;
+    }
+    return r;
+  };
+  const key = reverse ? "_getRangeInViewportFromEnd" : "_getRangeInViewport";
+  const locations = {[key]: fallback};
+  const install = require("node:vm").runInNewContext("(" + accelerateTurns.toString() + ")", {
+    window: win, kkBundled2143: true
+  });
+  install({locations, layout: {isPageMode: true}, epubWindow: win}, doc, () => true);
+  const range = locations[key](node, "original");
+  return {at: range.start, to: range.end, groups, scans, singles, fallbacks};
+}
+
+test("keep a visible UTF-16 unit in mixed-direction text even if a larger group disagrees", () => {
+  for (const token of ["\u05d1", "\u0623", "\u061c", "\u200e", "\u202e", "\u2069",
+    "\ud802\udc21", "\ud83a\udd00", "\ufb1d", "\ufe85"]) {
+    const data = "문서 ".repeat(16) + token + " A\u0301🙂".repeat(8);
+    for (const reverse of [true, false]) {
+      const edge = reverse ? data.length - 3 : 2;
+      const r = edgeFragments(data, edge, reverse);
+      assert.equal(r.at, edge);
+      assert.deepEqual(r, {at: edge, to: edge+1, groups: 0, scans: 1, singles: 4, fallbacks: 1});
+    }
+  }
+});
+
+test("avoid reading the entire text for a hit on the first probe, and recheck only once otherwise", () => {
+  for (const reverse of [true, false]) {
+    const text = "첫 번째 문장 A\u0301🙂 ".repeat(256);
+    for (const data of [text, "\u0628" + text]) {
+      const edge = reverse ? data.length-1 : 0;
+      assert.deepEqual(edgeFragments(data, edge, reverse),
+        {at: edge, to: edge+1, groups: 0, scans: 0, singles: 1, fallbacks: 0});
+    }
+    const plain = "첫 번째 문장 A... ".repeat(256);
+    const late = edgeFragments(plain, reverse ? 0 : plain.length - 1, reverse);
+    assert.equal(late.scans, 1);
+    assert.ok(late.groups >= 1 && late.groups < 100);
+  }
+});
+
+test("check the paragraph direction even if the text and its immediate span are LTR", () => {
+  const data = "문서 A (3).  ".repeat(12);
+  const rtl = {nodeType: 1, display: "block", direction: "rtl"};
+  const span = {nodeType: 1, display: "inline", direction: "ltr", parentNode: rtl};
+  for (const parent of [rtl, span, null, {nodeType: 1, get direction() { throw new Error("detached"); }}]) {
+    for (const reverse of [true, false]) {
+      const edge = reverse ? data.length - 2 : 1;
+      const result = edgeFragments(data, edge, reverse, parent);
+      assert.equal(result.at, edge);
+      assert.equal(result.fallbacks, 1);
+      assert.equal(result.groups, 0);
+    }
+  }
+});
+
+test("scan complex clusters in the original order even in an LTR paragraph", () => {
+  for (const text of ["เก้า 9 นี้ ก 3", "A\u0301", "앱 🤝", "한", "a\u200db", "한\u302a", "글\u302f"]) {
+    const data = text.repeat(32);
+    for (const reverse of [true, false]) {
+      const edge = reverse ? data.length - 3 : 2;
+      const r = edgeFragments(data, edge, reverse);
+      assert.equal(r.at, edge);
+      assert.equal(r.fallbacks, 1);
+      assert.equal(r.groups, 0);
+    }
+  }
+});
+
+test("look up styles only once per ancestor when a group could hide the answer", () => {
+  const data = "한자 漢字(1). 가나다 ".repeat(128);
+  let reads = 0;
+  const block = {nodeType: 1, display: "block", get direction() { ++reads; return "ltr"; }};
+  const span = {nodeType: 1, display: "inline", parentNode: block, get direction() { ++reads; return "ltr"; }};
+  assert.equal(edgeFragments(data, 0, false, span).at, 0);
+  assert.equal(reads, 0);
+  const r = edgeFragments(data, data.length - 1, false, span);
+  assert.equal(r.at, data.length - 1);
+  assert.ok(r.groups > 0 && r.groups < 60);
+  assert.equal(r.fallbacks, 0);
+  assert.equal(reads, 2);
 });

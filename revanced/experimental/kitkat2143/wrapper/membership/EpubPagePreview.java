@@ -21,6 +21,10 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
     private static final String PREVIOUS = "app.goToPrevPage()";
     private static final String PREVIEW = "window.app&&app.viewer&&app.viewer.kitkatPreview&&app.viewer.kitkatPreview.";
     private static final String FINISH = PREVIEW + "finish()";
+    private static final String OPENED = PREVIEW + "opened()";
+    // A missing expect() must not prevent the command after it from running.
+    private static final String EXPECT = PREVIEW + "expect&&app.viewer.kitkatPreview.expect(";
+    private static final int MAX_PROBES = 6;
     private static WeakReference<EpubPagePreview> active;
     private static boolean installed;
 
@@ -32,13 +36,23 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
     private boolean hasNext, hasPrevious, drawing, preparing;
     private boolean confirmNext, confirmPrevious;
     private boolean waitingForBoundaryRestore, expiredCapture;
+    // The frame on screen was itself accepted as a neighbour before the turn.
+    private boolean turned, lastForward;
+    private long repeatUntil;
     private volatile boolean stopped;
-    private int generation, pressed, pageNumber;
+    private int generation, pressed;
+    // The column all commands so far lead to, or 0 before the first answer.
+    // A rejected capture does not change it: the reader may still be moving.
+    private int pageNumber;
     private float downX, downY;
     private long resumeAfter;
     private boolean loaded;
     private Bitmap[] waitingFrames;
     private Object openingInput;
+    // The latest turn without a frame, until the reader's own offset confirms it.
+    private Object unconfirmed;
+    private boolean probing;
+    private int probes;
 
     private EpubPagePreview(WebView view) {
         web = view;
@@ -78,17 +92,18 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
                     else if (("javascript:" + PREVIOUS).equals(param.args[0])) delta = -1;
                     else return;
 
-                    // The app has confirmed a turn. Only the opening tap
-                    // has no frame to display and no pending preview offset
-                    // to restore. turn() clears the pending input.
-                    boolean opening = p.loaded && p.openingInput != null && p.page == null && p.valid(0);
-                    p.turn(delta);
-                    if (!opening) return;
+                    // The app has confirmed a turn. Without a frame to show
+                    // for it, the next capture depends on where it ends.
+                    if (!p.turn(delta)) return;
                     try {
-                        p.web.evaluateJavascript(delta > 0 ? NEXT : PREVIOUS, null);
+                        p.web.evaluateJavascript(EXPECT + delta + "," + p.pageNumber + ");"
+                                + (delta > 0 ? NEXT : PREVIOUS), null);
                     } catch (RuntimeException unavailable) {
-                        return; // Leave the original loadUrl call in place.
+                        // Leave the original loadUrl call in place. Without
+                        // expect() it stays unconfirmed and is not captured.
+                        return;
                     }
+                    p.probes = 0;
                     param.setResult(null);
                 }
             });
@@ -202,6 +217,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
             web.postDelayed(this::begin, wait);
             return;
         }
+        if (unconfirmed != null) { confirm(unconfirmed, 0, this::begin); return; }
         Bitmap[] frames = waitingFrames;
         waitingFrames = null;
         page = frames[0];
@@ -210,11 +226,59 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         refresh(1, 0);
     }
 
+    // A returned script or a repaint does not show that the column moved.
+    // Capturing too early would cover the new page with the old one and keep
+    // it as the reverse frame. Ask only once the usual interval has passed.
+    private void confirm(Object turn, int id, Runnable arrived) {
+        // The next opening command starts again from its own column.
+        if (unconfirmed != turn || !valid(id) || openingInput != null) return;
+        // When the turn never arrives, keep the buffers for the next
+        // confirmed one. Until then WebView paints every page itself.
+        if (probing || probes == MAX_PROBES) return;
+        probing = true;
+        probes++;
+        try {
+            web.evaluateJavascript(OPENED, value -> {
+                if (unconfirmed != turn || !valid(id) || openingInput != null) return;
+                int column;
+                try { column = Integer.parseInt(value); }
+                catch (NumberFormatException invalid) { stop(); return; }
+                if (column > 0) {
+                    unconfirmed = null;
+                    // finish() must report this column for the first neighbour.
+                    pageNumber = column;
+                    arrived.run();
+                    return;
+                }
+                web.postDelayed(() -> {
+                    if (unconfirmed != turn) return;
+                    probing = false;
+                    confirm(turn, id, arrived);
+                }, column < 0 ? -column : 60L << probes);
+            });
+        } catch (RuntimeException unavailable) {
+            stop();
+        }
+    }
+
     private void refresh(int delta, int id) {
         if (!valid(id)) return;
         try {
-            capture(page);
-            prepare(delta, id);
+            if (id == 0) capture(page);
+            else {
+                // The last turn shown from a kept frame left the preceding
+                // page in the other direction. Even after the DOM has moved,
+                // the compositor may still be drawing one of those two pages.
+                // Rotate only after checking both. Reuse the same three frames.
+                Bitmap sample = lastForward ? next : previous;
+                Bitmap prior = lastForward ? previous : next;
+                capture(sample);
+                if (sample.sameAs(page) || sample.sameAs(prior)) return;
+                if (lastForward) next = page;
+                else previous = page;
+                page = sample;
+            }
+            prepare(delta, id, false);
         } catch (OutOfMemoryError | RuntimeException unavailable) {
             stop();
         }
@@ -259,10 +323,13 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
 
     // The previous frame remains on screen while the WebView paints a
     // neighbouring column. Do not retain a shifted or cancelled drawing.
-    private void prepare(int delta, int id) {
+    private void prepare(int delta, int id, boolean afterTurn) {
         if (!valid(id) || preparing || pressed != 0) return;
         preparing = true;
         waitingForBoundaryRestore = expiredCapture = false;
+        turned = afterTurn;
+        // A capture that took longer than this is too expensive to repeat.
+        repeatUntil = afterTurn ? SystemClock.uptimeMillis() + 400 : 0;
         cover = page;
         web.postDelayed(() -> {
             if (!preparing || !valid(id)) return;
@@ -273,20 +340,45 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
             // a bounded chance to complete so the next real turn can refresh.
             expiredCapture = true;
             hasNext = hasPrevious = false;
-            pageNumber = 0;
             web.postDelayed(() -> { if (preparing && valid(id)) stop(); }, 50);
         }, id == 0 ? 3200 : 950);
-        shift(delta, id, true);
+        shift(delta, id, true, 70);
     }
 
-    private void shift(int delta, int id, boolean retry) {
+    // The compositor missed the shifted column, although the reader confirmed
+    // its position. Without another capture the next turn has no frame. Try
+    // once more with a longer wait. The current page stays on screen.
+    private void repeat(int delta) {
+        repeatUntil = 0;
+        waitingForBoundaryRestore = false;
+        // Retires the first attempt's timeout, which would end all previews.
+        int id = ++generation;
+        web.postDelayed(() -> {
+            if (!preparing || !valid(id)) return;
+            // Give up on this neighbour only, as if it had not been repeated.
+            preparing = false;
+            int restored = ++generation;
+            web.evaluateJavascript(FINISH, null);
+            unmaskWhenRestored(restored);
+        }, 700);
+        shift(delta, id, false, 135);
+    }
+
+    // The compositor can lag by a whole turn and still show the column before
+    // it. That differs from the current page, but is not the neighbour either.
+    private boolean stale(Bitmap target, int delta) {
+        if (target.sameAs(page)) return true;
+        return delta == 1 ? hasPrevious && target.sameAs(previous) : hasNext && target.sameAs(next);
+    }
+
+    private void shift(int delta, int id, boolean retry, int wait) {
         web.evaluateJavascript(PREVIEW + "begin(" + delta + ")", result -> {
             if (!valid(id)) return;
             // Allow one more frame request if the CFI scan is still busy.
             // Keep the original timeout and let input invalidate both calls.
             if (retry && "-1".equals(result)) {
                 web.postDelayed(() -> {
-                    if (preparing && valid(id)) shift(delta, id, false);
+                    if (preparing && valid(id)) shift(delta, id, false, wait);
                 }, 100);
                 return;
             }
@@ -314,13 +406,25 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
                     int number;
                     try { number = Integer.parseInt(value); }
                     catch (NumberFormatException invalid) { stop(); return; }
-                    if (expiredCapture || number < 1 || (pageNumber != 0 && number != pageNumber)
-                            || target.sameAs(page)) {
+                    boolean unknown = expiredCapture || number < 1
+                            || (pageNumber != 0 && number != pageNumber);
+                    if (unknown || stale(target, delta)) {
                         // A delayed font/layout pass can leave the previous
                         // compositor frame in both buffers. Never display it
-                        // as a turn. Rebuild only after a real navigation.
+                        // as a turn. After a turn from a kept frame only the
+                        // new capture is in doubt, so repeat that one once.
+                        // Otherwise rebuild only after a real navigation.
+                        if (!unknown && turned) {
+                            if (SystemClock.uptimeMillis() < repeatUntil) {
+                                repeat(delta);
+                                return;
+                            }
+                            // The frame for turning back is still correct.
+                            preparing = false;
+                            unmaskWhenRestored(id);
+                            return;
+                        }
                         preparing = hasNext = hasPrevious = false;
-                        pageNumber = 0;
                         // The cover still shows the current page. Drop it for
                         // the next WebView draw without forcing an identical
                         // full-page repaint just before the next input.
@@ -342,7 +446,7 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
                     }
                     unmaskWhenRestored(id);
                 });
-            }, confirm ? 135 : 70);
+            }, confirm ? 135 : wait);
         });
     }
 
@@ -398,14 +502,24 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         }
     }
 
-    private void turn(int delta) {
+    /** Returns whether expect() must accompany this command. */
+    private boolean turn(int delta) {
+        // Never ask about a command that was sent without expect(). The
+        // answer could still be about the turn before it.
+        probing = false;
+        probes = MAX_PROBES;
         if (page == null) {
+            // A busy renderer can hold back the first command until after the
+            // second tap. Each of their commands needs its own expect().
+            boolean announce = loaded && valid(0);
             openingInput = null;
+            // A turn during pagination is followed by the longer ready() wait.
+            unconfirmed = loaded ? new Object() : null;
             resumeAfter = SystemClock.uptimeMillis() + 320;
             begin();
-            return;
+            return announce;
         }
-        if (pressed != delta || !visible()) { stop(); return; }
+        if (pressed != delta || !visible()) { stop(); return false; }
         pressed = 0;
         int id = ++generation;
         if (delta == 1 ? hasNext && confirmNext : hasPrevious && confirmPrevious) {
@@ -418,10 +532,14 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
             // directly, without waiting for the idle compositor timeout.
             reveal();
             hasNext = hasPrevious = false;
-            pageNumber = 0;
-            web.postDelayed(() -> refresh(delta, id), 560);
-            return;
+            // An earlier predicted turn may not have moved yet. Count from
+            // its destination, not from the column the reader is still on.
+            if (pageNumber != 0) pageNumber += delta;
+            Object turn = unconfirmed = new Object();
+            web.postDelayed(() -> confirm(turn, id, () -> refresh(delta, id)), 560);
+            return true;
         }
+        lastForward = delta == 1;
         Bitmap old = page;
         page = cover;
         pageNumber += delta;
@@ -442,7 +560,8 @@ final class EpubPagePreview implements View.OnAttachStateChangeListener, View.On
         // crossed. Give illustrated pages more time to paint by starting
         // their next preview as soon as we would after the opening turn.
         boolean crossed = delta == 1 ? confirmPrevious : confirmNext;
-        web.postDelayed(() -> prepare(delta, id), crossed ? 320 : 475);
+        web.postDelayed(() -> prepare(delta, id, true), crossed ? 320 : 475);
+        return false;
     }
 
     void stop() {

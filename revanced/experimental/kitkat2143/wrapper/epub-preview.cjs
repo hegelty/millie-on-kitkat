@@ -10,22 +10,26 @@ module.exports = function installPreview(viewer, active, measuredRow) {
   const layout = viewer.layout;
   // Read live selection and computed style objects in the owning frame.
   // A call from WebView.evaluateJavascript need not have a frame context.
-  let selection, computed, Observer;
+  let selection, computed, Observer, clock = Date;
   try {
     if (win.innerWidth !== layout.width) return;
     selection = win.getSelection();
     computed = win.getComputedStyle(viewport);
     Observer = win.MutationObserver;
+    // The system time can be corrected while a book is open.
+    if (win.performance && typeof win.performance.now === "function") clock = win.performance;
   } catch (_) { return; }
   if (!selection || !computed || !Observer) return;
-  let restore, pending, relocating = false;
+  let restore, pending, prepared = false, relocating = false;
   function cancel() {
     if (restore) restore();
   }
   function finish() {
     const check = pending;
     cancel();
-    return check && check() || 0;
+    const page = check && check() || 0;
+    if (page) prepared = true;
+    return page;
   }
   function begin(delta) {
     cancel();
@@ -75,19 +79,22 @@ module.exports = function installPreview(viewer, active, measuredRow) {
         start === left && other.offsetLeft + other.offsetWidth === left;
     }
     if (across && !adjacent()) return 0;
+    // Content may block this pair of pages only. Return 0 so the next
+    // confirmed navigation can try again. Returning false stops previews
+    // for the rest of the book, including plain pages after a single link.
     const roots = across ? [contents, neighbour.DOM.contents] : [contents];
     for (const root of roots) {
       const nodes = root.querySelectorAll(
         'a[href],img,svg,video,audio,object,iframe,canvas,button,input,select,textarea,' +
         '[contenteditable],[onclick],[role],mark,.epub-ignore');
-      if (nodes.length > 128) return false;
+      if (nodes.length > 128) return 0;
       for (let i = 0; i < nodes.length; i++) {
         const node = nodes[i], rect = node.getBoundingClientRect();
         if (rect.right <= Math.min(0, delta * w) || rect.left >= Math.max(w, (1 + delta) * w)) continue;
         // A fully loaded image can be painted, but never predict a tap on it.
         if (!across || node.nodeName !== "IMG" || !node.complete || !node.naturalWidth ||
             node.hasAttribute("usemap") || node.hasAttribute("ismap") ||
-            node.hasAttribute("onclick") || node.hasAttribute("role")) return false;
+            node.hasAttribute("onclick") || node.hasAttribute("role")) return 0;
       }
     }
     const style = viewport.style, x = viewport.getBoundingClientRect().left;
@@ -124,8 +131,123 @@ module.exports = function installPreview(viewer, active, measuredRow) {
       return false;
     }
   }
-  viewer.kitkatPreview = {begin, finish, cancel, busy: () => !!restore};
-  viewer.on("relocate", () => { relocating = true; cancel(); });
+  // A turn without a kept frame is captured only after the reader's live
+  // offset has reached its destination. A returned command or a repaint does
+  // not prove that. This part neither scrolls nor paints.
+  let turn, arrival, rest;
+  function arrive(poll) {
+    if (!turn) return;
+    try {
+      if (!active()) { turn.at = undefined; return; }
+      const left = viewer.scrollLeft();
+      // A late poll can observe an old move. Only a move event should
+      // extend the wait for the commands queued behind it.
+      if (!poll && left !== turn.seen) {
+        turn.seen = left;
+        turn.since = clock.now();
+      }
+      if (turn.path && turn.path[0] === left) turn.path.shift();
+      if (turn.hold || (turn.path && turn.path.length) || left !== turn.to) turn.at = undefined;
+      else if (turn.at === undefined) settle();
+    } catch (_) { turn = null; }
+  }
+  // A CFI scan right after the move also holds up the frame that shows it.
+  // Only a timer that runs close to its due time shows a free renderer.
+  function settle() {
+    const t = turn, at = t.at = clock.now();
+    t.idle = false;
+    clearTimeout(rest);
+    rest = setTimeout(() => {
+      if (turn !== t || t.at !== at) return;
+      if (clock.now() - at < 140) t.idle = true;
+      else settle();
+    }, 95);
+  }
+  function watch() {
+    clearTimeout(arrival);
+    arrival = setTimeout(arrive, 0);
+  }
+  // Runs in the same script as the reader's command, just before it. Never
+  // throw here: that would lose the turn. page is the destination counted
+  // from the last confirmed column over every command since, or 0. Turns shown
+  // from a kept frame are not announced here, so only page can reveal that
+  // one of them has yet to move.
+  function expect(delta, page) {
+    const last = turn, available = prepared;
+    prepared = false;
+    turn = null;
+    try {
+      const w = layout.width, left = viewer.scrollLeft(), now = clock.now();
+      // A later turn can pass its final column before changing direction
+      // twice. Require earlier destinations in order. A missed event can
+      // postpone a capture but never blocks the reader's own commands.
+      // The count also runs past either end of the book, where nothing moves.
+      // over is that excess. The caller drops it when a turn is confirmed.
+      let over = last ? last.over : 0;
+      const planned = page ? (page - 1) * w - over : NaN;
+      const clamp = x => Math.min(Math.max(x, 0), (viewer.locations.totalPage - 1) * w);
+      let path = last && last.path;
+      if (path && path[0] === left) path.shift();
+      const behind = last && (left !== last.to || (path && path.length));
+      let to = left + delta * w, hold;
+      // Only discard a missing arrival after a pause in both the commands
+      // and the observed movement. Fast input can continue for much longer.
+      const restart = behind && now - last.since >= 4500;
+      if (restart) { path = null; over = 0; }
+      // A new count can also reveal a buffered turn made *after* the pause.
+      // Wait for that move even though an old command can now be discarded.
+      const counted = page && planned !== to;
+      const previous = behind && !restart;
+      if (previous || (counted && (!restart || (available && page !== last.page + delta)))) {
+        // Even when the last turn has arrived, a kept frame may since have
+        // been shown for a turn that has yet to move.
+        const prior = planned - delta * w;
+        // Bound memory when the renderer stops reporting intermediate moves.
+        // NaN cannot match a scroll offset. The reader still turns normally.
+        if (!page || (previous && last.to !== prior) || (path && path.length >= 32)) to = NaN;
+        else {
+          // A command past an end adds no column to pass on the way.
+          if (clamp(planned) !== prior) {
+            if (!path) path = [];
+            path.push(prior);
+          }
+          hold = planned === left;
+          to = planned;
+        }
+      }
+      // A buffered turn followed by its reverse may still be queued.
+      // At an end, counting past the book gives no evidence of arrival.
+      if (available && !(page >= 1 && page <= viewer.locations.totalPage)) {
+        to = NaN;
+        path = null;
+      }
+      const target = clamp(to);
+      over += to - target;
+      to = target;
+      if (!active() || to % w) return;
+      turn = {to, since: now, path, hold, over, page, seen: left};
+      watch();
+    } catch (_) { turn = null; }
+  }
+  // Positive: the column reached, settled long enough to be presented.
+  // Negative: reached, with this many milliseconds left. Zero: not reached.
+  // Always whole numbers. The caller ends the previews on anything else.
+  function opened() {
+    arrive(true);
+    if (!turn || turn.at === undefined) return 0;
+    if (!turn.idle && clock.now() - turn.at >= 190) settle();
+    const left = Math.ceil(190 - (clock.now() - turn.at));
+    if (left > 0) return -Math.min(190, left);
+    const page = turn.to / layout.width + 1;
+    turn = null;
+    return page;
+  }
+  viewer.kitkatPreview = {begin, finish, cancel, expect, opened, busy: () => !!restore};
+  viewer.on("relocate", () => {
+    relocating = true;
+    cancel();
+    if (turn) watch();
+  });
   viewer.on("relocated", () => { relocating = false; });
   for (const event of ["touchstart", "resize", "destroy"]) viewer.on(event, cancel);
 };
