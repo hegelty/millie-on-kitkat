@@ -134,7 +134,7 @@ test("an image may only cross a boundary after load and with native confirmation
       for (const change of [{nodeName: "A"}, {complete: false}, {naturalWidth: 0},
         ...["onclick", "role", "ismap", "usemap"].map(key => ({hasAttribute: name => name === key}))]) {
         f[key][0] = {...image, ...change};
-        assert.equal(f.preview.begin(delta), false);
+        assert.equal(f.preview.begin(delta), 0);
         f.restored();
       }
     }
@@ -262,6 +262,134 @@ test("a scroll keeps the real column in place until both CFIs have been measured
   restored();
 });
 
+// Page 4 of 10, with a live offset and one clock for timers and Date.
+function moving(t) {
+  let now = 10000;
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  t.mock.method(Date, "now", () => now);
+  const f = fixture();
+  f.left = 1500;
+  f.viewer.scrollLeft = () => f.left;
+  f.advance = ms => { while (ms-- > 0) { now++; t.mock.timers.tick(1); } };
+  f.block = ms => { now += ms; };
+  f.arrive = left => {
+    f.left = left;
+    f.events.relocate();
+    f.advance(191);
+    return f.preview.opened();
+  };
+  return f;
+}
+
+test("a turn is confirmed once at its live column, after it has settled", t => {
+  const f = moving(t);
+  const original = {...f.viewer.locations};
+  f.preview.expect(1, 5);
+  f.advance(300);
+  assert.equal(f.preview.opened(), 0); // The command returned without a move.
+  f.left = 2000;
+  f.events.relocate();
+  f.advance(1);
+  assert.equal(f.preview.opened(), -190);
+  f.advance(189);
+  assert.equal(f.preview.opened(), -1);
+  f.advance(1);
+  assert.equal(f.preview.opened(), 5);
+  assert.equal(f.preview.opened(), 0);
+  assert.deepEqual(f.viewer.locations, original);
+  f.restored();
+});
+
+test("the late move of an unannounced turn does not confirm the turn after it", t => {
+  const f = moving(t);
+  // The turn to page 5 was shown from a kept frame and has yet to move.
+  f.preview.expect(1, 6);
+  f.advance(300);
+  assert.equal(f.arrive(2000), 0);
+  assert.equal(f.arrive(2500), 6);
+  // Without the counted destination, page 5 passes for page 6.
+  f.left = 1500;
+  f.preview.expect(1, 0);
+  f.advance(300);
+  assert.equal(f.arrive(2000), 5);
+});
+
+test("a counted destination the reader already stands on does not confirm a reversal", t => {
+  const f = moving(t);
+  // The turn to page 5 was dropped or is late. This one is counted back to 4.
+  f.preview.expect(-1, 4);
+  f.advance(300);
+  assert.equal(f.preview.opened(), 0);
+  // Dropped: the reader ends on page 3, not on the counted page.
+  assert.equal(f.arrive(1000), 0);
+  // Late: it passes page 5 and returns. The next turn is confirmed again.
+  assert.equal(f.arrive(2000), 0);
+  assert.equal(f.arrive(1500), 0);
+  f.preview.expect(1, 5);
+  assert.equal(f.arrive(2000), 5);
+});
+
+test("overlapping turns from an unknown column stay unconfirmed for a bounded time", t => {
+  const f = moving(t);
+  f.preview.expect(1, 0);
+  f.advance(120);
+  f.preview.expect(1, 0);
+  assert.equal(f.arrive(2000), 0);
+  assert.equal(f.arrive(2500), 0);
+  f.advance(4500);
+  f.preview.expect(1, 0);
+  assert.equal(f.arrive(3000), 7);
+});
+
+test("a command the reader dropped does not end the previews for good", t => {
+  const f = moving(t);
+  f.preview.expect(1, 6); // The turn to page 5 was dropped, not late.
+  assert.equal(f.arrive(2000), 0);
+  f.advance(4500);
+  f.preview.expect(1, 7);
+  assert.equal(f.arrive(2500), 6);
+});
+
+test("a turn past either end stays on its column and does not affect the next one", t => {
+  const f = moving(t);
+  f.left = 4500;
+  f.preview.expect(1, 11);
+  f.advance(20);
+  f.preview.expect(-1, 10); // Counted from page 11, which does not exist.
+  assert.equal(f.arrive(4000), 9);
+  f.left = 0;
+  f.preview.expect(-1, 0);
+  f.advance(191);
+  assert.equal(f.preview.opened(), 1);
+  f.preview.expect(1, 2);
+  assert.equal(f.arrive(500), 2);
+});
+
+test("time in which the renderer was blocked after the move does not count as settled", t => {
+  const f = moving(t);
+  f.preview.expect(1, 5);
+  f.left = 2000;
+  f.advance(1);
+  f.block(400);
+  assert.equal(f.preview.opened(), -190);
+  f.advance(190);
+  assert.equal(f.preview.opened(), 5);
+});
+
+test("a changed layout or a failed read never confirms and never throws into the command", t => {
+  const f = moving(t);
+  f.preview.expect(1, 5);
+  f.left = 2000;
+  f.advance(191);
+  f.viewer.layout.width++;
+  assert.equal(f.preview.opened(), 0);
+  f.viewer.layout.width--;
+  f.viewer.scrollLeft = () => { throw new Error("detached"); };
+  assert.equal(f.preview.opened(), 0);
+  assert.doesNotThrow(() => f.preview.expect(1, 6));
+  assert.equal(f.preview.opened(), 0);
+});
+
 test("an invalidated row, a changed page or a failed geometry read rejects the result", () => {
   for (const change of [v => v.layout.width++, v => v.locations.currentPage++,
     v => { v.scrollLeft = () => 2000; }]) {
@@ -289,13 +417,214 @@ test("restrict previews to an unselected, noninteractive page in the same text c
     f => f.viewer.animations = {turnEffect: "slide"},
     f => f.viewer.locations.freezeCfi = true,
     f => f.item.DOM.html.offsetWidth = 1499,
-    f => f.item.DOM.html.offsetLeft = 1501,
-    f => f.nodes.push({getBoundingClientRect: () => ({left: 500, right: 600})}),
-    f => f.nodes.push({getBoundingClientRect: () => ({left: 400, right: 420})})
+    f => f.item.DOM.html.offsetLeft = 1501
   ]) {
     const f = fixture();
     change(f);
     assert.equal(f.preview.begin(1), false);
     f.restored();
   }
+});
+
+test("resume previewing after interactive content leaves the current and target pages", () => {
+  for (const delta of [1, -1]) {
+    for (const x of [40, 400, delta * 500]) {
+      const f = fixture();
+      let left = x;
+      for (const nodeName of ["A", "MARK", "BUTTON", "IMG"]) {
+        f.nodes[0] = {nodeName, complete: true, naturalWidth: 40, hasAttribute: () => false,
+          getBoundingClientRect: () => ({left, right: left + 40})};
+        assert.equal(f.preview.begin(delta), 0);
+        assert.equal(f.preview.finish(), 0);
+        f.restored();
+      }
+      left = delta === 1 ? -80 : 520;
+      assert.equal(f.preview.begin(delta), true);
+      assert.equal(f.preview.finish(), 4);
+      f.restored();
+    }
+  }
+});
+
+test("an oversized node list skips its pages without reading their rectangles", () => {
+  const f = fixture();
+  const node = {getBoundingClientRect() { throw new Error("too many rectangles"); }};
+  f.nodes.push(...Array(129).fill(node));
+  assert.equal(f.preview.begin(-1), 0);
+  f.restored();
+  f.nodes.length = 0;
+  assert.equal(f.preview.begin(-1), true);
+  assert.equal(f.preview.finish(), 4);
+  f.restored();
+});
+
+test("passing the last column on the way out does not confirm a queued return", t => {
+  const f = moving(t);
+  for (const kept of [false, true]) {
+    f.left = 1500;
+    if (!kept) f.preview.expect(1, 5);
+    f.advance(130);
+    f.preview.expect(-1, 4);
+    f.advance(130);
+    f.preview.expect(1, 5);
+    f.advance(575);
+    assert.equal(f.preview.opened(), 0);
+    assert.equal(f.arrive(2000), 0); // First arrival at 5.
+    assert.equal(f.arrive(2000), 0); // Repeated events are not a return.
+    assert.equal(f.arrive(1500), 0);
+    assert.equal(f.arrive(2000), 5);
+    assert.equal(f.preview.opened(), 0);
+  }
+});
+
+test("a missed intermediate move leaves the frame unknown until a fresh command", t => {
+  const f = moving(t);
+  f.preview.expect(-1, 3);
+  f.preview.expect(1, 4);
+  f.preview.expect(-1, 3);
+  assert.equal(f.arrive(1000), 0);
+  f.advance(4500);
+  f.preview.expect(-1, 2);
+  assert.equal(f.arrive(500), 2);
+});
+
+test("a long run of turns, always one move behind, never confirms a passing column", t => {
+  const f = moving(t);
+  f.viewer.locations.totalPage = 40;
+  for (const notified of [true, false]) {
+    f.left = 1500;
+    f.preview.expect(1, 5);
+    for (let page = 6; page <= 16; page++) {
+      f.advance(250);
+      f.preview.expect(1, page); // The move to the page before is still due.
+      f.advance(250);
+      f.left = (page - 2) * 500;
+      if (notified) f.events.relocate();
+    }
+    f.advance(191);
+    assert.equal(f.preview.opened(), 0); // On page 15, with 16 still due.
+    assert.equal(f.arrive(7500), 16);
+  }
+});
+
+test("a slow move restarts the time allowed for the moves queued behind it", t => {
+  const f = moving(t);
+  f.preview.expect(1, 6); // The turn to page 5 is unannounced and very late.
+  f.advance(4000);
+  assert.equal(f.arrive(2000), 0);
+  f.advance(1000);
+  f.preview.expect(1, 7);
+  assert.equal(f.arrive(2500), 0);
+  assert.equal(f.arrive(3000), 7);
+});
+
+test("an arrived but unconfirmed turn does not hide a later unannounced turn", t => {
+  const f = moving(t);
+  for (const delta of [1, -1]) {
+    f.left = 1500;
+    f.preview.expect(delta, 4 + delta);
+    f.left += delta * 500;
+    f.events.relocate();
+    f.advance(20); // Arrived, but not settled or confirmed.
+    // The next turn is shown from a kept frame and has yet to move.
+    f.preview.expect(delta, 4 + 3 * delta);
+    assert.equal(f.arrive(1500 + delta * 1000), 0);
+    assert.equal(f.arrive(1500 + delta * 1500), 4 + 3 * delta);
+  }
+});
+
+test("an unannounced turn is still noticed after a command past the last page", t => {
+  const f = moving(t);
+  f.left = 4500;
+  f.preview.expect(1, 11);
+  f.advance(20);
+  // A kept frame showed page 9. The count from page 11 is one too high.
+  f.preview.expect(-1, 9);
+  assert.equal(f.arrive(4000), 0);
+  assert.equal(f.arrive(3500), 8);
+});
+
+test("overlapping commands past the last page do not lose the way back", t => {
+  const f = moving(t);
+  f.left = 4000;
+  for (const [delta, page] of [[1, 10], [1, 11], [1, 12], [-1, 11], [-1, 10]]) {
+    f.preview.expect(delta, page);
+    f.advance(20);
+  }
+  assert.equal(f.arrive(4500), 0);
+  assert.equal(f.arrive(4000), 0);
+  assert.equal(f.arrive(3500), 8);
+});
+
+test("a finished but unconfirmed turn does not hide a kept turn that has yet to move", t => {
+  const f = moving(t);
+  function reverse() {
+    f.left = 1500;
+    f.preview.expect(1, 5);
+    f.advance(130);
+    f.preview.expect(-1, 4);
+    assert.equal(f.arrive(2000), 0);
+    assert.equal(f.arrive(1500), 0); // Back on 4, but held unconfirmed.
+    f.events.relocated();
+    assert.equal(f.preview.begin(1), true);
+    assert.equal(f.preview.finish(), 4); // The count starts here again.
+  }
+  // The turn to page 5 is shown from the kept frame and is late.
+  reverse();
+  f.preview.expect(1, 6);
+  assert.equal(f.arrive(2000), 0);
+  assert.equal(f.arrive(2500), 6);
+  // Much later the kept turn to 5 has moved, the one to 6 has not.
+  reverse();
+  f.advance(4500);
+  f.left = 2000;
+  f.preview.expect(1, 7);
+  assert.equal(f.arrive(2500), 0);
+  assert.equal(f.arrive(3000), 7);
+});
+
+test("a kept move at the start of the book needs evidence of the return", t => {
+  const f = moving(t);
+  f.left = 0;
+  f.viewer.locations.currentPage = 1;
+  f.item.DOM.html.offsetLeft = 0;
+  f.item.DOM.html.offsetWidth = 5000;
+  assert.equal(f.preview.begin(1), true);
+  assert.equal(f.preview.finish(), 1);
+  // The kept moves to 2 and back are still queued. A third tap is at the end.
+  f.preview.expect(-1, 0);
+  f.advance(600);
+  assert.equal(f.preview.opened(), 0);
+  f.preview.expect(1, 0);
+  assert.equal(f.arrive(500), 0);
+  assert.equal(f.arrive(0), 0);
+  assert.equal(f.arrive(500), 0);
+  f.advance(4500);
+  f.preview.expect(1, 0);
+  assert.equal(f.arrive(1000), 3);
+});
+
+test("missing every intermediate event for a long burst only defers the preview", t => {
+  const f = moving(t);
+  f.viewer.locations.totalPage = 100;
+  for (let page = 5; page <= 76; page++) {
+    f.preview.expect(1, page);
+    f.advance(90);
+  }
+  for (let page = 5; page <= 76; page++) assert.equal(f.arrive((page - 1) * 500), 0);
+  f.advance(4500);
+  f.preview.expect(1, 77);
+  assert.equal(f.arrive(38000), 77);
+});
+
+test("a late poll without an event does not postpone recovery from a missing move", t => {
+  const f = moving(t);
+  f.preview.expect(1, 6);
+  f.advance(500);
+  f.left = 2000;
+  f.advance(2800);
+  assert.equal(f.preview.opened(), 0);
+  f.advance(2600);
+  f.preview.expect(1, 7);
+  assert.equal(f.arrive(2500), 6);
 });
